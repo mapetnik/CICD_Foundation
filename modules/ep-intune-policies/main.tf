@@ -54,7 +54,7 @@ resource "null_resource" "intune_config" {
   for_each = var.enabled_templates
 
   triggers = {
-    content_hash = filesha256(local.intune_templates[each.key].file)
+    content_hash = each.key == "update-ring-w365" ? sha256(local_file.update_ring_w365_payload.content) : filesha256(local.intune_templates[each.key].file)
     endpoint     = local.intune_templates[each.key].endpoint
   }
 

@@ -36,9 +36,9 @@ alternative in the future.
 
 ## Inputs
 
-`enabled_templates` (see [variables.tf](./variables.tf)) — the set of
-template keys to push; defaults to all four. Useful for rolling a new
-template out gradually, or temporarily disabling one.
+`stacks.tenant_intune_mgmt.enabled_templates` in the selected environment
+YAML controls the template keys to push. Adjust it to roll out or temporarily
+disable a template.
 
 ## Prerequisites
 

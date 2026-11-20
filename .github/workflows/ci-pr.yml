@@ -10,6 +10,14 @@ on:
     paths:
       - "modules/**"
       - "stacks/**"
+      - "environments/**"
+      - "scripts/scaffold.sh"
+      - "scripts/resolve-matrices.py"
+      - "scripts/ci-requirements.txt"
+      - "scripts/tests/**"
+      - "templates/**"
+      - ".github/actions/**"
+      - ".github/workflows/**"
 
 permissions:
   contents: read
@@ -18,35 +26,29 @@ env:
   TF_VERSION: "1.9.5"
 
 jobs:
+  scaffold-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test scaffolding
+        run: bash scripts/tests/scaffold-test.sh
+
   detect-changes:
     runs-on: ubuntu-latest
     outputs:
-      stacks: ${{ steps.detect-stacks.outputs.stacks }}
-      modules: ${{ steps.detect-modules.outputs.modules }}
+      stacks: ${{ steps.detect.outputs.stacks }}
+      modules: ${{ steps.detect.outputs.modules }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Detect changed stacks
-        id: detect-stacks
-        run: |
-          CHANGED=$(git diff --name-only origin/${{ github.base_ref }}...HEAD \
-            | grep -E '^stacks/' \
-            | cut -d/ -f1-2 \
-            | sort -u \
-            | jq -R -s -c 'split("\n")[:-1]')
-          echo "stacks=${CHANGED}" >> "$GITHUB_OUTPUT"
-
-      - name: Detect changed modules
-        id: detect-modules
-        run: |
-          CHANGED=$(git diff --name-only origin/${{ github.base_ref }}...HEAD \
-            | grep -E '^modules/' \
-            | cut -d/ -f1-2 \
-            | sort -u \
-            | jq -R -s -c 'split("\n")[:-1]')
-          echo "modules=${CHANGED}" >> "$GITHUB_OUTPUT"
+      - id: detect
+        uses: ./.github/actions/resolve-matrices
+        with:
+          base: ${{ github.event.pull_request.base.sha }}
+      - name: Test matrix resolution
+        run: python -m unittest discover -s scripts/tests -p "test_*.py"
 
   fmt-and-lint:
     runs-on: ubuntu-latest
@@ -107,7 +109,7 @@ jobs:
           if [ -d "tests" ]; then
             terraform test
           else
-            echo "No tests/ directory in ${{ matrix.module }} — skipping."
+            echo "No tests/ directory — skipping."
           fi
         working-directory: ${{ matrix.module }}
 
@@ -135,11 +137,20 @@ jobs:
         run: terraform validate
         working-directory: ${{ matrix.stack }}
 
+      - name: Terraform test
+        run: |
+          if [ -d "tests" ]; then
+            terraform test
+          else
+            echo "No tests/ directory in ${{ matrix.stack }} — skipping."
+          fi
+        working-directory: ${{ matrix.stack }}
+
   # Single aggregate status check for branch protection — matrix job
   # names vary per changed stack/module and can't be pinned individually
   # as a required status check.
   ci-success:
-    needs: [detect-changes, fmt-and-lint, validate-modules, validate-stacks]
+    needs: [scaffold-test, detect-changes, fmt-and-lint, validate-modules, validate-stacks]
     if: always()
     runs-on: ubuntu-latest
     steps:

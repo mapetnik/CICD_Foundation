@@ -13,16 +13,29 @@
 # `-var environment=tenant` (and therefore reads this file); test/prod
 # applies never do.
 #
-# Replace the __TENANT_ID__ placeholder with a real value before first use.
-core:
+# Replace the tenant ID and naming placeholders before first use.
+global:
   environment: "tenant"
   tenant_id: "__TENANT_ID__"
-
-naming:
-  company_code: "ena4"
-  country_code: "de"
-  cost_center: "1001"
-  owner: "cloud-team"
+  company_code: "{{COMPANY_CODE}}"
+  country_code: "{{COUNTRY_CODE}}"
+  tags:
+    cost_center: "{{COST_CENTER}}"
+    owner: "{{OWNER}}"
+    managed_by: "terraform"
+  state:
+    location: "westeurope"
+    resource_group_name: "rg-tfstate-shared"
+    storage_account_name: "sttfstatecicdfoundation"
+    container_name: "tfstate"
+  bootstrap:
+    oidc_app_display_name: "gh-oidc-cicd-foundation-tenant"
+    github:
+      org: "__GITHUB_ORG__"
+      repo: "__GITHUB_REPO__"
+      default_branch: "main"
+      prod_reviewers:
+        - "__PROD_REVIEWER_USERNAME__"
 
 # --- Main switch (plug-and-play kit) --------------------------------
 # Per-stack enabled/disabled toggle, read by each stacks/<NN-name>/main.tf
@@ -30,31 +43,24 @@ naming:
 # docs/architecture-guide.md for the full modular system rationale.
 stacks:
   tenant_identity_sec:
+    stack: "00-tenant-identity-sec"
     enabled: true
+    break_glass_group_display_name: "sg-break-glass-emergency-access"
+    policy_state: "enabledForReportingButNotEnforced"
+    included_applications: ["All"]
+    enable_require_mfa: true
+    enable_require_compliant_device: true
+    break_glass_accounts:
+      - "admin-bg1@example.onmicrosoft.com"
+      - "admin-bg2@example.onmicrosoft.com"
   tenant_intune_mgmt:
+    stack: "01-tenant-intune-mgmt"
+    validation_script: "scripts/validate-intune-policy-conflicts.sh"
     enabled: true
-
-security:
-  # Entra ID UPNs excluded from the Conditional Access policies in
-  # stacks/00-tenant-identity-sec, so admins always retain access even if
-  # MFA/compliant-device enforcement misfires tenant-wide.
-  break_glass_accounts:
-    - "admin-bg1@example.onmicrosoft.com"
-    - "admin-bg2@example.onmicrosoft.com"
-
-intune:
-  # Consumed by stacks/01-tenant-intune-mgmt (via modules/ep-intune-policies)'s
-  # update-ring-w365 template.
-  w365_update_ring_deferral_days: 14
-  require_bitlocker: true
-
-state:
-  # Shared Terraform state backend (bootstrap/setup-azure-backend.sh output).
-  # Deliberately the SAME storage account as test.yaml/prod.yaml — only the
-  # tfstate *key* differs per stack — since the tenant stacks have no Azure
-  # Resource Manager footprint of their own to isolate; the blast-radius
-  # isolation for the tenant stacks instead comes from their own separate
-  # OIDC identity (see bootstrap/bootstrap.yaml's `oidc.tenant` section).
-  resource_group_name: "rg-tfstate-shared"
-  storage_account_name: "sttfstatecicdfoundation"
-  container_name: "tfstate"
+    enabled_templates:
+      - "compliance-w11"
+      - "update-ring-w365"
+      - "security-baseline"
+      - "w365-provisioning"
+    w365_update_ring_deferral_days: 14
+    require_bitlocker: true

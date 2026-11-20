@@ -18,6 +18,10 @@ brought fully into compliance with this guide, including its
 
 ## Writing `tests/*.tftest.hcl`
 
+- Define test inputs in `variables {}` blocks using descriptive example values,
+  never customer data. Omit an input only when testing its default.
+- Stack tests using provider mocks require Terraform 1.7 or later; CI uses
+  Terraform 1.9.
 - Prefer `command = plan` over `command = apply` wherever the module's
   logic can be verified without creating real resources (string
   formatting, conditional `count`/`for_each` expressions, validation
@@ -38,14 +42,27 @@ brought fully into compliance with this guide, including its
 - Do not write tests that only restate a hard-coded constant or a
   language/provider default — assert on the module's own computed logic.
 
+## Scaffolding and configuration
+
+Use `{{COMPANY_CODE}}`, `{{COUNTRY_CODE}}`, `{{ENVIRONMENT}}`,
+`{{LOCATION_SHORT}}`, `{{WORKLOAD}}`, `{{COST_CENTER}}`, and `{{OWNER}}`
+for the corresponding values in
+scaffolding templates. Replace these placeholders before using a template;
+they are not Terraform expressions. In stacks, select an environment YAML
+file with `var.environment` and read naming, region and tag values from its
+decoded configuration rather than hardcoding them. Terraform-required
+literal module sources, provider identifiers, and backend settings are not
+customer configuration.
+
+Use `./scripts/scaffold.sh module <module-name>` to generate the module
+layout. Configure inputs in environment YAML and pass them from the calling
+stack. CI/CD finds consumers by parsing their local Terraform module calls.
+
 ## Variable and output naming
 
-- Prefix variables that could otherwise collide across merged stacks with
-  a workload tag when the same stack consumes two modules with
-  overlapping concepts (see `04-lz-modern-workplace-infra`'s
-  `w365_spoke_address_space` / `avd_spoke_address_space`) — this is a
-  stack-level concern, not something modules need to anticipate
-  themselves, since a module is only ever called once per stack today.
+- Group workload-specific settings under their respective YAML stack keys
+  when a stack composes multiple workloads (for example `stacks.w365` and
+  `stacks.avd` in `04-lz-modern-workplace-infra`).
 - Output names should describe the resource, not the module
   (`virtual_network_id`, not `vnet_id` or `id`), since callers read them
   as `module.<name>.output` and the output name is the only remaining

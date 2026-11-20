@@ -27,10 +27,10 @@ resource "azurerm_management_group_policy_assignment" "this" {
 
   name                 = each.key
   display_name         = each.value.display_name
-  description           = each.value.description
+  description          = each.value.description
   management_group_id  = var.management_group_id
   policy_definition_id = azurerm_policy_definition.this[each.key].id
-  enforce               = var.enforce
+  enforce              = var.enforce
 
   parameters = each.value.assignment_parameters_file != null ? file(each.value.assignment_parameters_file) : null
 }

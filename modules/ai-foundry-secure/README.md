@@ -25,14 +25,14 @@ depth rather than relying on this module alone.
 module "ai_platform" {
   source = "../../modules/ai-foundry-secure"
 
-  name_prefix         = "ai-prod-weu-001"
+  name_prefix         = "${local.config.global.naming.workloads.data_and_ai}-${local.config.global.environment}-${local.config.global.location_short}-${local.config.global.naming.instances.data_and_ai}"
   resource_group_name = azurerm_resource_group.ai.name
   location            = azurerm_resource_group.ai.location
 
   private_endpoint_subnet_id = data.terraform_remote_state.network.outputs.subnet_ids["snet-shared-services"]
   virtual_network_id         = data.terraform_remote_state.network.outputs.virtual_network_id
 
-  tags = var.tags
+  tags = local.tags
 }
 ```
 

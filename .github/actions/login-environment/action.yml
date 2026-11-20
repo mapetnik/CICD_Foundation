@@ -1,0 +1,39 @@
+name: Azure login for Terraform environment
+description: Read Azure scope from the environment YAML and authenticate with the supplied OIDC client
+inputs:
+  environment:
+    description: Environment YAML basename
+    required: true
+  client-id:
+    description: Bootstrap-created GitHub OIDC client ID for this environment
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: scope
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+      run: |
+        config="environments/${ENVIRONMENT}.yaml"
+        uuid='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        tenant_id=$(yq -er '.global.tenant_id' "$config")
+        subscription_id=""
+        if [[ "$ENVIRONMENT" != tenant ]]; then
+          subscription_id=$(yq -er '.global.subscription_id' "$config")
+          if [[ ! "$subscription_id" =~ $uuid ]]; then
+            echo "::error::Set global.subscription_id in $config to an Azure subscription ID."
+            exit 1
+          fi
+        fi
+        if [[ ! "$tenant_id" =~ $uuid ]]; then
+          echo "::error::Set global.tenant_id in $config to an Entra tenant ID."
+          exit 1
+        fi
+        printf 'tenant-id=%s\nsubscription-id=%s\n' "$tenant_id" "$subscription_id" >> "$GITHUB_OUTPUT"
+    - uses: azure/login@v2
+      with:
+        client-id: ${{ inputs.client-id }}
+        tenant-id: ${{ steps.scope.outputs.tenant-id }}
+        subscription-id: ${{ steps.scope.outputs.subscription-id }}
+        allow-no-subscriptions: ${{ inputs.environment == 'tenant' }}

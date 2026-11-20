@@ -31,7 +31,7 @@ variable "subnets" {
     still attached (company standard: every subnet has an NSG).
   EOT
   type = map(object({
-    address_prefixes = list(string)
+    address_prefixes  = list(string)
     service_endpoints = optional(list(string), [])
     delegation = optional(object({
       name         = string

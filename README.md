@@ -31,7 +31,6 @@ Three layers, as described in detail in
 ```
 cicd-terraform-blueprint/
 ├── bootstrap/                              # [LAYER 1] One-time bootstrap (3x OIDC identities + 2x state backends + GitHub setup)
-│   ├── bootstrap.yaml                      # Platform-level parameters (GitHub org/repo, reviewers, app names, backend names)
 │   ├── bootstrap-all.sh                    # Wrapper: runs the scripts below in sequence
 │   ├── setup-azure-backend.sh              # Creates ONE Terraform state storage account (run twice: shared + test)
 │   ├── setup-github-oidc.sh                # Per --target {tenant|test|prod}: Entra ID app, OIDC federation, Graph perms or custom RBAC role
@@ -45,9 +44,9 @@ cicd-terraform-blueprint/
 │       ├── plan-stack.yml                  # PR: advisory per-stack plan + PR comment (never applied)
 │       ├── deploy-stack.yml                # Reusable: plan (branch OIDC) -> saved artifact -> apply (environment-gated OIDC)
 │       ├── deploy-tenant.yml               # CD: rolls out stacks 00/01 against the 'tenant' identity + environment
-│       ├── deploy-environment.yml          # CD: rolls out stacks 02-05 against 'test', then 'prod' (sequential)
+│       ├── deploy-environment.yml          # CD: deploys selected test/prod stacks
 │       ├── security-scan.yml               # PR/cron: tfsec, tflint, gitleaks secret scanning
-│       └── drift-detection.yml             # Nightly: terraform plan across every stack, opens an issue on drift
+│       └── drift-detection.yml             # Nightly: plans enabled stacks and reports drift
 ├── docs/                                   # Documentation as code (single consolidated reference per topic)
 │   ├── architecture-guide.md               # Supermodul logic, tenant/platform split, dependency graph, modular system toggles
 │   ├── module-implementation-guide.md      # Standard module layout + required *.tftest.hcl tests
@@ -78,6 +77,7 @@ cicd-terraform-blueprint/
 │   └── 05-lz-data-and-ai/                  # [test/prod.yaml] AI Foundry (OpenAI + AI Search) — togglable
 ├── scripts/                                # Ongoing/ops helper scripts (not one-time bootstrap — see bootstrap/)
 │   ├── generate-backend-config.sh          # Renders a -backend-config file from environments/<env>.yaml
+│   ├── scaffold.sh                         # Generates an environment or a disabled generic stack
 │   ├── validate-w365-graph.sh              # Post-deploy check that CloudPC.ReadWrite.All Graph access works
 │   ├── validate-w365-anc-status.sh         # Post-deploy check that the W365 Azure Network Connection is healthy
 │   └── validate-intune-policy-conflicts.sh # Tenant check: Intune device configuration conflicts
@@ -93,9 +93,10 @@ cicd-terraform-blueprint/
 See [docs/deployment-guide.md](docs/deployment-guide.md) for the full
 runbook. In short:
 
-1. **Edit `bootstrap/bootstrap.yaml`** with your GitHub org/repo, prod
-   reviewers, the test/prod subscription IDs, and desired app/backend
-   names, then run the whole bootstrap in one go:
+1. **Edit `environments/tenant.yaml`, `test.yaml` and `prod.yaml`**:
+   configure tenant/subscription IDs, `global.state` and
+   `global.bootstrap` (GitHub settings live in tenant.yaml). The tenant
+   and prod `global.state` entries must match. Then run the bootstrap:
 
    ```bash
    ./bootstrap/bootstrap-all.sh
@@ -112,9 +113,7 @@ runbook. In short:
 
 2. **Adjust [.github/CODEOWNERS](.github/CODEOWNERS)** with your real team handles.
 
-3. **Set the tenant/subscription IDs** that `bootstrap-all.sh` printed into
-   `environments/tenant.yaml` / `test.yaml` / `prod.yaml`'s `core:` section,
-   and confirm each file's `state:` section matches `bootstrap.yaml`.
+3. **Review the generated GitHub variables** and environment protections.
 
 4. **Enable the stacks you want live** in each `environments/*.yaml`'s
    `stacks:` section (`enabled: true`/`false` — see
@@ -145,17 +144,15 @@ runbook. In short:
   gated by the target's GitHub Environment, downloads the **exact same**
   artifact, and runs `terraform apply tfplan` — guaranteeing the plan that
   was reviewed is byte-identical to what gets applied.
-- **`deploy-tenant.yml`**: on push to `main` touching `stacks/00-*` or
-  `stacks/01-*`, calls `deploy-stack.yml` with `target: tenant`.
-- **`deploy-environment.yml`**: on push to `main` touching `stacks/02-*`
-  through `stacks/05-*`, calls `deploy-stack.yml` with `target: test`, then
-  (`needs: deploy-test`) with `target: prod` — test must succeed first.
+- **`deploy-tenant.yml`** and **`deploy-environment.yml`**: on push to `main`,
+  compute targets from changed stacks, local Terraform module calls, and
+  enabled entries in each environment YAML. Production waits for selected
+  test deployments and still requires GitHub Environment approval.
 - **`security-scan.yml`**: on pull request and on a nightly cron, runs
   `tfsec`, `tflint`, and a `gitleaks` secret scan.
 - **`drift-detection.yml`**: nightly (plus `workflow_dispatch`), runs
-  `terraform plan -detailed-exitcode` against every stack's already-applied
-  state without applying anything — including disabled stacks, whose plan
-  should show zero changes. If any stack reports drift (or `plan` itself
+  `terraform plan -detailed-exitcode` against enabled stacks without
+  applying anything. If a stack reports drift (or `plan` itself
   fails), it opens (or comments on an existing) GitHub issue labeled
   `drift-detection`.
 
@@ -191,9 +188,21 @@ values (tenant/subscription IDs, region, naming cost-center/owner tags,
 break-glass accounts, Intune update-ring deferral days, state backend
 coordinates, and the per-stack `enabled` Main switch toggles) — see
 [docs/architecture-guide.md](docs/architecture-guide.md). Every stack
-except `05-lz-data-and-ai` reads `environments/<environment>.yaml` via
-`yamldecode(file(...))` in a `locals` block instead of declaring
-`location`/`location_short` variables. Because a Terraform `backend` block
+reads `environments/<environment>.yaml` via `yamldecode(file(...))` in a
+`locals` block instead of declaring `location`/`location_short` variables.
+The `environment` input selects the file; resource names and environment
+tags use its `global.environment` value. Replace `{{COMPANY_CODE}}`,
+`{{COUNTRY_CODE}}`, `{{COST_CENTER}}` and `{{OWNER}}` in the YAML files
+before deployment. The
+`global.naming.workloads` entries provide workload name components; changing them
+can rename or replace existing resources, as can changes to
+`global.naming.instances`, so review the Terraform plan.
+Configure common and per-stack tags in `global.tags` and `global.stack_tags`;
+the stack-level `tags` and `instance` inputs have been removed. Set
+`global.naming.fslogix_storage_account_name` per environment to a globally unique
+name; the previous stack input has been removed. The AI stack also receives
+the centrally configured cost-center and owner tags.
+Because a Terraform `backend` block
 can't contain variables or function calls, the state backend
 account/container is instead supplied at `terraform init` time via
 `-backend-config=<generated-file>`, produced by:
@@ -203,19 +212,40 @@ account/container is instead supplied at `terraform init` time via
 terraform init -backend-config=../../environments/prod.backend.hcl
 ```
 
-`ci-pr.yml`/`deploy-stack.yml` run this automatically for every stack.
+The cloud-backed plan, deployment, and drift workflows run this automatically
+for every selected stack.
 
-Workload-specific values (CIDRs, subnet layouts, instance numbers, SKU
-choices) stay in each stack's own `terraform.tfvars` — this hybrid split
-keeps `environments/*.yaml` readable instead of duplicating every stack's
-full variable set.
+All stack inputs, including CIDRs, subnet layouts, SKU choices, retention,
+and tenant policy settings, live in the environment YAML. The only Terraform
+stack input is `environment`, which selects that file. Pass it explicitly,
+for example `terraform plan -var environment=prod`. Migrate any previously
+customized `.tfvars` values to the corresponding YAML fields before applying.
+
+## Scaffolding
+
+The templates in `templates/` use `{{PLACEHOLDER}}` tokens. With Bash and
+mikefarah/yq v4 installed, generate an environment or a disabled generic
+resource-group stack:
+
+```bash
+./scripts/scaffold.sh environment qa company de westeurope weu 1234 team TENANT_ID SUBSCRIPTION_ID STATE_RG STATE_ACCOUNT STATE_CONTAINER
+./scripts/scaffold.sh stack 06 example app 001 test prod
+./scripts/scaffold.sh module example
+```
+
+The generated environment starts with an empty `stacks` map; add the settings
+required by any existing stacks before using it. Stack scaffolding adds a
+disabled configuration to each named environment and never overwrites an
+existing stack or environment. Set `enabled: true` in a `tenant`, `test`, or
+`prod` YAML to enroll the generated root in automation; no workflow edits are
+needed. Fully disabled roots are skipped, not destroyed.
+Changes to multiple YAML files are not transactional: if installation
+fails, inspect the reported stack and environment files before retrying.
 
 ## Shared variables
 
 [variables.tf](./variables.tf) at the repository root holds common variable
-definitions (`environment`, `location`, `location_short`, `instance`,
-`tags`) shared by stacks not yet migrated off plain variables for those
-values — currently only `05-lz-data-and-ai`. Each such stack **copies** the
+definition (`environment`). Each stack **copies** the
 relevant definitions into its own `variables.tf` rather than referencing
 the root file directly — Terraform root modules cannot `source` variable
 declarations from outside their own directory — so treat the root file as
@@ -235,6 +265,9 @@ succeeded:
 | `validate-w365-graph.sh` | Graph `CloudPC.ReadWrite.All` read access via the provisioning policies list | `deploy-environment.yml`, after `04-lz-modern-workplace-infra` |
 | `validate-w365-anc-status.sh` | The W365 Azure Network Connection's `healthCheckStatus` is `passed`, not `failed`/`warning` | `deploy-environment.yml`, after `04-lz-modern-workplace-infra` (non-blocking) |
 | `validate-intune-policy-conflicts.sh` | Tenant-wide `deviceConfigurationConflictSummary`, plus optional per-device compliance/configuration state | `deploy-tenant.yml`, after `01-tenant-intune-mgmt` |
+
+For the ANC check, pass the display name, set `ANC_DISPLAY_NAME`, or set
+`ENVIRONMENT` to derive it from the corresponding YAML file using `yq`.
 
 `drift-detection.yml` is the fourth leg: a nightly `terraform plan` across
 every stack, independent of any of the above.

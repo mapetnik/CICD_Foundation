@@ -1,12 +1,11 @@
 variable "company_code" {
-  description = "Short company code used as a naming prefix, e.g. 'ENA4'."
+  description = "Short company code used as a naming prefix."
   type        = string
 }
 
 variable "country_code" {
   description = "Two-letter country/region code, e.g. 'DE'."
   type        = string
-  default     = "DE"
 }
 
 variable "environment" {

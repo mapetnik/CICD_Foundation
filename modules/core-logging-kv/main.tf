@@ -30,7 +30,7 @@ resource "azurerm_key_vault" "shared" {
   # with purge protection, per modern Azure Key Vault best practice. Role
   # assignments (e.g. "Key Vault Secrets Officer" for the platform team)
   # are managed outside this module, scoped to this vault's resource ID.
-  enable_rbac_authorization  = true
+  rbac_authorization_enabled = true
   soft_delete_retention_days = 90
   purge_protection_enabled   = true
 

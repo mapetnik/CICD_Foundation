@@ -19,17 +19,40 @@ locals {
 
   governance_enabled = try(local.config.stacks.governance.enabled, true)
 
-  tags = merge(var.tags, {
-    cost_center = local.config.naming.cost_center
-    owner       = local.config.naming.owner
+  tags = merge(local.config.global.tags, local.config.global.stack_tags.platform_core, {
+    cost_center = local.config.global.tags.cost_center
+    owner       = local.config.global.tags.owner
+    environment = local.config.global.environment
   })
 }
 
 # --- Foundation: Log Analytics + Key Vault (always-on) ----------------------
 
+module "naming" {
+  source = "../../modules/core-naming"
+
+  company_code   = local.config.global.company_code
+  country_code   = local.config.global.country_code
+  environment    = local.config.global.environment
+  location_short = local.config.global.location_short
+  workload       = local.config.global.naming.workloads.platform_core
+  instance       = local.config.global.naming.instances.platform_core
+}
+
+module "key_vault_naming" {
+  source = "../../modules/core-naming"
+
+  company_code   = local.config.global.company_code
+  country_code   = local.config.global.country_code
+  environment    = local.config.global.environment
+  location_short = local.config.global.location_short
+  workload       = local.config.global.naming.workloads.platform_core_key_vault
+  instance       = local.config.global.naming.instances.platform_core
+}
+
 resource "azurerm_resource_group" "platform_core" {
-  name     = "rg-platform-core-${var.environment}-${local.config.core.location_short}-${var.instance}"
-  location = local.config.core.location
+  name     = module.naming.stack_names.resource_group
+  location = local.config.global.location
 
   tags = local.tags
 }
@@ -39,11 +62,11 @@ module "logging_kv" {
 
   resource_group_name = azurerm_resource_group.platform_core.name
   location            = azurerm_resource_group.platform_core.location
-  tenant_id           = local.config.core.tenant_id
+  tenant_id           = local.config.global.tenant_id
 
-  log_analytics_workspace_name = "log-platform-core-${var.environment}-${local.config.core.location_short}-${var.instance}"
-  log_analytics_retention_days = var.log_analytics_retention_days
-  key_vault_name                = "kv-platcore-${var.environment}-${local.config.core.location_short}-${var.instance}"
+  log_analytics_workspace_name = module.naming.stack_names.log_analytics_workspace
+  log_analytics_retention_days = local.config.stacks.platform_core.log_retention_days
+  key_vault_name               = module.key_vault_naming.stack_names.key_vault
 
   tags = local.tags
 }
@@ -53,7 +76,7 @@ module "logging_kv" {
 data "azurerm_management_group" "landing_zone" {
   count = local.governance_enabled ? 1 : 0
 
-  name = var.management_group_name
+  name = local.config.stacks.governance.management_group_name
 }
 
 module "guardrails" {
@@ -61,15 +84,12 @@ module "guardrails" {
   source = "../../modules/gov-policy-guardrails"
 
   management_group_id = data.azurerm_management_group.landing_zone[0].id
-  enforce              = var.enforce
+  enforce             = local.config.stacks.governance.enforce
 
   policy_definitions = {
-    "deny-public-endpoints" = {
-      display_name     = "Deny Public Endpoints for AI and Storage"
-      description      = "Denies public IP addresses, and requires publicNetworkAccess=Disabled on Storage, Cognitive Services (Azure OpenAI) and AI Search resources."
-      category         = "Network Security"
-      mode             = "All"
-      policy_rule_file = "${path.module}/policies/deny-public-endpoints.json"
-    }
+    for name, definition in local.config.stacks.governance.policy_definitions :
+    name => merge(definition, {
+      policy_rule_file = "${path.module}/${definition.policy_rule_file}"
+    })
   }
 }

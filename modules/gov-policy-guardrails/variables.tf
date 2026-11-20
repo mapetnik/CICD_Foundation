@@ -27,8 +27,8 @@ variable "policy_definitions" {
     description                = string
     category                   = string
     mode                       = optional(string, "All")
-    policy_rule_file            = string
-    parameters_file             = optional(string)
+    policy_rule_file           = string
+    parameters_file            = optional(string)
     assignment_parameters_file = optional(string)
   }))
 }

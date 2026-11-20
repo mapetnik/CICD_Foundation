@@ -14,7 +14,7 @@ network's physical boundary (previously named `network-standard`, then
 ```hcl
 module "hub_network" {
   source              = "../../modules/net-hub-boundary"
-  name                = "vnet-hub-prod-weu-001"
+  name                = "vnet-${local.config.global.naming.workloads.hub}-${local.config.global.environment}-${local.config.global.location_short}-${local.config.global.naming.instances.platform_connectivity}"
   resource_group_name = azurerm_resource_group.this.name
   location            = azurerm_resource_group.this.location
   address_space       = ["10.0.0.0/16"]
@@ -45,10 +45,7 @@ module "hub_network" {
     }
   }
 
-  tags = {
-    environment = "prod"
-    managed_by  = "terraform"
-  }
+  tags = local.tags
 }
 ```
 

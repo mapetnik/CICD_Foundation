@@ -15,9 +15,9 @@ resource "azurerm_storage_account" "fslogix" {
   account_replication_type = "LRS"
   account_kind             = "FileStorage"
 
-  min_tls_version                = "TLS1_2"
-  https_traffic_only_enabled     = true
-  public_network_access_enabled  = !var.network_access_restricted
+  min_tls_version                 = "TLS1_2"
+  https_traffic_only_enabled      = true
+  public_network_access_enabled   = !var.network_access_restricted
   allow_nested_items_to_be_public = false
 
   dynamic "network_rules" {
@@ -64,12 +64,12 @@ resource "local_file" "network_connection_payload" {
   filename = "${path.module}/.generated/${var.name_prefix}-anc-payload.json"
   content = jsonencode({
     displayName        = "${var.name_prefix}-anc"
-    subnetId            = var.subnet_id
-    virtualNetworkId    = var.virtual_network_id
-    resourceGroupId     = var.network_connection_resource_group_id
-    adDomainName        = var.ad_domain_name
-    organizationalUnit  = var.organizational_unit
-    domainJoinType      = var.domain_join_type
+    subnetId           = var.subnet_id
+    virtualNetworkId   = var.virtual_network_id
+    resourceGroupId    = var.network_connection_resource_group_id
+    adDomainName       = var.ad_domain_name
+    organizationalUnit = var.organizational_unit
+    domainJoinType     = var.domain_join_type
   })
 
   file_permission = "0600"

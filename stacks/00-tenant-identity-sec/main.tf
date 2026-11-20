@@ -10,7 +10,7 @@ locals {
 }
 
 data "azuread_group" "break_glass" {
-  display_name     = var.break_glass_group_display_name
+  display_name     = local.config.stacks.tenant_identity_sec.break_glass_group_display_name
   security_enabled = true
 }
 
@@ -19,8 +19,8 @@ module "conditional_access" {
   source = "../../modules/sec-conditional-access"
 
   break_glass_group_object_ids    = [data.azuread_group.break_glass.object_id]
-  policy_state                    = var.policy_state
-  included_applications           = var.included_applications
-  enable_require_mfa              = var.enable_require_mfa
-  enable_require_compliant_device = var.enable_require_compliant_device
+  policy_state                    = local.config.stacks.tenant_identity_sec.policy_state
+  included_applications           = local.config.stacks.tenant_identity_sec.included_applications
+  enable_require_mfa              = local.config.stacks.tenant_identity_sec.enable_require_mfa
+  enable_require_compliant_device = local.config.stacks.tenant_identity_sec.enable_require_compliant_device
 }

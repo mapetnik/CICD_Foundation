@@ -22,10 +22,10 @@ Azure Resource Manager/Terraform's `azurerm` provider — this module covers:
 ```hcl
 module "w365" {
   source                        = "../../modules/mw-w365"
-  name_prefix                   = "w365-prod-weu"
+  name_prefix                   = "${local.config.global.naming.workloads.w365}-${local.config.global.environment}-${local.config.global.location_short}"
   resource_group_name           = azurerm_resource_group.this.name
   location                      = azurerm_resource_group.this.location
-  fslogix_storage_account_name  = "stw365fslogixweu001"
+  fslogix_storage_account_name  = local.config.global.naming.fslogix_storage_account_name
   subnet_id                     = module.spoke_network.subnet_ids["snet-w365"]
   cloud_pc_user_group_object_id = var.cloud_pc_users_group_object_id
 
@@ -34,10 +34,7 @@ module "w365" {
   network_connection_resource_group_id = azurerm_resource_group.this.id
   domain_join_type                     = "azureADJoin"
 
-  tags = {
-    environment = "prod"
-    managed_by  = "terraform"
-  }
+  tags = local.tags
 }
 ```
 

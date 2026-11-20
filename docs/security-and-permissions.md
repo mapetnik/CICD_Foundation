@@ -27,8 +27,8 @@ GitHub repository/environment variables follow the pattern
 `AZURE_<TARGET>_CLIENT_ID` / `AZURE_<TARGET>_TENANT_ID` /
 `AZURE_<TARGET>_SUBSCRIPTION_ID` (e.g. `AZURE_PROD_CLIENT_ID`); the
 `tenant` identity has no subscription variable, since it never targets
-Azure Resource Manager. See `bootstrap/bootstrap.yaml` for where these are
-configured before `bootstrap-all.sh` provisions them.
+Azure Resource Manager. See `environments/*.yaml` for the bootstrap
+configuration used before `bootstrap-all.sh` provisions them.
 
 ## Custom least-privilege Azure RBAC role
 
@@ -45,7 +45,8 @@ The `test`/`prod` service principals use a custom RBAC role
   Vault, Azure Virtual Desktop (including session host VMs/NICs/disks),
   and Azure OpenAI/AI Search.
 - `Microsoft.Authorization/roleAssignments/write` and `/delete`, required
-  by `modules/mw-w365`'s FSLogix share RBAC grant — flagged in the role
+  by `modules/mw-w365`'s FSLogix share RBAC grant and the optional AVD
+  FSLogix/application-group assignments — flagged in the role
   definition's own comments as a sensitive permission warranting extra
   review, since it technically allows granting other role assignments
   too (not currently restricted to specific role definition IDs; revisit

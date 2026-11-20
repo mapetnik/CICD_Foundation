@@ -21,6 +21,44 @@ resource "azurerm_virtual_desktop_host_pool" "this" {
   tags = var.tags
 }
 
+# Persist the first-apply timestamp so the budget start does not move on later plans.
+resource "time_static" "budget_start" {
+  for_each = var.budget == null ? {} : { configured = true }
+}
+
+resource "azurerm_consumption_budget_resource_group" "this" {
+  for_each = var.budget == null ? {} : { configured = var.budget }
+
+  name              = "budget-${var.name_prefix}"
+  resource_group_id = var.resource_group_id
+  amount            = each.value.amount
+  time_grain        = each.value.time_grain
+
+  time_period {
+    start_date = formatdate("YYYY-MM-01'T'00:00:00'Z'", time_static.budget_start[each.key].rfc3339)
+  }
+
+  filter {
+    tag {
+      name     = each.value.tag_name
+      operator = "In"
+      values   = [each.value.tag_value]
+    }
+  }
+
+  dynamic "notification" {
+    for_each = each.value.notifications
+
+    content {
+      enabled        = true
+      threshold      = notification.value.threshold
+      threshold_type = notification.value.threshold_type
+      operator       = notification.value.operator
+      contact_emails = each.value.contact_emails
+    }
+  }
+}
+
 resource "azurerm_virtual_desktop_host_pool_registration_info" "this" {
   hostpool_id     = azurerm_virtual_desktop_host_pool.this.id
   expiration_date = var.registration_token_expiration
@@ -37,6 +75,17 @@ resource "azurerm_virtual_desktop_application_group" "desktop" {
   description   = var.description
 
   tags = var.tags
+}
+
+resource "azurerm_role_assignment" "application_group_access" {
+  for_each = {
+    for assignment in var.application_group_access : assignment.key => assignment
+  }
+
+  scope                = azurerm_virtual_desktop_application_group.desktop.id
+  role_definition_name = each.value.role_definition_name
+  principal_id         = each.value.group_object_id
+  principal_type       = "Group"
 }
 
 resource "azurerm_virtual_desktop_workspace" "this" {
@@ -141,7 +190,7 @@ resource "azurerm_virtual_machine_extension" "avd_dsc" {
   auto_upgrade_minor_version = true
 
   settings = jsonencode({
-    modulesUrl           = var.avd_dsc_modules_url
+    modulesUrl            = var.avd_dsc_modules_url
     configurationFunction = "Configuration.ps1\\AddSessionHost"
     properties = {
       hostPoolName = azurerm_virtual_desktop_host_pool.this.name

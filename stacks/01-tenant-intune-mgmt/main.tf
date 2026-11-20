@@ -24,6 +24,6 @@ module "intune" {
   count  = local.is_enabled ? 1 : 0
   source = "../../modules/ep-intune-policies"
 
-  feature_updates_deferral_days = local.config.intune.w365_update_ring_deferral_days
-  enabled_templates             = var.enabled_templates
+  feature_updates_deferral_days = local.config.stacks.tenant_intune_mgmt.w365_update_ring_deferral_days
+  enabled_templates             = local.config.stacks.tenant_intune_mgmt.enabled_templates
 }

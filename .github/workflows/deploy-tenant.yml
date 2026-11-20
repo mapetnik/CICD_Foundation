@@ -1,63 +1,46 @@
 name: CD - Deploy Tenant
 
-# Deploys the tenant-scoped stacks (Entra ID / Microsoft Graph only — no
-# Azure subscription footprint) via the separate `tenant` OIDC identity.
-# See docs/security-and-permissions.md for why this is a distinct
-# identity/workflow from deploy-environment.yml.
-
 on:
   push:
     branches: [main]
     paths:
-      - "stacks/00-tenant-identity-sec/**"
-      - "stacks/01-tenant-intune-mgmt/**"
-      - "modules/sec-conditional-access/**"
-      - "modules/ep-intune-policies/**"
+      - "stacks/**"
+      - "modules/**"
       - "environments/tenant.yaml"
 
 permissions:
-  id-token: write
   contents: read
 
 jobs:
   detect-changes:
     runs-on: ubuntu-latest
     outputs:
-      stacks: ${{ steps.detect.outputs.stacks }}
+      tenant: ${{ steps.detect.outputs.tenant }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Detect changed tenant stacks
-        id: detect
-        run: |
-          CHANGED=$(git diff --name-only ${{ github.event.before }} ${{ github.sha }} \
-            | grep -E '^stacks/(00-tenant-identity-sec|01-tenant-intune-mgmt)/' \
-            | cut -d/ -f1-2 \
-            | sort -u \
-            | jq -R -s -c 'split("\n")[:-1]')
-          # A change to a shared module or environments/tenant.yaml (not
-          # under a stack path itself) should still redeploy both tenant
-          # stacks, since there's no per-module change-detection here.
-          if [[ "${CHANGED}" == "[]" ]]; then
-            CHANGED='["stacks/00-tenant-identity-sec","stacks/01-tenant-intune-mgmt"]'
-          fi
-          echo "stacks=${CHANGED}" >> "$GITHUB_OUTPUT"
+      - id: detect
+        uses: ./.github/actions/resolve-matrices
+        with:
+          base: ${{ github.event.before }}
+          environments: tenant
 
   deploy:
     needs: detect-changes
-    if: needs.detect-changes.outputs.stacks != '[]'
+    if: needs.detect-changes.outputs.tenant != '[]'
+    permissions:
+      id-token: write
+      contents: read
     strategy:
       max-parallel: 1
       fail-fast: false
       matrix:
-        stack: ${{ fromJson(needs.detect-changes.outputs.stacks) }}
+        include: ${{ fromJSON(needs.detect-changes.outputs.tenant) }}
     uses: ./.github/workflows/deploy-stack.yml
     with:
       stack_path: ${{ matrix.stack }}
       environment: tenant
       target: tenant
       gh_environment: tenant
-      validation_script: ${{ matrix.stack == 'stacks/01-tenant-intune-mgmt' && 'scripts/validate-intune-policy-conflicts.sh' || '' }}
-    secrets: inherit
+      validation_script: ${{ matrix.validation_script }}

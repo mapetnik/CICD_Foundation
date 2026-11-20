@@ -1,7 +1,7 @@
 # mw-avd
 
 Encapsulates the Azure Virtual Desktop control-plane resources for one
-workload:
+host pool:
 
 - A host pool (`Pooled` or `Personal`), with its registration info (the
   token session hosts use to join)
@@ -19,33 +19,56 @@ the pool using the `registration_token` output.
 
 ```hcl
 module "avd" {
-  source               = "../../modules/mw-avd"
-  name_prefix          = "avd-prod-weu"
-  resource_group_name  = azurerm_resource_group.this.name
-  location             = azurerm_resource_group.this.location
-  friendly_name        = "Corporate Desktop"
-  description          = "Company-standard pooled desktop"
+  for_each = {
+    for name, pool in local.config.stacks.avd.host_pools : name => pool
+    if local.config.stacks.avd.enabled && pool.enabled
+  }
+  source = "../../modules/mw-avd"
 
-  host_pool_type         = "Pooled"
-  load_balancer_type     = "BreadthFirst"
-  max_sessions_per_host  = 10
+  name_prefix = trimsuffix(
+    "${local.config.global.naming.workloads.avd}-${local.config.global.environment}-${local.config.global.location_short}-${each.value.name_suffix}",
+    "-"
+  )
+  resource_group_name             = azurerm_resource_group.avd.name
+  resource_group_id               = azurerm_resource_group.avd.id
+  location                        = azurerm_resource_group.avd.location
+  friendly_name                   = each.value.friendly_name
+  description                     = each.value.description
+  host_pool_type                  = each.value.host_pool_type
+  load_balancer_type              = each.value.load_balancer_type
+  max_sessions_per_host           = each.value.max_sessions
+  registration_token_expiration   = local.config.stacks.avd.registration_token_expiration
+  session_host_count              = each.value.session_host_count
+  subnet_id                       = module.spoke_network.subnet_ids["snet-avd"]
+  session_host_vm_size             = local.config.stacks.avd.session_host_vm_size
+  local_admin_username             = local.config.stacks.avd.local_admin_username
+  tags = merge(local.tags, {
+    (local.config.global.naming.avd_host_pool_tag_key) = each.key
+  })
 
-  registration_token_expiration = timeadd(timestamp(), "48h")
-
-  session_host_count = 2
-  subnet_id          = module.spoke_network.subnet_ids["snet-avd"]
-
-  tags = {
-    environment = "prod"
-    managed_by  = "terraform"
+  budget = each.value.budget_limit == null ? null : {
+    amount         = each.value.budget_limit
+    time_grain     = each.value.budget_time_grain
+    tag_name       = local.config.global.naming.avd_host_pool_tag_key
+    tag_value      = each.key
+    contact_emails = each.value.budget_alert_recipients
+    notifications  = each.value.budget_alerts
   }
 }
 ```
 
-> Note: `timestamp()`/`timeadd()` change on every apply, which will cause
-> the registration token to be recreated each run. For production, prefer
-> passing a fixed, periodically-rotated expiration via a variable/tfvars
-> instead of computing it inline.
+The host pool map and all budget settings live in the selected environment
+YAML. A null `budget_limit` creates no budget. Configured budgets filter the
+shared resource group by a pool-specific tag and require YAML-configured
+alert recipients and notification thresholds. Azure budgets send alerts;
+they do not cap or stop spend. The budget's stable `time_static` timestamp
+is rounded down to the first day of its creation month.
+
+Each host-pool entry can also provide an `application_group_access` list.
+Every item supplies a stable key, Entra group object ID, and
+`role_definition_name`; the assignment is scoped to the pool's Desktop
+application group. The list defaults to empty, so no group access is
+granted until configured in the environment YAML.
 
 ## Inputs
 
@@ -54,6 +77,7 @@ See [variables.tf](./variables.tf) for the full list, including
 `start_vm_on_connect`, `validate_environment`,
 `registration_token_expiration`, and the session host inputs
 `session_host_count`, `subnet_id`, `session_host_vm_size`,
+`budget` (optional tag-filtered monthly resource-group budget) and
 `local_admin_username`/`local_admin_password` (auto-generated via
 `random_password` when left `null`), `source_image_reference`, and
 `avd_dsc_modules_url`.

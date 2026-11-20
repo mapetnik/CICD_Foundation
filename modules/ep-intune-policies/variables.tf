@@ -1,5 +1,5 @@
 variable "feature_updates_deferral_days" {
-  description = "Value injected into templates/update-ring-w365.json.tpl's featureUpdatesDeferralPeriodInDays. Typically sourced from environments/<environment>.yaml's intune.w365_update_ring_deferral_days."
+  description = "Value injected into templates/update-ring-w365.json.tpl's featureUpdatesDeferralPeriodInDays. Typically sourced from environments/<environment>.yaml's stacks.tenant_intune_mgmt.w365_update_ring_deferral_days."
   type        = number
 }
 

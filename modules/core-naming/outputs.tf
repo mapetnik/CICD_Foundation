@@ -1,6 +1,11 @@
 output "names" {
-  description = "Map of resource-type key (see variables.tf abbreviations) to generated hyphenated name, e.g. names.resource_group = \"DE-ENA4-RG-HUB-PROD-WEU-001\"."
+  description = "Map of resource-type key to generated hyphenated name."
   value       = local.names
+}
+
+output "stack_names" {
+  description = "Legacy stack names; long Key Vault names are shortened with a deterministic hash."
+  value       = local.stack_names
 }
 
 output "storage_account_safe_name" {
@@ -9,7 +14,7 @@ output "storage_account_safe_name" {
 }
 
 output "prefix" {
-  description = "Company/country prefix (e.g. \"DE-ENA4\"), for ad hoc naming not covered by the names map."
+  description = "Company/country prefix, for ad hoc naming not covered by the names map."
   value       = local.prefix
 }
 

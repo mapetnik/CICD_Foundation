@@ -59,7 +59,8 @@ blocks, never deployed directly):
 | `core-logging-kv` | `02-platform-core` | Shared Log Analytics workspace + Key Vault |
 | `net-hub-boundary` | `03-platform-connectivity`, `04-lz-modern-workplace-infra` | Hub/spoke VNet, subnets, Firewall, peering, forced-tunneling route tables |
 | `mw-w365` | `04-lz-modern-workplace-infra` | Windows 365 Cloud PC provisioning (Azure Network Connection, FSLogix storage) |
-| `mw-avd` | `04-lz-modern-workplace-infra` | Azure Virtual Desktop host pools, workspaces, application groups |
+| `mw-avd` | `04-lz-modern-workplace-infra` | Azure Virtual Desktop host pools, workspaces, application groups, scoped user role assignments |
+| `mw-fslogix` | `04-lz-modern-workplace-infra` | Dedicated AVD Azure Files profile share and optional Recovery Services backup |
 | `ai-foundry-secure` | `05-lz-data-and-ai` | Azure OpenAI + AI Search behind private endpoints |
 | `sec-conditional-access` | `00-tenant-identity-sec` | Entra ID Conditional Access policies |
 | `ep-intune-policies` | `01-tenant-intune-mgmt` | Intune policy/update-ring Graph push (JSON `templatefile()`) |
@@ -102,10 +103,41 @@ tags, break-glass accounts, Intune deferral days, shared state backend
 coordinates, and the modular system `enabled` toggles) live in
 `environments/{tenant,test,prod}.yaml` rather than being duplicated across
 bash scripts, GitHub Actions variables, and every stack's
-`terraform.tfvars`. This is a **hybrid** split with each stack's own
-`terraform.tfvars`: cross-cutting values go in YAML, workload-specific
-detail (subnet CIDRs, instance numbers) stays in `terraform.tfvars`, to
-avoid turning the YAML into an unreadable monolith.
+stack variable files. Workload-specific settings, including subnet CIDRs,
+SKU choices, and retention periods, also live in the selected YAML file.
+Pass `-var environment=<name>` to select it; there are no stack `.tfvars`
+files.
+
+`environment` selects the YAML file; naming and environment tags use
+`global.environment`, `global.location_short`, `global.naming.workloads`, and
+`global.naming.instances` from
+that file. Keep the environment selector and YAML value consistent.
+Before deployment, replace `{{COMPANY_CODE}}`, `{{COUNTRY_CODE}}`,
+`{{COST_CENTER}}` and `{{OWNER}}` in each relevant file. Common and
+per-stack tags are configured under `global.tags` and `global.stack_tags`, not via a stack
+variable. Existing workload codes preserve
+the current resource names; changing a code may cause resource replacement.
+
+AVD host pools are configured as a map at `stacks.avd.host_pools`; enabled
+entries are deployed with `for_each`. Each entry owns its `host_pool_type`,
+`max_sessions`, and optional `budget_limit`. A `null` limit leaves the budget
+unconfigured. To enable one, configure the monthly limit, notification
+thresholds, and `budget_alert_recipients` list in the same YAML entry.
+Budgets in the shared AVD resource group filter on the pool tag key at
+`global.naming.avd_host_pool_tag_key`. Azure budgets alert but do not cap
+spending. Their start date is derived from a `time_static` value created
+with the budget and rounded down to the first of that month.
+
+Each AVD host-pool entry can configure an `application_group_access` list
+of Entra group object IDs and role names; assignments are scoped to that
+pool's Desktop application group. `stacks.avd.storage` configures the
+separate FSLogix Azure Files account/share, identity mode (`AADKERBEROS`,
+`ActiveDirectory`, or `AADDS`), share access groups, and optional Recovery
+Services backup. Backup `model` selects `snapshot` or `vault-standard`;
+the vault and policy/retention settings are read from the same YAML object.
+The checked-in test/prod configurations leave storage and backup disabled
+and identity/model values unset until deployment-specific prerequisites
+are supplied.
 
 Stacks read it via:
 
@@ -116,10 +148,12 @@ locals {
 }
 ```
 
-`try(..., true)` means an `environments/*.yaml` file missing a given
-stack's key keeps deploying it (fail open to "deployed", not silently
-stop) — new stacks must still be given an explicit entry in every
-environment file once they're ready to be toggled off.
+Some existing Terraform roots default their internal feature switches to
+`true` on missing keys. That does not enroll them in automation: each YAML
+entry must explicitly declare `enabled` and `stack` (the root directory name
+under `stacks/`). If multiple entries point at one root, any enabled entry
+selects that root. See the [CI/CD guide](./ci-cd-guide.md#stackmodule-change-detection)
+for selection and decommissioning behavior.
 
 **Why not in `backend.tf` directly?** A `terraform { backend "azurerm" {
 } }` block only accepts literal values — it cannot call `yamldecode()` or
@@ -129,7 +163,7 @@ are supplied at `terraform init` time via `scripts/generate-backend-config.sh
 <environment>` generating a `-backend-config=<file>.hcl`. A
 `data "terraform_remote_state"` block's `config` argument is a normal
 argument (not the backend block itself), so it CAN reference
-`local.config.state.*` directly — see `04-lz-modern-workplace-infra/main.tf`.
+`local.config.global.state.*` directly — see `04-lz-modern-workplace-infra/main.tf`.
 
 Bash scripts read the same files with `yq` (preinstalled on GitHub-hosted
 `ubuntu-latest` runners). Intune JSON templates consume YAML values via

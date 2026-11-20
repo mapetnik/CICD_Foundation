@@ -5,11 +5,11 @@
 | File | Trigger | Purpose |
 | --- | --- | --- |
 | `ci-pr.yml` | `pull_request` | Format check, TFLint, `terraform validate`, and `terraform test` (native tests, `command = plan` only — no Azure credentials needed) for every changed module/stack. |
-| `plan-stack.yml` | `pull_request` | For every changed stack, runs `terraform plan` and posts the plan as a PR comment for human review. Independent of CD — see "Saved plan artifacts" below. |
+| `plan-stack.yml` | `pull_request` | Plans selected stack/environment pairs and posts advisory PR comments. |
 | `deploy-stack.yml` | `workflow_call` (reusable) | The shared plan→apply engine every CD workflow calls once per stack. |
-| `deploy-tenant.yml` | `push` to `main` (paths: `stacks/00-tenant-identity-sec/**`, `stacks/01-tenant-intune-mgmt/**`, `environments/tenant.yaml`, relevant `modules/**`) | Deploys the tenant-scoped stacks via the `tenant` OIDC identity. |
-| `deploy-environment.yml` | `push` to `main` (paths: `stacks/02-platform-core/**` .. `stacks/05-lz-data-and-ai/**`, `environments/{test,prod}.yaml`, relevant `modules/**`) | Deploys the per-subscription stacks to `test`, then `prod`, via their respective OIDC identities. |
-| `drift-detection.yml` | nightly `schedule` + `workflow_dispatch` | `terraform plan -detailed-exitcode` against every stack's already-applied state; opens/updates a tracking issue on drift. |
+| `deploy-tenant.yml` | `push` to `main` (stacks, modules, or tenant YAML) | Deploys selected tenant stacks via the `tenant` OIDC identity. |
+| `deploy-environment.yml` | `push` to `main` (stacks, modules, or test/prod YAML) | Deploys selected test and prod pairs. If test jobs are selected, they must succeed before prod; a prod-only configuration change still requires prod approval. |
+| `drift-detection.yml` | nightly `schedule` + `workflow_dispatch` | Plans enabled stack/environment pairs and opens/updates a tracking issue on drift or failure. |
 | `security-scan.yml` | `pull_request` + nightly `schedule` | tfsec, TFLint, and secret scanning (gitleaks), independent of whether any stack actually changed. |
 
 `.github/dependabot.yml` keeps Terraform provider versions and GitHub
@@ -40,7 +40,7 @@ same commit in the exact same workflow run.
 
 `plan-stack.yml`'s PR-stage plan is deliberately **not** the same
 artifact consumed by `deploy-stack.yml`: a PR plan is computed against the
-PR's HEAD commit before merge, while `main` may have moved by the time
+PR's merge preview before merge, while `main` may have moved by the time
 the merge actually lands (other PRs merged first, `environments/*.yaml`
 changed, etc.). Treating the PR-stage plan as advisory-only and always
 re-planning fresh at the start of the actual deploy run avoids relying on
@@ -53,11 +53,29 @@ merge, e.g. via a merge queue).
 
 ## Stack/module change detection
 
-Every workflow that needs to know "which stacks changed" uses the same
-pattern: `git diff --name-only <base>...<head> | grep -E '^stacks/' | cut
--d/ -f1-2 | sort -u`, turned into a JSON array for a matrix `strategy`.
-`ci-pr.yml` additionally detects changed `modules/<name>` directories the
-same way, to run `terraform test` only where it's needed.
+[`resolve-matrices.py`](../scripts/resolve-matrices.py) drives PR validation,
+PR plans, deployment, and drift. It parses local `module` sources in `.tf`
+and `.tf.json` files, following nested modules. Unused modules get CI
+validation but do not trigger deployment.
+
+Each environment YAML entry under `stacks` sets `stack` to the Terraform
+root directory name and `enabled` to a boolean. Multiple entries (such as
+W365 and AVD) may share one root; any enabled entry selects that root once.
+Changing an environment file selects its enabled roots only. Direct stack
+and module changes select their consumers in the environments where those
+roots are enabled; credential-free CI also checks changed code for disabled
+roots.
+
+Disabling the last entry for a root stops automatic plans, applies, and
+drift checks; it does not destroy its existing resources. Decommission a
+root through a separately reviewed Terraform plan. Module dependency
+discovery does not sequence cross-stack `terraform_remote_state` consumers:
+roll out a new prerequisite before its consumers on a greenfield deployment.
+
+Adding a root to `tenant`, `test`, or `prod` requires only enrollment in
+that YAML, not workflow edits. The existing GitHub Environments and their
+OIDC clients are bootstrap infrastructure. Azure tenant and subscription
+IDs for login come from the selected YAML.
 
 ## Concurrency
 
@@ -79,12 +97,10 @@ pattern in CI (unlike the pre-v3 workflows this replaces).
 
 ## Post-deploy validation hooks
 
-`deploy-stack.yml` runs an optional `validation_script` input (a path
-under `scripts/`) after a successful apply, used today by:
+An enabled YAML stack entry can specify an optional `validation_script`
+under `scripts/`, run after a successful apply. Current hooks:
 
-- `scripts/validate-w365-graph.sh` and
-  `scripts/validate-w365-anc-status.sh` (non-blocking — a fresh Azure
-  Network Connection can report `pending`/`running` for several minutes)
-  after `stacks/04-lz-modern-workplace-infra`.
+- `scripts/validate-w365-graph.sh` after `stacks/04-lz-modern-workplace-infra`
+  when the W365 entry is enabled.
 - `scripts/validate-intune-policy-conflicts.sh` after
   `stacks/01-tenant-intune-mgmt`.

@@ -1,127 +1,70 @@
 name: CD - Deploy Environment (test -> prod)
 
-# Deploys the per-subscription stacks (02-platform-core ..
-# 05-lz-data-and-ai) to `test` first, then `prod` — gated by the `prod`
-# GitHub Environment's required-reviewer protection rule. See
-# docs/security-and-permissions.md for the separate `test`/`prod` OIDC
-# identities, and docs/ci-cd-guide.md for the plan/apply design.
-
 on:
   push:
     branches: [main]
     paths:
-      - "stacks/02-platform-core/**"
-      - "stacks/03-platform-connectivity/**"
-      - "stacks/04-lz-modern-workplace-infra/**"
-      - "stacks/05-lz-data-and-ai/**"
-      - "modules/core-naming/**"
-      - "modules/core-logging-kv/**"
-      - "modules/net-hub-boundary/**"
-      - "modules/mw-w365/**"
-      - "modules/mw-avd/**"
-      - "modules/ai-foundry-secure/**"
-      - "modules/gov-policy-guardrails/**"
+      - "stacks/**"
+      - "modules/**"
       - "environments/test.yaml"
       - "environments/prod.yaml"
 
 permissions:
-  id-token: write
   contents: read
 
 jobs:
   detect-changes:
     runs-on: ubuntu-latest
     outputs:
-      stacks: ${{ steps.detect.outputs.stacks }}
+      test: ${{ steps.detect.outputs.test }}
+      prod: ${{ steps.detect.outputs.prod }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Detect changed platform/workload stacks
-        id: detect
-        run: |
-          ALL_STACKS="stacks/02-platform-core stacks/03-platform-connectivity stacks/04-lz-modern-workplace-infra stacks/05-lz-data-and-ai"
-          CHANGED_FILES=$(git diff --name-only ${{ github.event.before }} ${{ github.sha }})
-
-          # Stacks touched directly.
-          STACKS=$(echo "${CHANGED_FILES}" | grep -E '^stacks/(02-platform-core|03-platform-connectivity|04-lz-modern-workplace-infra|05-lz-data-and-ai)/' | cut -d/ -f1-2 || true)
-
-          # Map each changed module to only the stack(s) that actually
-          # `source = "../../modules/<name>"` it (see docs/architecture-guide.md's
-          # dependency graph), so e.g. an ai-foundry-secure-only change
-          # doesn't also redeploy 02/03/04. A module with no entry below
-          # (or any other unrecognized path, e.g. environments/test.yaml /
-          # environments/prod.yaml) falls through to the "redeploy
-          # everything in scope" safety net.
-          declare -A MODULE_CONSUMERS=(
-            [core-logging-kv]="stacks/02-platform-core"
-            [gov-policy-guardrails]="stacks/02-platform-core"
-            [net-hub-boundary]="stacks/03-platform-connectivity stacks/04-lz-modern-workplace-infra"
-            [mw-w365]="stacks/04-lz-modern-workplace-infra"
-            [mw-avd]="stacks/04-lz-modern-workplace-infra"
-            [ai-foundry-secure]="stacks/05-lz-data-and-ai"
-          )
-
-          CHANGED_MODULES=$(echo "${CHANGED_FILES}" | grep -E '^modules/[^/]+/' | cut -d/ -f2 | sort -u || true)
-          UNMAPPED_MODULE_OR_SHARED_CONFIG_CHANGED=false
-          if [[ -n "${CHANGED_MODULES}" ]]; then
-            while IFS= read -r module; do
-              if [[ -n "${MODULE_CONSUMERS[${module}]:-}" ]]; then
-                STACKS="${STACKS}
-          ${MODULE_CONSUMERS[${module}]}"
-              else
-                # Unmapped module (e.g. core-naming, not yet adopted by any
-                # of these stacks) — fall back to redeploying everything,
-                # since we can't prove it's safe to skip.
-                UNMAPPED_MODULE_OR_SHARED_CONFIG_CHANGED=true
-              fi
-            done <<< "${CHANGED_MODULES}"
-          fi
-
-          if echo "${CHANGED_FILES}" | grep -qE '^environments/(test|prod)\.yaml$'; then
-            UNMAPPED_MODULE_OR_SHARED_CONFIG_CHANGED=true
-          fi
-
-          if [[ "${UNMAPPED_MODULE_OR_SHARED_CONFIG_CHANGED}" == "true" ]]; then
-            STACKS="${ALL_STACKS}"
-          fi
-
-          CHANGED=$(echo "${STACKS}" | tr ' ' '\n' | sed '/^$/d' | sort -u | jq -R -s -c 'split("\n")[:-1]')
-          echo "stacks=${CHANGED}" >> "$GITHUB_OUTPUT"
+      - id: detect
+        uses: ./.github/actions/resolve-matrices
+        with:
+          base: ${{ github.event.before }}
+          environments: test prod
 
   deploy-test:
     needs: detect-changes
-    if: needs.detect-changes.outputs.stacks != '[]'
+    if: needs.detect-changes.outputs.test != '[]'
+    permissions:
+      id-token: write
+      contents: read
     strategy:
-      # Sorted stack paths apply in ascending numeric-tier order: 02 (core
-      # prerequisites) before 03 (network) before 04/05 (workloads that
-      # read the first two via terraform_remote_state).
       max-parallel: 1
       fail-fast: false
       matrix:
-        stack: ${{ fromJson(needs.detect-changes.outputs.stacks) }}
+        include: ${{ fromJSON(needs.detect-changes.outputs.test) }}
     uses: ./.github/workflows/deploy-stack.yml
     with:
       stack_path: ${{ matrix.stack }}
       environment: test
       target: test
       gh_environment: test
-      validation_script: ${{ matrix.stack == 'stacks/04-lz-modern-workplace-infra' && 'scripts/validate-w365-graph.sh' || '' }}
-    secrets: inherit
+      validation_script: ${{ matrix.validation_script }}
 
   deploy-prod:
-    needs: deploy-test
+    needs: [detect-changes, deploy-test]
+    if: >-
+      !cancelled() && needs.detect-changes.result == 'success' &&
+      needs.detect-changes.outputs.prod != '[]' &&
+      (needs.deploy-test.result == 'success' || needs.deploy-test.result == 'skipped')
+    permissions:
+      id-token: write
+      contents: read
     strategy:
       max-parallel: 1
       fail-fast: false
       matrix:
-        stack: ${{ fromJson(needs.detect-changes.outputs.stacks) }}
+        include: ${{ fromJSON(needs.detect-changes.outputs.prod) }}
     uses: ./.github/workflows/deploy-stack.yml
     with:
       stack_path: ${{ matrix.stack }}
       environment: prod
       target: prod
       gh_environment: prod
-      validation_script: ${{ matrix.stack == 'stacks/04-lz-modern-workplace-infra' && 'scripts/validate-w365-graph.sh' || '' }}
-    secrets: inherit
+      validation_script: ${{ matrix.validation_script }}

@@ -19,19 +19,26 @@
 # Usage:
 #   ./scripts/validate-w365-anc-status.sh [anc-display-name]
 #
-# [anc-display-name] defaults to "w365-prod-weu-anc", matching the
-# `name_prefix` in stacks/04-lz-modern-workplace-infra/terraform.tfvars
-# ("w365-${environment}-${location_short}") plus the "-anc" suffix that
-# modules/mw-w365 appends. Override it (or export
-# ANC_DISPLAY_NAME) if you deploy with a different name_prefix/environment.
+# Supply the display name as an argument or ANC_DISPLAY_NAME. Otherwise,
+# set ENVIRONMENT to select environments/<environment>.yaml; the name is
+# derived from that file using the same components as the Terraform stack.
 #
 # Requires: az CLI already logged in (e.g. via azure/login in CI, or
 # `az login` locally) with the CloudPC.ReadWrite.All Graph application
 # permission consented for the signed-in identity, and `jq` installed.
+# Deriving the name from YAML also requires `yq`.
 
 set -euo pipefail
 
-ANC_DISPLAY_NAME="${1:-${ANC_DISPLAY_NAME:-w365-prod-weu-anc}}"
+ANC_DISPLAY_NAME="${1:-${ANC_DISPLAY_NAME:-}}"
+if [[ -z "${ANC_DISPLAY_NAME}" ]]; then
+  : "${ENVIRONMENT:?Set ENVIRONMENT or provide the ANC display name}"
+  CONFIG_FILE="$(dirname "${BASH_SOURCE[0]}")/../environments/${ENVIRONMENT}.yaml"
+  WORKLOAD=$(yq -e -r '.global.naming.workloads.w365' "${CONFIG_FILE}")
+  CONFIG_ENVIRONMENT=$(yq -e -r '.global.environment' "${CONFIG_FILE}")
+  LOCATION_SHORT=$(yq -e -r '.global.location_short' "${CONFIG_FILE}")
+  ANC_DISPLAY_NAME="${WORKLOAD}-${CONFIG_ENVIRONMENT}-${LOCATION_SHORT}-anc"
+fi
 GRAPH_URL="https://graph.microsoft.com/beta/deviceManagement/virtualEndpoint/onPremisesConnections"
 
 echo "==> Looking up Azure Network Connection '${ANC_DISPLAY_NAME}'..."

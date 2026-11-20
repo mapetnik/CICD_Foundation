@@ -2,7 +2,7 @@
 #
 # generate-backend-config.sh
 #
-# Generates a Terraform `-backend-config` file from the `state` section of
+# Generates a Terraform `-backend-config` file from the `global.state` section of
 # environments/<environment>.yaml, so that per-project backend.tf files can
 # use PARTIAL backend configuration (only the literal, project-specific
 # `key` + `use_oidc`) while the shared resource_group_name/
@@ -51,9 +51,9 @@ fi
 
 echo "==> Reading state backend config from ${CONFIG_FILE}..."
 
-RESOURCE_GROUP_NAME=$(yq -r '.state.resource_group_name' "${CONFIG_FILE}")
-STORAGE_ACCOUNT_NAME=$(yq -r '.state.storage_account_name' "${CONFIG_FILE}")
-CONTAINER_NAME=$(yq -r '.state.container_name' "${CONFIG_FILE}")
+RESOURCE_GROUP_NAME=$(yq -e -r '.global.state.resource_group_name' "${CONFIG_FILE}")
+STORAGE_ACCOUNT_NAME=$(yq -e -r '.global.state.storage_account_name' "${CONFIG_FILE}")
+CONTAINER_NAME=$(yq -e -r '.global.state.container_name' "${CONFIG_FILE}")
 
 cat > "${OUTPUT_FILE}" <<EOF
 # GENERATED FILE - do not edit by hand.

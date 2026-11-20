@@ -19,9 +19,11 @@ identity/permission model referenced below.
 
 Someone with Owner (or User Access Administrator + Contributor) rights on
 each subscription, Application Administrator in Entra ID, and admin
-rights on the GitHub repository edits `bootstrap/bootstrap.yaml` (GitHub
-org/repo, the three subscriptions' IDs, prod reviewers, state-backend
-names), then runs:
+rights on the GitHub repository edits `environments/tenant.yaml`,
+`environments/test.yaml` and `environments/prod.yaml`: set tenant IDs,
+the test/prod subscription IDs, `global.state` and `global.bootstrap`.
+GitHub org/repo and prod reviewers are in tenant's `global.bootstrap.github`.
+Tenant and prod must specify the same shared backend. Then run:
 
 ```bash
 ./bootstrap/bootstrap-all.sh
@@ -30,9 +32,8 @@ names), then runs:
 This provisions, for **each** of the three targets (`tenant`, `test`,
 `prod`):
 
-- The shared Terraform state storage account (`tenant`/`test` get their
-  own, separate from `prod`'s — see `environments/*.yaml`'s `state:`
-  section).
+- Two Terraform state storage accounts: one shared by `tenant`/`prod`, and
+  one for `test` (see `global.state`).
 - A separate Entra ID App Registration with OIDC federated credentials
   (default branch, pull requests, and that target's GitHub Environment —
   see [security-and-permissions.md](./security-and-permissions.md)).
@@ -45,7 +46,7 @@ This provisions, for **each** of the three targets (`tenant`, `test`,
   `AZURE_TEST_CLIENT_ID`, `AZURE_PROD_CLIENT_ID`, and matching
   `_TENANT_ID`/`_SUBSCRIPTION_ID` variables), the `tenant`/`test`/`prod`
   GitHub Environments (`prod` requires the reviewer(s) from
-  `bootstrap.yaml`, restricted to `main`), and branch protection on `main`.
+  tenant YAML, restricted to `main`), and branch protection on `main`.
 
 Each underlying script can also be run individually with its own flags
 (`--target tenant|test|prod`) — see each script's header comment.
@@ -80,9 +81,8 @@ applies for real — see [ci-cd-guide.md](./ci-cd-guide.md).
 1. Pick the next unused numeric prefix within the right scope tier (see
    [architecture-guide.md](./architecture-guide.md#3-module-and-stack-naming)),
    e.g. `06-<short-name>` for a new per-subscription stack.
-2. Scaffold the standard files (`backend.tf`, `providers.tf`, `main.tf`,
-   `variables.tf`, `terraform.tfvars`, `outputs.tf`) — copy an existing
-   stack with a similar networking pattern as a starting point.
+2. Run `./scripts/scaffold.sh stack 06 example app 001 test prod` to create
+   the standard files and disabled entries in the selected YAML files.
 3. Add the Main switch block to `main.tf` (unless the stack should
    always deploy, like `02-platform-core`'s foundation half):
    ```hcl
@@ -93,8 +93,8 @@ applies for real — see [ci-cd-guide.md](./ci-cd-guide.md).
    ```
    then `count = local.is_enabled ? 1 : 0` on every resource/module block,
    `[0]`-indexed cross-references, and null-safe outputs.
-4. Add a matching `<your_key>: enabled: true/false` entry under `stacks:`
-   in every relevant `environments/*.yaml` file.
+4. Add the stack's inputs and a matching `<your_key>: enabled: true/false`
+   entry under `stacks:` in every relevant `environments/*.yaml` file.
 5. Set a unique `key = "<NN-name>.tfstate"` in `backend.tf`.
 6. Reuse an existing `modules/` building block before writing a new
    resource from scratch; extract a new module if the pattern will be
@@ -111,12 +111,9 @@ applies for real — see [ci-cd-guide.md](./ci-cd-guide.md).
     extend `bootstrap/setup-github-oidc.sh`'s Graph permissions or
     `bootstrap/azure-custom-role.json`'s RBAC actions, then re-run
     `bootstrap/setup-github-oidc.sh --target <tenant|test|prod>`.
-11. No CI/CD workflow changes are needed — `ci-pr.yml`, `plan-stack.yml`,
-    `deploy-tenant.yml`, and `deploy-environment.yml` all detect changed
-    stacks dynamically from `git diff`, provided the new stack's path
-    falls under an existing workflow's path filter (tenant-scoped vs.
-    per-subscription — add the new path to the relevant workflow's
-    `paths:` list if it introduces a genuinely new top-level path).
+11. Set `enabled: true` in each target YAML after reviewing prerequisites.
+    The generated `stack` entry enrolls the root and workflows find local
+    Terraform module calls automatically. No workflow edits are needed.
 
 ## 6. State recovery
 

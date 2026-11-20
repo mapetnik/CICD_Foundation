@@ -45,6 +45,8 @@ concurrency:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    outputs:
+      artifact_name: ${{ steps.artifact.outputs.name }}
     steps:
       - uses: actions/checkout@v4
 
@@ -54,15 +56,13 @@ jobs:
           terraform_version: ${{ env.TF_VERSION }}
 
       - name: Azure login (OIDC, branch-scoped federated credential)
-        uses: azure/login@v2
+        uses: ./.github/actions/login-environment
         with:
-          client-id: ${{ inputs.target == 'tenant' && vars.AZURE_TENANT_CLIENT_ID || inputs.target == 'test' && vars.AZURE_TEST_CLIENT_ID || vars.AZURE_PROD_CLIENT_ID }}
-          tenant-id: ${{ inputs.target == 'tenant' && vars.AZURE_TENANT_TENANT_ID || inputs.target == 'test' && vars.AZURE_TEST_TENANT_ID || vars.AZURE_PROD_TENANT_ID }}
-          subscription-id: ${{ inputs.target == 'test' && vars.AZURE_TEST_SUBSCRIPTION_ID || inputs.target == 'prod' && vars.AZURE_PROD_SUBSCRIPTION_ID || '' }}
-          allow-no-subscriptions: ${{ inputs.target == 'tenant' }}
+          environment: ${{ inputs.environment }}
+          client-id: ${{ vars[format('AZURE_{0}_CLIENT_ID', inputs.target)] }}
 
       - name: Generate backend config
-        run: ./scripts/generate-backend-config.sh "${{ inputs.environment }}"
+        run: bash scripts/generate-backend-config.sh "${{ inputs.environment }}"
 
       - name: Terraform init
         run: terraform init -backend-config="${{ github.workspace }}/environments/${{ inputs.environment }}.backend.hcl"
@@ -72,10 +72,17 @@ jobs:
         run: terraform plan -input=false -out=tfplan -var "environment=${{ inputs.environment }}"
         working-directory: ${{ inputs.stack_path }}
 
+      - name: Set plan artifact name
+        id: artifact
+        env:
+          STACK_PATH: ${{ inputs.stack_path }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: printf 'name=tfplan-%s-%s\n' "$ENVIRONMENT" "${STACK_PATH##*/}" >> "$GITHUB_OUTPUT"
+
       - name: Upload plan artifact
         uses: actions/upload-artifact@v4
         with:
-          name: tfplan-${{ inputs.environment }}
+          name: ${{ steps.artifact.outputs.name }}
           path: ${{ inputs.stack_path }}/tfplan
           retention-days: 1
 
@@ -92,15 +99,13 @@ jobs:
           terraform_version: ${{ env.TF_VERSION }}
 
       - name: Azure login (OIDC, environment-scoped federated credential)
-        uses: azure/login@v2
+        uses: ./.github/actions/login-environment
         with:
-          client-id: ${{ inputs.target == 'tenant' && vars.AZURE_TENANT_CLIENT_ID || inputs.target == 'test' && vars.AZURE_TEST_CLIENT_ID || vars.AZURE_PROD_CLIENT_ID }}
-          tenant-id: ${{ inputs.target == 'tenant' && vars.AZURE_TENANT_TENANT_ID || inputs.target == 'test' && vars.AZURE_TEST_TENANT_ID || vars.AZURE_PROD_TENANT_ID }}
-          subscription-id: ${{ inputs.target == 'test' && vars.AZURE_TEST_SUBSCRIPTION_ID || inputs.target == 'prod' && vars.AZURE_PROD_SUBSCRIPTION_ID || '' }}
-          allow-no-subscriptions: ${{ inputs.target == 'tenant' }}
+          environment: ${{ inputs.environment }}
+          client-id: ${{ vars[format('AZURE_{0}_CLIENT_ID', inputs.target)] }}
 
       - name: Generate backend config
-        run: ./scripts/generate-backend-config.sh "${{ inputs.environment }}"
+        run: bash scripts/generate-backend-config.sh "${{ inputs.environment }}"
 
       - name: Terraform init
         run: terraform init -backend-config="${{ github.workspace }}/environments/${{ inputs.environment }}.backend.hcl"
@@ -109,7 +114,7 @@ jobs:
       - name: Download plan artifact
         uses: actions/download-artifact@v4
         with:
-          name: tfplan-${{ inputs.environment }}
+          name: ${{ needs.plan.outputs.artifact_name }}
           path: ${{ inputs.stack_path }}
 
       - name: Terraform apply (exact reviewed plan)
@@ -118,5 +123,8 @@ jobs:
 
       - name: Post-deploy validation
         if: inputs.validation_script != ''
-        run: ./${{ inputs.validation_script }}
+        env:
+          VALIDATION_SCRIPT: ${{ inputs.validation_script }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: bash "$VALIDATION_SCRIPT"
         continue-on-error: ${{ contains(inputs.validation_script, 'anc-status') }}

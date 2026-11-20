@@ -14,9 +14,7 @@ on:
       - "environments/**"
 
 permissions:
-  id-token: write
   contents: read
-  pull-requests: write
 
 env:
   TF_VERSION: "1.9.5"
@@ -25,49 +23,31 @@ jobs:
   detect-changes:
     runs-on: ubuntu-latest
     outputs:
-      stacks: ${{ steps.detect.outputs.stacks }}
+      plans: ${{ steps.detect.outputs.plans }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Detect changed stacks
-        id: detect
-        run: |
-          CHANGED=$(git diff --name-only origin/${{ github.base_ref }}...HEAD \
-            | grep -E '^stacks/' \
-            | cut -d/ -f1-2 \
-            | sort -u \
-            | jq -R -s -c 'split("\n")[:-1]')
-          echo "stacks=${CHANGED}" >> "$GITHUB_OUTPUT"
+      - id: detect
+        uses: ./.github/actions/resolve-matrices
+        with:
+          base: ${{ github.event.pull_request.base.sha }}
 
   plan:
     needs: detect-changes
-    if: needs.detect-changes.outputs.stacks != '[]'
+    if: needs.detect-changes.outputs.plans != '[]'
+    permissions:
+      id-token: write
+      contents: read
+      pull-requests: write
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        stack: ${{ fromJson(needs.detect-changes.outputs.stacks) }}
+        include: ${{ fromJson(needs.detect-changes.outputs.plans) }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Determine target/environment for this stack
-        id: target
-        run: |
-          case "${{ matrix.stack }}" in
-            stacks/00-tenant-identity-sec|stacks/01-tenant-intune-mgmt)
-              echo "target=tenant" >> "$GITHUB_OUTPUT"
-              echo "environment=tenant" >> "$GITHUB_OUTPUT"
-              ;;
-            *)
-              # PR-stage preview always plans against prod — test is
-              # identical in shape and is deployed/approved separately in
-              # deploy-environment.yml.
-              echo "target=prod" >> "$GITHUB_OUTPUT"
-              echo "environment=prod" >> "$GITHUB_OUTPUT"
-              ;;
-          esac
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
@@ -75,36 +55,39 @@ jobs:
           terraform_version: ${{ env.TF_VERSION }}
 
       - name: Azure login (OIDC, pull_request-scoped federated credential)
-        uses: azure/login@v2
+        uses: ./.github/actions/login-environment
         with:
-          client-id: ${{ steps.target.outputs.target == 'tenant' && vars.AZURE_TENANT_CLIENT_ID || vars.AZURE_PROD_CLIENT_ID }}
-          tenant-id: ${{ steps.target.outputs.target == 'tenant' && vars.AZURE_TENANT_TENANT_ID || vars.AZURE_PROD_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_PROD_SUBSCRIPTION_ID }}
-          allow-no-subscriptions: ${{ steps.target.outputs.target == 'tenant' }}
+          environment: ${{ matrix.environment }}
+          client-id: ${{ vars[format('AZURE_{0}_CLIENT_ID', matrix.environment)] }}
 
       - name: Generate backend config
-        run: ./scripts/generate-backend-config.sh "${{ steps.target.outputs.environment }}"
+        run: bash scripts/generate-backend-config.sh "${{ matrix.environment }}"
 
       - name: Terraform init
-        run: terraform init -backend-config="${{ github.workspace }}/environments/${{ steps.target.outputs.environment }}.backend.hcl"
+        run: terraform init -backend-config="${{ github.workspace }}/environments/${{ matrix.environment }}.backend.hcl"
         working-directory: ${{ matrix.stack }}
 
       - name: Terraform plan
         id: plan
-        run: terraform plan -no-color -input=false -var "environment=${{ steps.target.outputs.environment }}"
+        run: terraform plan -no-color -input=false -var "environment=${{ matrix.environment }}"
         working-directory: ${{ matrix.stack }}
         continue-on-error: true
 
       - name: Comment plan on PR
         uses: actions/github-script@v7
+        env:
+          STACK: ${{ matrix.stack }}
+          ENVIRONMENT: ${{ matrix.environment }}
+          PLAN_STDOUT: ${{ steps.plan.outputs.stdout }}
+          PLAN_STDERR: ${{ steps.plan.outputs.stderr }}
         with:
           script: |
-            const output = `#### Terraform Plan Preview - \`${{ matrix.stack }}\` (${{ steps.target.outputs.environment }})
+            const output = `#### Terraform Plan Preview - \`${process.env.STACK}\` (${process.env.ENVIRONMENT})
             \`\`\`
-            ${{ steps.plan.outputs.stdout }}
-            ${{ steps.plan.outputs.stderr }}
+            ${process.env.PLAN_STDOUT}
+            ${process.env.PLAN_STDERR}
             \`\`\`
-            This is an advisory preview plan computed against this PR's HEAD commit.
+            This is an advisory plan computed against this PR's merge preview.
             The actual deploy re-plans fresh at merge time — see docs/ci-cd-guide.md.
             `;
             github.rest.issues.createComment({

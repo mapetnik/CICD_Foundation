@@ -1,6 +1,6 @@
 name: Drift Detection
 
-# Nightly continuous-testing job: runs `terraform plan` against every
+# Nightly continuous-testing job: runs `terraform plan` against enabled
 # stack's already-applied state (across tenant, test, and prod) and
 # raises an alert if Azure/Entra ID has drifted from source control (e.g.
 # an admin manually changed the firewall in the Portal). Does not apply
@@ -22,43 +22,24 @@ env:
   TF_VERSION: "1.9.5"
 
 jobs:
+  detect-stacks:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      plans: ${{ steps.detect.outputs.plans }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: detect
+        uses: ./.github/actions/resolve-matrices
+
   drift-check:
+    needs: detect-stacks
+    if: needs.detect-stacks.outputs.plans != '[]'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Tenant-scoped stacks, checked once (no per-subscription split).
-          - stack: stacks/00-tenant-identity-sec
-            environment: tenant
-            target: tenant
-          - stack: stacks/01-tenant-intune-mgmt
-            environment: tenant
-            target: tenant
-          # Platform/workload stacks, checked against both subscriptions.
-          - stack: stacks/02-platform-core
-            environment: test
-            target: test
-          - stack: stacks/02-platform-core
-            environment: prod
-            target: prod
-          - stack: stacks/03-platform-connectivity
-            environment: test
-            target: test
-          - stack: stacks/03-platform-connectivity
-            environment: prod
-            target: prod
-          - stack: stacks/04-lz-modern-workplace-infra
-            environment: test
-            target: test
-          - stack: stacks/04-lz-modern-workplace-infra
-            environment: prod
-            target: prod
-          - stack: stacks/05-lz-data-and-ai
-            environment: test
-            target: test
-          - stack: stacks/05-lz-data-and-ai
-            environment: prod
-            target: prod
+        include: ${{ fromJSON(needs.detect-stacks.outputs.plans) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -69,15 +50,13 @@ jobs:
           terraform_version: ${{ env.TF_VERSION }}
 
       - name: Azure login (OIDC)
-        uses: azure/login@v2
+        uses: ./.github/actions/login-environment
         with:
-          client-id: ${{ matrix.target == 'tenant' && vars.AZURE_TENANT_CLIENT_ID || matrix.target == 'test' && vars.AZURE_TEST_CLIENT_ID || vars.AZURE_PROD_CLIENT_ID }}
-          tenant-id: ${{ matrix.target == 'tenant' && vars.AZURE_TENANT_TENANT_ID || matrix.target == 'test' && vars.AZURE_TEST_TENANT_ID || vars.AZURE_PROD_TENANT_ID }}
-          subscription-id: ${{ matrix.target == 'test' && vars.AZURE_TEST_SUBSCRIPTION_ID || matrix.target == 'prod' && vars.AZURE_PROD_SUBSCRIPTION_ID || '' }}
-          allow-no-subscriptions: ${{ matrix.target == 'tenant' }}
+          environment: ${{ matrix.environment }}
+          client-id: ${{ vars[format('AZURE_{0}_CLIENT_ID', matrix.environment)] }}
 
       - name: Generate backend config
-        run: ./scripts/generate-backend-config.sh "${{ matrix.environment }}"
+        run: bash scripts/generate-backend-config.sh "${{ matrix.environment }}"
 
       - name: Terraform init
         run: terraform init -backend-config="${{ github.workspace }}/environments/${{ matrix.environment }}.backend.hcl" -input=false
@@ -108,8 +87,8 @@ jobs:
           exit 1
 
   report-drift:
-    needs: drift-check
-    if: always() && needs.drift-check.result == 'failure'
+    needs: [detect-stacks, drift-check]
+    if: always() && (needs.detect-stacks.result == 'failure' || needs.drift-check.result == 'failure')
     runs-on: ubuntu-latest
     steps:
       - name: Open or update a drift-alert issue
