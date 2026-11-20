@@ -1,0 +1,29 @@
+# 01-tenant-intune-mgmt
+#
+# Pushes JSON-defined Intune configuration (compliance policy, update
+# ring, security baseline, and the Windows 365 provisioning policy) to
+# Microsoft Graph via modules/ep-intune-policies (az rest, following the
+# same pattern as the Windows 365 Azure Network Connection in
+# modules/mw-w365).
+#
+# NOTE: these are creates, not idempotent upserts — re-running `apply`
+# after a manual change in the Intune portal, or after changing a
+# template's content, will create a *new* object rather than updating the
+# existing one. Review the `terraform plan` output and the Intune portal
+# carefully before applying changes to an existing template.
+locals {
+  # Single Source of Truth — see
+  # docs/architecture-guide.md
+  # and stacks/03-platform-connectivity/main.tf for the same pattern
+  # applied to Azure resources.
+  config     = yamldecode(file("${path.module}/../../environments/${var.environment}.yaml"))
+  is_enabled = try(local.config.stacks.tenant_intune_mgmt.enabled, true)
+}
+
+module "intune" {
+  count  = local.is_enabled ? 1 : 0
+  source = "../../modules/ep-intune-policies"
+
+  feature_updates_deferral_days = local.config.intune.w365_update_ring_deferral_days
+  enabled_templates             = var.enabled_templates
+}

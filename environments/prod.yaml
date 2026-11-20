@@ -1,0 +1,71 @@
+# environments/prod.yaml
+#
+# Single Source of Truth (SSOT) for the "prod" environment's
+# platform/workload stacks (stacks/02-platform-core through
+# stacks/05-lz-data-and-ai) — one Azure subscription. Consumed by:
+#   - Terraform projects, via `yamldecode(file(...))` (see
+#     docs/architecture-guide.md)
+#   - Bash scripts, via `yq` (e.g. scripts/generate-backend-config.sh)
+#   - Intune JSON templates, via Terraform's `templatefile()` — NOTE: Intune
+#     config itself lives in environments/tenant.yaml, since
+#     stacks/01-tenant-intune-mgmt is a tenant-wide stack, not a
+#     per-subscription one.
+#
+# Tenant-wide concerns (Conditional Access, Intune, break-glass accounts)
+# live in environments/tenant.yaml instead, since they apply once per
+# tenant regardless of how many test/prod subscriptions exist — see
+# docs/architecture-guide.md for the full tenant-vs-platform split.
+#
+# Scope (hybrid model): this file holds cross-cutting/core values shared
+# across stacks (subscription, naming, shared state backend). Workload-
+# specific detail (subnet CIDRs, instance numbers, per-stack tags) stays
+# in each stack's own terraform.tfvars, to avoid turning this file into an
+# unreadable monolith.
+#
+# Replace the __TENANT_ID__/__SUBSCRIPTION_ID__ placeholders with real
+# values before first use; they are intentionally not real GUIDs.
+core:
+  environment: "prod"
+  tenant_id: "__TENANT_ID__"
+  subscription_id: "__SUBSCRIPTION_ID__"
+  location: "westeurope"
+  location_short: "weu"
+
+naming:
+  # Matches modules/core-naming's company_code/country_code inputs.
+  company_code: "ena4"
+  country_code: "de"
+  cost_center: "1001"
+  owner: "cloud-team"
+
+# --- Hauptschalter (Plug-and-Play Baukasten) --------------------------------
+# Per-stack enabled/disabled toggle, read by each stacks/<NN-name>/main.tf
+# as `try(local.config.stacks.<name>.enabled, true)` and used to gate that
+# stack's resources behind `count = local.is_enabled ? 1 : 0`. A disabled
+# stack still runs `terraform plan`/`apply` in CI/CD (so drift against an
+# already-applied disabled stack is still caught) but creates zero
+# resources. stacks/02-platform-core's foundation (Log Analytics + Key
+# Vault) half has no toggle — it is always applied, since it is a shared
+# prerequisite other stacks may depend on; only its governance half is
+# togglable. See docs/architecture-guide.md.
+stacks:
+  platform_connectivity:
+    enabled: true
+  w365:
+    enabled: true
+  avd:
+    enabled: true
+  data_and_ai:
+    enabled: true
+  governance:
+    enabled: true
+
+state:
+  # Shared Terraform state backend (bootstrap/setup-azure-backend.sh output).
+  # Read by scripts/generate-backend-config.sh to produce a
+  # `-backend-config` file for stacks whose backend.tf uses partial
+  # configuration — NOT read directly by any `terraform { backend }` block,
+  # since those can't contain variables or functions.
+  resource_group_name: "rg-tfstate-shared"
+  storage_account_name: "sttfstatecicdfoundation"
+  container_name: "tfstate"

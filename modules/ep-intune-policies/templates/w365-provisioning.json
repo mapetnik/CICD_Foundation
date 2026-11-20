@@ -1,0 +1,19 @@
+{
+  "@odata.type": "#microsoft.graph.cloudPcProvisioningPolicy",
+  "displayName": "W365 Provisioning - Standard Image",
+  "description": "Provisioning policy for Windows 365 Cloud PCs: defines the source image and the domain-join type used when creating new Cloud PCs. Works together with the Azure Network Connection (ANC) created by modules/w365-provisioning.",
+  "imageId": "MicrosoftWindowsDesktop_windows-ent-cpc_win11-23h2-ent-cpc-m365",
+  "imageType": "gallery",
+  "domainJoinConfigurations": [
+    {
+      "type": "azureADJoin",
+      "onPremisesConnectionId": ""
+    }
+  ],
+  "microsoftManagedDesktop": {
+    "managedType": "notManaged"
+  },
+  "windowsSettings": {
+    "locale": "de-DE"
+  }
+}

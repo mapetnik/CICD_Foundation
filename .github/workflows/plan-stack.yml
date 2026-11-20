@@ -1,0 +1,119 @@
+name: Plan Stack (PR preview)
+
+# Advisory plan-and-comment workflow for human PR review. Deliberately
+# NOT consumed by deploy-stack.yml's apply job — see docs/ci-cd-guide.md's
+# "Saved plan artifacts" section for why the real deploy always re-plans
+# fresh against main at merge time instead of reusing this PR-stage plan.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "modules/**"
+      - "stacks/**"
+      - "environments/**"
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+env:
+  TF_VERSION: "1.9.5"
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      stacks: ${{ steps.detect.outputs.stacks }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed stacks
+        id: detect
+        run: |
+          CHANGED=$(git diff --name-only origin/${{ github.base_ref }}...HEAD \
+            | grep -E '^stacks/' \
+            | cut -d/ -f1-2 \
+            | sort -u \
+            | jq -R -s -c 'split("\n")[:-1]')
+          echo "stacks=${CHANGED}" >> "$GITHUB_OUTPUT"
+
+  plan:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.stacks != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: ${{ fromJson(needs.detect-changes.outputs.stacks) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine target/environment for this stack
+        id: target
+        run: |
+          case "${{ matrix.stack }}" in
+            stacks/00-tenant-identity-sec|stacks/01-tenant-intune-mgmt)
+              echo "target=tenant" >> "$GITHUB_OUTPUT"
+              echo "environment=tenant" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              # PR-stage preview always plans against prod — test is
+              # identical in shape and is deployed/approved separately in
+              # deploy-environment.yml.
+              echo "target=prod" >> "$GITHUB_OUTPUT"
+              echo "environment=prod" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Azure login (OIDC, pull_request-scoped federated credential)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ steps.target.outputs.target == 'tenant' && vars.AZURE_TENANT_CLIENT_ID || vars.AZURE_PROD_CLIENT_ID }}
+          tenant-id: ${{ steps.target.outputs.target == 'tenant' && vars.AZURE_TENANT_TENANT_ID || vars.AZURE_PROD_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_PROD_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: ${{ steps.target.outputs.target == 'tenant' }}
+
+      - name: Generate backend config
+        run: ./scripts/generate-backend-config.sh "${{ steps.target.outputs.environment }}"
+
+      - name: Terraform init
+        run: terraform init -backend-config="${{ github.workspace }}/environments/${{ steps.target.outputs.environment }}.backend.hcl"
+        working-directory: ${{ matrix.stack }}
+
+      - name: Terraform plan
+        id: plan
+        run: terraform plan -no-color -input=false -var "environment=${{ steps.target.outputs.environment }}"
+        working-directory: ${{ matrix.stack }}
+        continue-on-error: true
+
+      - name: Comment plan on PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const output = `#### Terraform Plan Preview - \`${{ matrix.stack }}\` (${{ steps.target.outputs.environment }})
+            \`\`\`
+            ${{ steps.plan.outputs.stdout }}
+            ${{ steps.plan.outputs.stderr }}
+            \`\`\`
+            This is an advisory preview plan computed against this PR's HEAD commit.
+            The actual deploy re-plans fresh at merge time — see docs/ci-cd-guide.md.
+            `;
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: output
+            });
+
+      - name: Fail if plan failed
+        if: steps.plan.outcome == 'failure'
+        run: exit 1

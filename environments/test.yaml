@@ -1,0 +1,41 @@
+# environments/test.yaml
+#
+# Single Source of Truth (SSOT) for the "test" environment's
+# platform/workload stacks. See environments/prod.yaml for field-by-field
+# documentation; this file mirrors its schema with test-subscription
+# values. Tenant-wide concerns (Conditional Access, Intune, break-glass
+# accounts) live in environments/tenant.yaml, not here — see
+# docs/architecture-guide.md.
+core:
+  environment: "test"
+  tenant_id: "__TENANT_ID__"
+  subscription_id: "__SUBSCRIPTION_ID__"
+  location: "westeurope"
+  location_short: "weu"
+
+naming:
+  company_code: "ena4"
+  country_code: "de"
+  cost_center: "1001"
+  owner: "cloud-team"
+
+# --- Hauptschalter (Plug-and-Play Baukasten) --------------------------------
+# See environments/prod.yaml for field-by-field documentation.
+stacks:
+  platform_connectivity:
+    enabled: true
+  w365:
+    enabled: true
+  avd:
+    enabled: true
+  data_and_ai:
+    enabled: true
+  governance:
+    enabled: true
+
+state:
+  # Deliberately a distinct storage account from prod's, so a mistake in
+  # the "test" pipeline can never touch production Terraform state.
+  resource_group_name: "rg-tfstate-shared-test"
+  storage_account_name: "sttfstatecicdfoundationtest"
+  container_name: "tfstate"

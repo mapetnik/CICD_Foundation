@@ -1,0 +1,67 @@
+name: Security Scan
+
+# Static security/compliance scanning, independent of whether any stack
+# actually changed — also runs nightly to catch newly published
+# advisories against unchanged code (e.g. a provider CVE).
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "modules/**"
+      - "stacks/**"
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+
+jobs:
+  tfsec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run tfsec
+        uses: aquasecurity/tfsec-pr-commenter-action@v1.3.1
+        if: github.event_name == 'pull_request'
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          tfsec_formats: "default"
+
+      - name: Run tfsec (non-PR runs)
+        if: github.event_name != 'pull_request'
+        uses: aquasecurity/tfsec-action@v1.0.3
+
+  tflint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: latest
+
+      - name: TFLint init
+        run: tflint --init
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run TFLint
+        run: tflint --config "${{ github.workspace }}/.tflint.hcl" --recursive --force
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

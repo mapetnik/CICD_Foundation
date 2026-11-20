@@ -1,0 +1,60 @@
+# environments/tenant.yaml
+#
+# Single Source of Truth (SSOT) for the tenant-wide stacks
+# (stacks/00-tenant-identity-sec, stacks/01-tenant-intune-mgmt). These
+# manage Entra ID / Microsoft Graph resources that exist once per tenant,
+# not once per subscription — unlike environments/test.yaml and
+# environments/prod.yaml, which each describe one Azure subscription's
+# platform/workload stacks.
+#
+# Consumed the same way as test.yaml/prod.yaml: via `yamldecode(file(...))`
+# in Terraform (see docs/architecture-guide.md) and via `yq` in
+# bootstrap scripts. deploy-tenant.yml is the only CD workflow that passes
+# `-var environment=tenant` (and therefore reads this file); test/prod
+# applies never do.
+#
+# Replace the __TENANT_ID__ placeholder with a real value before first use.
+core:
+  environment: "tenant"
+  tenant_id: "__TENANT_ID__"
+
+naming:
+  company_code: "ena4"
+  country_code: "de"
+  cost_center: "1001"
+  owner: "cloud-team"
+
+# --- Hauptschalter (Plug-and-Play Baukasten) --------------------------------
+# Per-stack enabled/disabled toggle, read by each stacks/<NN-name>/main.tf
+# as `try(local.config.stacks.<name>.enabled, true)`. See
+# docs/architecture-guide.md for the full Baukasten rationale.
+stacks:
+  tenant_identity_sec:
+    enabled: true
+  tenant_intune_mgmt:
+    enabled: true
+
+security:
+  # Entra ID UPNs excluded from the Conditional Access policies in
+  # stacks/00-tenant-identity-sec, so admins always retain access even if
+  # MFA/compliant-device enforcement misfires tenant-wide.
+  break_glass_accounts:
+    - "admin-bg1@example.onmicrosoft.com"
+    - "admin-bg2@example.onmicrosoft.com"
+
+intune:
+  # Consumed by stacks/01-tenant-intune-mgmt (via modules/ep-intune-policies)'s
+  # update-ring-w365 template.
+  w365_update_ring_deferral_days: 14
+  require_bitlocker: true
+
+state:
+  # Shared Terraform state backend (bootstrap/setup-azure-backend.sh output).
+  # Deliberately the SAME storage account as test.yaml/prod.yaml — only the
+  # tfstate *key* differs per stack — since the tenant stacks have no Azure
+  # Resource Manager footprint of their own to isolate; the blast-radius
+  # isolation for the tenant stacks instead comes from their own separate
+  # OIDC identity (see bootstrap/bootstrap.yaml's `oidc.tenant` section).
+  resource_group_name: "rg-tfstate-shared"
+  storage_account_name: "sttfstatecicdfoundation"
+  container_name: "tfstate"

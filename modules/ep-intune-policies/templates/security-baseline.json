@@ -1,0 +1,36 @@
+{
+  "@odata.type": "#microsoft.graph.groupPolicyConfiguration",
+  "displayName": "Security Baseline - OS Hardening",
+  "description": "Company-standard OS hardening baseline: disables legacy protocols, enforces SMB signing, and restricts local administrator usage, aligned with the Microsoft security baseline for Windows.",
+  "roleScopeTagIds": ["0"],
+  "settings": [
+    {
+      "settingName": "SMBv1Disabled",
+      "value": true
+    },
+    {
+      "settingName": "RequireSmbSigning",
+      "value": true
+    },
+    {
+      "settingName": "LLMNRDisabled",
+      "value": true
+    },
+    {
+      "settingName": "NetBIOSDisabled",
+      "value": true
+    },
+    {
+      "settingName": "GuestAccountDisabled",
+      "value": true
+    },
+    {
+      "settingName": "LocalAdminAccountRenamed",
+      "value": true
+    },
+    {
+      "settingName": "RemoteDesktopNetworkLevelAuthenticationRequired",
+      "value": true
+    }
+  ]
+}

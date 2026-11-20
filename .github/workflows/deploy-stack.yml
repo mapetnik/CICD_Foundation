@@ -1,0 +1,122 @@
+name: Deploy Stack (reusable)
+
+# Shared plan -> apply engine called once per stack by deploy-tenant.yml
+# and deploy-environment.yml. See docs/ci-cd-guide.md's "Saved plan
+# artifacts" section for why this always re-plans at the start of the
+# run rather than reusing plan-stack.yml's PR-stage artifact, and why
+# plan/apply are two jobs in the SAME run instead of two separate runs.
+
+on:
+  workflow_call:
+    inputs:
+      stack_path:
+        description: "Path to the stack, e.g. stacks/03-platform-connectivity"
+        required: true
+        type: string
+      environment:
+        description: "environments/<environment>.yaml to load (tenant, test, or prod) — passed as -var environment=."
+        required: true
+        type: string
+      target:
+        description: "Which separate OIDC identity to authenticate as: tenant, test, or prod. See docs/security-and-permissions.md."
+        required: true
+        type: string
+      gh_environment:
+        description: "GitHub Environment gating the apply job (tenant, test, or prod). prod requires reviewer approval."
+        required: true
+        type: string
+      validation_script:
+        description: "Optional path under scripts/ to run after a successful apply (non-fatal for *.anc-status checks — see each script)."
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  TF_VERSION: "1.9.5"
+
+concurrency:
+  group: deploy-stack-${{ inputs.stack_path }}-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Azure login (OIDC, branch-scoped federated credential)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ inputs.target == 'tenant' && vars.AZURE_TENANT_CLIENT_ID || inputs.target == 'test' && vars.AZURE_TEST_CLIENT_ID || vars.AZURE_PROD_CLIENT_ID }}
+          tenant-id: ${{ inputs.target == 'tenant' && vars.AZURE_TENANT_TENANT_ID || inputs.target == 'test' && vars.AZURE_TEST_TENANT_ID || vars.AZURE_PROD_TENANT_ID }}
+          subscription-id: ${{ inputs.target == 'test' && vars.AZURE_TEST_SUBSCRIPTION_ID || inputs.target == 'prod' && vars.AZURE_PROD_SUBSCRIPTION_ID || '' }}
+          allow-no-subscriptions: ${{ inputs.target == 'tenant' }}
+
+      - name: Generate backend config
+        run: ./scripts/generate-backend-config.sh "${{ inputs.environment }}"
+
+      - name: Terraform init
+        run: terraform init -backend-config="${{ github.workspace }}/environments/${{ inputs.environment }}.backend.hcl"
+        working-directory: ${{ inputs.stack_path }}
+
+      - name: Terraform plan
+        run: terraform plan -input=false -out=tfplan -var "environment=${{ inputs.environment }}"
+        working-directory: ${{ inputs.stack_path }}
+
+      - name: Upload plan artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-${{ inputs.environment }}
+          path: ${{ inputs.stack_path }}/tfplan
+          retention-days: 1
+
+  apply:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.gh_environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Azure login (OIDC, environment-scoped federated credential)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ inputs.target == 'tenant' && vars.AZURE_TENANT_CLIENT_ID || inputs.target == 'test' && vars.AZURE_TEST_CLIENT_ID || vars.AZURE_PROD_CLIENT_ID }}
+          tenant-id: ${{ inputs.target == 'tenant' && vars.AZURE_TENANT_TENANT_ID || inputs.target == 'test' && vars.AZURE_TEST_TENANT_ID || vars.AZURE_PROD_TENANT_ID }}
+          subscription-id: ${{ inputs.target == 'test' && vars.AZURE_TEST_SUBSCRIPTION_ID || inputs.target == 'prod' && vars.AZURE_PROD_SUBSCRIPTION_ID || '' }}
+          allow-no-subscriptions: ${{ inputs.target == 'tenant' }}
+
+      - name: Generate backend config
+        run: ./scripts/generate-backend-config.sh "${{ inputs.environment }}"
+
+      - name: Terraform init
+        run: terraform init -backend-config="${{ github.workspace }}/environments/${{ inputs.environment }}.backend.hcl"
+        working-directory: ${{ inputs.stack_path }}
+
+      - name: Download plan artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan-${{ inputs.environment }}
+          path: ${{ inputs.stack_path }}
+
+      - name: Terraform apply (exact reviewed plan)
+        run: terraform apply -input=false tfplan
+        working-directory: ${{ inputs.stack_path }}
+
+      - name: Post-deploy validation
+        if: inputs.validation_script != ''
+        run: ./${{ inputs.validation_script }}
+        continue-on-error: ${{ contains(inputs.validation_script, 'anc-status') }}
