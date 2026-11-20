@@ -10,7 +10,7 @@ module-authoring standards, [ci-cd-guide.md](./ci-cd-guide.md) for the
 pipeline design, and [deployment-guide.md](./deployment-guide.md) for the
 operational runbook.
 
-## 1. Three layers: bootstrap, Baukasten, Hauptschalter
+## 1. Three layers: bootstrap, modular system, Main switch
 
 The repository is organized into three layers:
 
@@ -19,13 +19,13 @@ The repository is organized into three layers:
    [security-and-permissions.md](./security-and-permissions.md)), the
    shared Terraform state storage accounts, and the GitHub repository/
    environment configuration. Nothing here is re-run on every deploy.
-2. **The modular Baukasten (`modules/` + `stacks/`)** — every topic
+2. **The modular modular system (`modules/` + `stacks/`)** — every topic
    (network, identity, Intune, AVD/W365, AI, governance) is a fully
    isolated unit with its own Terraform state and, where relevant, its own
    CODEOWNERS entry. See §2–3 below.
-3. **The Hauptschalter (`environments/*.yaml`)** — a single file per
+3. **The Main switch (`environments/*.yaml`)** — a single file per
    environment with `enabled: true/false` switches controlling which
-   Baukasten pieces are currently live in that tenant/subscription. See §4.
+   modular system pieces are currently live in that tenant/subscription. See §4.
 
 ## 2. Tenant vs. platform split
 
@@ -99,7 +99,7 @@ standard file layout):
 
 Environment-specific values (tenant/subscription IDs, region, naming
 tags, break-glass accounts, Intune deferral days, shared state backend
-coordinates, and the Baukasten `enabled` toggles) live in
+coordinates, and the modular system `enabled` toggles) live in
 `environments/{tenant,test,prod}.yaml` rather than being duplicated across
 bash scripts, GitHub Actions variables, and every stack's
 `terraform.tfvars`. This is a **hybrid** split with each stack's own
@@ -177,7 +177,7 @@ with the hub or other spokes — no automation currently enforces this;
 track allocations in `environments/*.yaml`'s comments until a dedicated
 IPAM need arises. If `03-platform-connectivity` is `enabled: false` while
 a dependent spoke stack stays enabled, that spoke's remote-state reads
-resolve to `null` and its resources fail to plan — expected Baukasten
+resolve to `null` and its resources fail to plan — expected modular system
 behavior (enable prerequisites first), not a bug.
 
 ## 6. Zero Trust: Conditional Access + Intune

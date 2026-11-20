@@ -1,6 +1,6 @@
 # cicd-terraform-blueprint
 
-Enterprise Terraform/Azure monorepo built as a **Plug-and-Play Baukasten**
+Enterprise Terraform/Azure monorepo built as a **plug-and-play kit**
 (building-block system): a small, unbreakable **tenant/platform core**, a
 set of fully isolated **stacks** (one Terraform state each) that can be
 switched on or off per environment, and a **Configuration-as-Data** Single
@@ -24,7 +24,7 @@ Three layers, as described in detail in
    independently-stateful **stack**, built from reusable **modules**.
    Tenant-scoped stacks (`00`, `01`) deploy Entra ID/Intune via Microsoft
    Graph; platform/landing-zone stacks (`02`–`05`) deploy Azure resources.
-3. **`environments/*.yaml`** — the *Hauptschalter* (main switch): every
+3. **`environments/*.yaml`** — the *Main switch* (main switch): every
    togglable stack reads its `enabled: true/false` flag from here, so new
    stacks can be plugged in later without touching the others.
 
@@ -49,7 +49,7 @@ cicd-terraform-blueprint/
 │       ├── security-scan.yml               # PR/cron: tfsec, tflint, gitleaks secret scanning
 │       └── drift-detection.yml             # Nightly: terraform plan across every stack, opens an issue on drift
 ├── docs/                                   # Documentation as code (single consolidated reference per topic)
-│   ├── architecture-guide.md               # Supermodul logic, tenant/platform split, dependency graph, Baukasten toggles
+│   ├── architecture-guide.md               # Supermodul logic, tenant/platform split, dependency graph, modular system toggles
 │   ├── module-implementation-guide.md      # Standard module layout + required *.tftest.hcl tests
 │   ├── language-and-provider-selection.md  # AzureRM vs AzureAD vs AzAPI vs Graph — binding per-domain choice
 │   ├── security-and-permissions.md         # The 3-OIDC-identity model, RBAC, Graph permissions, break-glass
@@ -189,7 +189,7 @@ before a real tenant bootstrap.
 `environments/prod.yaml` are the Single Source of Truth for cross-cutting
 values (tenant/subscription IDs, region, naming cost-center/owner tags,
 break-glass accounts, Intune update-ring deferral days, state backend
-coordinates, and the per-stack `enabled` Hauptschalter toggles) — see
+coordinates, and the per-stack `enabled` Main switch toggles) — see
 [docs/architecture-guide.md](docs/architecture-guide.md). Every stack
 except `05-lz-data-and-ai` reads `environments/<environment>.yaml` via
 `yamldecode(file(...))` in a `locals` block instead of declaring

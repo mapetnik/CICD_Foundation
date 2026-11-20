@@ -2,7 +2,7 @@
 #
 # Merges the former 04-lz-modern-workplace-infra and 04-lz-modern-workplace-infra into a single "modern
 # workplace" landing-zone stack, per the v3 Master-Blueprint. Each
-# workload keeps its own independent Hauptschalter
+# workload keeps its own independent Main switch
 # (`stacks.w365.enabled` / `stacks.avd.enabled`) and its own spoke VNet —
 # merging only combines their Terraform state and root-module boilerplate,
 # not their network topology or resource lifecycle.

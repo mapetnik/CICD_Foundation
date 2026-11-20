@@ -22,7 +22,7 @@
 # One-time bootstrap (3x OIDC app registrations, state backends, GitHub repo setup)
 /bootstrap/                             @your-org/cloud-architects
 
-# Stack-specific owners (Plug-and-Play Baukasten — see docs/architecture-guide.md).
+# Stack-specific owners (plug-and-play kit — see docs/architecture-guide.md).
 # Every stack is an independent deployment with its own state, so teams can own
 # just their puzzle piece without needing sign-off from unrelated teams.
 /stacks/00-tenant-identity-sec/         @your-org/security-team

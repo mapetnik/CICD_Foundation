@@ -12,7 +12,7 @@
 # platform/workload stacks may depend on (e.g.
 # stacks/04-lz-modern-workplace-infra's AVD diagnostic setting, via
 # terraform_remote_state). The governance half keeps its own
-# `stacks.governance.enabled` Hauptschalter so policy guardrails can still
+# `stacks.governance.enabled` Main switch so policy guardrails can still
 # be rolled out independently of the always-on logging/secrets layer.
 locals {
   config = yamldecode(file("${path.module}/../../environments/${var.environment}.yaml"))

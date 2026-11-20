@@ -19,7 +19,7 @@ naming:
   cost_center: "1001"
   owner: "cloud-team"
 
-# --- Hauptschalter (Plug-and-Play Baukasten) --------------------------------
+# --- Main switch (plug-and-play kit) --------------------------------
 # See environments/prod.yaml for field-by-field documentation.
 stacks:
   platform_connectivity:

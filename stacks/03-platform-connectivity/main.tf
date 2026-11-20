@@ -17,9 +17,9 @@ locals {
   # docs/architecture-guide.md.
   config = yamldecode(file("${path.module}/../../environments/${var.environment}.yaml"))
 
-  # Hauptschalter: this stack's module/resources are only built when
+  # Main switch: this stack's module/resources are only built when
   # stacks.platform_connectivity.enabled is true in environments/<environment>.yaml.
-  # Defaults to true if the key is absent, so pre-Baukasten environment
+  # Defaults to true if the key is absent, so pre-modular system environment
   # files keep working without edits.
   is_enabled = try(local.config.stacks.platform_connectivity.enabled, true)
 

@@ -6,7 +6,7 @@ associated (no subnet can be left without an NSG). Optionally deploys an
 Azure Firewall plus a forced-tunneling route table, for use as the hub
 network's physical boundary (previously named `network-standard`, then
 `network-boundary`, then `01-core-network`; renamed again to
-`net-hub-boundary` as part of the v3 Baukasten module renaming — see
+`net-hub-boundary` as part of the v3 modular system module renaming — see
 [docs/architecture-guide.md](../../docs/architecture-guide.md)).
 
 ## Usage

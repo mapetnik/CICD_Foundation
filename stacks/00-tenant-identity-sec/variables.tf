@@ -1,5 +1,5 @@
 variable "environment" {
-  description = "Environment short code (test/prod), used to select environments/<environment>.yaml for the enabled/disabled Hauptschalter."
+  description = "Environment short code (test/prod), used to select environments/<environment>.yaml for the enabled/disabled Main switch."
   type        = string
 }
 

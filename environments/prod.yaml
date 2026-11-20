@@ -38,7 +38,7 @@ naming:
   cost_center: "1001"
   owner: "cloud-team"
 
-# --- Hauptschalter (Plug-and-Play Baukasten) --------------------------------
+# --- Main switch (plug-and-play kit) --------------------------------
 # Per-stack enabled/disabled toggle, read by each stacks/<NN-name>/main.tf
 # as `try(local.config.stacks.<name>.enabled, true)` and used to gate that
 # stack's resources behind `count = local.is_enabled ? 1 : 0`. A disabled

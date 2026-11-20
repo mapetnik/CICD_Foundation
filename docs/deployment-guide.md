@@ -58,7 +58,7 @@ on the next push to `main`. `stacks/02-platform-core`'s foundation half
 has no toggle; it always deploys. Day-1 rollouts commonly start with just
 `stacks/02-platform-core` + `stacks/01-tenant-intune-mgmt` enabled, adding
 the rest later — see [architecture-guide.md](./architecture-guide.md) for
-the full Baukasten rationale.
+the full modular system rationale.
 
 ## 4. Work on a stack
 
@@ -83,7 +83,7 @@ applies for real — see [ci-cd-guide.md](./ci-cd-guide.md).
 2. Scaffold the standard files (`backend.tf`, `providers.tf`, `main.tf`,
    `variables.tf`, `terraform.tfvars`, `outputs.tf`) — copy an existing
    stack with a similar networking pattern as a starting point.
-3. Add the Hauptschalter block to `main.tf` (unless the stack should
+3. Add the Main switch block to `main.tf` (unless the stack should
    always deploy, like `02-platform-core`'s foundation half):
    ```hcl
    locals {

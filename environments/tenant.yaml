@@ -24,10 +24,10 @@ naming:
   cost_center: "1001"
   owner: "cloud-team"
 
-# --- Hauptschalter (Plug-and-Play Baukasten) --------------------------------
+# --- Main switch (plug-and-play kit) --------------------------------
 # Per-stack enabled/disabled toggle, read by each stacks/<NN-name>/main.tf
 # as `try(local.config.stacks.<name>.enabled, true)`. See
-# docs/architecture-guide.md for the full Baukasten rationale.
+# docs/architecture-guide.md for the full modular system rationale.
 stacks:
   tenant_identity_sec:
     enabled: true
