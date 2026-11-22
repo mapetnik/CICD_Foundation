@@ -70,6 +70,36 @@ Every item supplies a stable key, Entra group object ID, and
 application group. The list defaults to empty, so no group access is
 granted until configured in the environment YAML.
 
+## Golden images (Azure Compute Gallery)
+
+Session hosts default to building from the marketplace image described by
+`source_image_reference` (Windows 11 multi-session + Microsoft 365 Apps).
+To build from a golden image published in a gallery provisioned by
+[`core-image-gallery`](/modules/core-image-gallery/README.md) instead, set
+`source_image_id` to a resolved `azurerm_shared_image_version` ID —
+`source_image_reference` is ignored whenever `source_image_id` is set, since
+`azurerm_windows_virtual_machine` rejects both being set at once.
+
+The environment YAML drives this per host pool via `image_source`:
+
+```yaml
+stacks:
+  avd:
+    host_pools:
+      pooled:
+        # ...
+        image_source:
+          type: "gallery" # "gallery" or "marketplace"
+          gallery_image_key: "office-worker" # key into global.compute_gallery.images
+          image_version: "latest" # or a pinned version, e.g. "1.0.0"
+```
+
+The consuming stack (`stacks/04-lz-modern-workplace-infra`) resolves
+`gallery_image_key`/`image_version` to a concrete
+`azurerm_shared_image_version` ID via a `data "azurerm_shared_image_version"`
+block, and passes that ID in as this module's `source_image_id` — see
+`modules/core-image-gallery/README.md` for the gallery-side YAML schema.
+
 ## Inputs
 
 See [variables.tf](./variables.tf) for the full list, including
@@ -79,7 +109,8 @@ See [variables.tf](./variables.tf) for the full list, including
 `session_host_count`, `subnet_id`, `session_host_vm_size`,
 `budget` (optional tag-filtered monthly resource-group budget) and
 `local_admin_username`/`local_admin_password` (auto-generated via
-`random_password` when left `null`), `source_image_reference`, and
+`random_password` when left `null`), `source_image_reference`,
+`source_image_id` (golden image override, see above), and
 `avd_dsc_modules_url`.
 
 ## Outputs

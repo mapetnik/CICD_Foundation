@@ -77,6 +77,12 @@ variable "firewall_sku_tier" {
   }
 }
 
+variable "firewall_policy_id" {
+  description = "Optional resource ID of an Azure Firewall Policy (e.g. from modules/core-security) to associate with the firewall. Null applies no policy (classic rule model)."
+  type        = string
+  default     = null
+}
+
 variable "tags" {
   description = "Tags applied to all resources created by this module."
   type        = map(string)

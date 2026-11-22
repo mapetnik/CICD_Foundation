@@ -121,7 +121,7 @@ variable "application_group_access" {
 }
 
 variable "source_image_reference" {
-  description = "Marketplace image reference for session hosts (default: Windows 11 multi-session + Microsoft 365 Apps)."
+  description = "Marketplace image reference for session hosts (default: Windows 11 multi-session + Microsoft 365 Apps). Ignored when source_image_id is set."
   type = object({
     publisher = string
     offer     = string
@@ -134,6 +134,12 @@ variable "source_image_reference" {
     sku       = "win11-23h2-avd-m365"
     version   = "latest"
   }
+}
+
+variable "source_image_id" {
+  description = "Resource ID of a golden image to build session hosts from, e.g. an azurerm_shared_image_version ID resolved from the core-image-gallery module. When set, takes precedence over source_image_reference (a marketplace image)."
+  type        = string
+  default     = null
 }
 
 variable "avd_dsc_modules_url" {

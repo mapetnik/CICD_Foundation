@@ -17,11 +17,11 @@
 global:
   environment: "tenant"
   tenant_id: "__TENANT_ID__"
-  company_code: "{{COMPANY_CODE}}"
-  country_code: "{{COUNTRY_CODE}}"
+  company_code: "__COMPANY_CODE__"
+  country_code: "__COUNTRY_CODE__"
   tags:
-    cost_center: "{{COST_CENTER}}"
-    owner: "{{OWNER}}"
+    cost_center: "__COST_CENTER__"
+    owner: "__OWNER__"
     managed_by: "terraform"
   state:
     location: "westeurope"

@@ -64,7 +64,7 @@ stacks:
         active_directory: null
       share_access_groups:
         - key: "profile-users"
-          object_id: "{{FSLOGIX_USER_GROUP_OBJECT_ID}}"
+          object_id: "__FSLOGIX_USER_GROUP_OBJECT_ID__"
           role_definition_name: "Storage File Data SMB Share Contributor"
       backup:
         enabled: false
@@ -87,7 +87,7 @@ stacks:
       pooled:
         application_group_access:
           - key: "desktop-users"
-            group_object_id: "{{AVD_USER_GROUP_OBJECT_ID}}"
+            group_object_id: "__AVD_USER_GROUP_OBJECT_ID__"
             role_definition_name: "Desktop Virtualization User"
 ```
 

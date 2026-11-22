@@ -27,3 +27,13 @@ output "policy_assignment_ids" {
   description = "Map of policy name to policy assignment resource ID. Empty map when stacks.governance.enabled is false."
   value       = local.governance_enabled ? module.guardrails[0].policy_assignment_ids : {}
 }
+
+output "defender_pricing_ids" {
+  description = "Map of resource_type to Defender for Cloud pricing resource ID. Empty map when stacks.governance.defender_for_cloud.enabled is false."
+  value       = local.governance_extras_enabled ? module.governance_extras[0].defender_pricing_ids : {}
+}
+
+output "data_collection_rule_ids" {
+  description = "Map of data collection rule key to resource ID, consumed by other stacks (e.g. stacks/04-lz-modern-workplace-infra) to associate AVD session hosts. Empty map when stacks.operations.enabled is false."
+  value       = local.operations_enabled ? module.operations[0].data_collection_rule_ids : {}
+}

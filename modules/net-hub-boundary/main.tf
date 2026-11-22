@@ -109,6 +109,8 @@ resource "azurerm_firewall" "this" {
     public_ip_address_id = azurerm_public_ip.firewall[0].id
   }
 
+  firewall_policy_id = var.firewall_policy_id
+
   tags = var.tags
 }
 

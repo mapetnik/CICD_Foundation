@@ -154,11 +154,21 @@ resource "azurerm_windows_virtual_machine" "session_host" {
     storage_account_type = "Premium_LRS"
   }
 
-  source_image_reference {
-    publisher = var.source_image_reference.publisher
-    offer     = var.source_image_reference.offer
-    sku       = var.source_image_reference.sku
-    version   = var.source_image_reference.version
+  # Build from a gallery-published golden image when source_image_id is
+  # set (see modules/core-image-gallery); otherwise fall back to the
+  # marketplace image reference. azurerm_windows_virtual_machine rejects
+  # both being set simultaneously, hence the dynamic block.
+  source_image_id = var.source_image_id
+
+  dynamic "source_image_reference" {
+    for_each = var.source_image_id == null ? [1] : []
+
+    content {
+      publisher = var.source_image_reference.publisher
+      offer     = var.source_image_reference.offer
+      sku       = var.source_image_reference.sku
+      version   = var.source_image_reference.version
+    }
   }
 
   tags = var.tags

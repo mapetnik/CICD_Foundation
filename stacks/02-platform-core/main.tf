@@ -19,6 +19,12 @@ locals {
 
   governance_enabled = try(local.config.stacks.governance.enabled, true)
 
+  builtin_guardrails_enabled = local.governance_enabled && try(local.config.stacks.governance.builtin_guardrails.enabled, false)
+  defender_for_cloud_enabled = try(local.config.stacks.governance.defender_for_cloud.enabled, false)
+  governance_extras_enabled  = local.builtin_guardrails_enabled || local.defender_for_cloud_enabled
+
+  operations_enabled = try(local.config.stacks.operations.enabled, false)
+
   tags = merge(local.config.global.tags, local.config.global.stack_tags.platform_core, {
     cost_center = local.config.global.tags.cost_center
     owner       = local.config.global.tags.owner
@@ -92,4 +98,36 @@ module "guardrails" {
       policy_rule_file = "${path.module}/${definition.policy_rule_file}"
     })
   }
+}
+
+# Built-in guardrails (allowed locations / VM SKUs) and Defender for Cloud
+# CSPM are kept in a separate module from the custom guardrails above,
+# since they resolve Azure's own built-in policy definitions and manage a
+# subscription-scoped resource (Defender pricing) rather than custom,
+# management-group-scoped ones.
+module "governance_extras" {
+  count  = local.governance_extras_enabled ? 1 : 0
+  source = "../../modules/core-governance"
+
+  management_group_id = local.governance_enabled ? data.azurerm_management_group.landing_zone[0].id : null
+  enforce             = try(local.config.stacks.governance.enforce, true)
+
+  builtin_guardrails = try(local.config.stacks.governance.builtin_guardrails, { enabled = false })
+  defender_for_cloud = try(local.config.stacks.governance.defender_for_cloud, { enabled = false })
+}
+
+# --- SecOps & Observability: Data Collection Rules + Sentinel onboarding ---
+
+module "operations" {
+  count  = local.operations_enabled ? 1 : 0
+  source = "../../modules/core-operations"
+
+  resource_group_name        = azurerm_resource_group.platform_core.name
+  location                   = azurerm_resource_group.platform_core.location
+  log_analytics_workspace_id = module.logging_kv.log_analytics_workspace_id
+
+  data_collection_rules = try(local.config.stacks.operations.data_collection_rules, {})
+  sentinel              = try(local.config.stacks.operations.sentinel, { enabled = false })
+
+  tags = local.tags
 }

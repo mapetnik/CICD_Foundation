@@ -112,8 +112,8 @@ files.
 `global.environment`, `global.location_short`, `global.naming.workloads`, and
 `global.naming.instances` from
 that file. Keep the environment selector and YAML value consistent.
-Before deployment, replace `{{COMPANY_CODE}}`, `{{COUNTRY_CODE}}`,
-`{{COST_CENTER}}` and `{{OWNER}}` in each relevant file. Common and
+Before deployment, replace `__COMPANY_CODE__`, `__COUNTRY_CODE__`,
+`__COST_CENTER__` and `__OWNER__` in each relevant file. Common and
 per-stack tags are configured under `global.tags` and `global.stack_tags`, not via a stack
 variable. Existing workload codes preserve
 the current resource names; changing a code may cause resource replacement.

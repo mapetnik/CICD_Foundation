@@ -48,6 +48,21 @@ locals {
     if pool.enabled
   } : {}
 
+  compute_gallery_enabled = try(local.config.global.compute_gallery.enabled, false)
+
+  # Host pools that source session hosts from a core-image-gallery image
+  # definition rather than a marketplace image.
+  avd_gallery_sourced_pools = local.compute_gallery_enabled ? {
+    for key, pool in local.avd_host_pools : key => pool
+    if try(pool.image_source.type, "marketplace") == "gallery"
+  } : {}
+
+  # YAML key into stacks.operations.data_collection_rules (configured in
+  # stacks/02-platform-core) that AVD session hosts should ingest
+  # Windows Event Log/perf data through. Null skips association
+  # entirely, e.g. when stacks.operations is disabled.
+  avd_data_collection_rule_key = try(local.config.stacks.avd.data_collection_rule_key, null)
+
   tags = merge(local.config.global.tags, local.config.global.stack_tags.modern_workplace, {
     cost_center = local.config.global.tags.cost_center
     owner       = local.config.global.tags.owner
@@ -77,6 +92,13 @@ data "terraform_remote_state" "platform_core" {
     container_name       = local.config.global.state.container_name
     key                  = "02-platform-core.tfstate"
   }
+}
+
+locals {
+  avd_data_collection_rule_id = local.avd_data_collection_rule_key == null ? null : try(
+    data.terraform_remote_state.platform_core.outputs.data_collection_rule_ids[local.avd_data_collection_rule_key],
+    null
+  )
 }
 
 # =============================================================================
@@ -195,6 +217,47 @@ resource "azurerm_resource_group" "avd" {
   tags = local.tags
 }
 
+# --- Shared Compute Gallery (golden AVD images) -----------------------
+#
+# Independent of the AVD toggle: other stacks/workloads could consume the
+# same gallery in future, so it gets its own resource group rather than
+# being nested under azurerm_resource_group.avd.
+resource "azurerm_resource_group" "compute_gallery" {
+  count = local.compute_gallery_enabled ? 1 : 0
+
+  name     = "rg-gallery-${local.config.global.environment}-${local.config.global.location_short}-${local.config.global.naming.instances.modern_workplace}"
+  location = local.config.global.location
+
+  tags = local.tags
+}
+
+module "image_gallery" {
+  count  = local.compute_gallery_enabled ? 1 : 0
+  source = "../../modules/core-image-gallery"
+
+  name                = local.config.global.compute_gallery.name
+  resource_group_name = azurerm_resource_group.compute_gallery[0].name
+  location            = azurerm_resource_group.compute_gallery[0].location
+  description         = try(local.config.global.compute_gallery.description, null)
+  images              = local.config.global.compute_gallery.images
+
+  tags = local.tags
+}
+
+# Resolves each gallery-sourced host pool's configured image key/version
+# (YAML: stacks.avd.host_pools.<pool>.image_source) to a concrete
+# azurerm_shared_image_version ID. "latest" picks the highest version
+# with replication complete in the gallery's own region; publishing new
+# versions is left to a separate imaging pipeline.
+data "azurerm_shared_image_version" "avd" {
+  for_each = local.avd_gallery_sourced_pools
+
+  name                = try(each.value.image_source.image_version, "latest")
+  image_name          = module.image_gallery[0].image_definition_names[each.value.image_source.gallery_image_key]
+  gallery_name        = module.image_gallery[0].gallery_name
+  resource_group_name = module.image_gallery[0].resource_group_name
+}
+
 module "avd_spoke_network" {
   count  = local.is_avd_enabled ? 1 : 0
   source = "../../modules/net-hub-boundary"
@@ -287,6 +350,7 @@ module "avd" {
   session_host_vm_size     = local.config.stacks.avd.session_host_vm_size
   local_admin_username     = local.config.stacks.avd.local_admin_username
   application_group_access = try(each.value.application_group_access, [])
+  source_image_id          = try(data.azurerm_shared_image_version.avd[each.key].id, null)
 
   tags = merge(local.tags, {
     (local.config.global.naming.avd_host_pool_tag_key) = each.key
@@ -377,4 +441,26 @@ resource "azurerm_monitor_diagnostic_setting" "avd_host_pool" {
 moved {
   from = azurerm_monitor_diagnostic_setting.avd_host_pool[0]
   to   = azurerm_monitor_diagnostic_setting.avd_host_pool["pooled"]
+}
+
+# Associates every provisioned AVD session host with the configured Data
+# Collection Rule (stacks.avd.data_collection_rule_key, resolved against
+# stacks/02-platform-core's stacks.operations.data_collection_rules), so
+# Windows Event Log/perf ingestion is controlled per DCR rather than left
+# unmanaged. Skipped entirely (empty for_each) when no key is configured
+# or stacks.operations is disabled.
+locals {
+  avd_session_host_ids = local.avd_data_collection_rule_id == null ? {} : merge([
+    for pool_key, pool in module.avd : {
+      for idx, vm_id in pool.session_host_ids : "${pool_key}-${idx}" => vm_id
+    }
+  ]...)
+}
+
+resource "azurerm_monitor_data_collection_rule_association" "avd_session_hosts" {
+  for_each = local.avd_session_host_ids
+
+  name                    = "dcra-${each.key}"
+  target_resource_id      = each.value
+  data_collection_rule_id = local.avd_data_collection_rule_id
 }

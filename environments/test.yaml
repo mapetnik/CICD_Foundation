@@ -13,11 +13,11 @@ global:
   subscription_id: "__SUBSCRIPTION_ID__"
   location: "westeurope"
   location_short: "weu"
-  company_code: "{{COMPANY_CODE}}"
-  country_code: "{{COUNTRY_CODE}}"
+  company_code: "__COMPANY_CODE__"
+  country_code: "__COUNTRY_CODE__"
   tags:
-    cost_center: "{{COST_CENTER}}"
-    owner: "{{OWNER}}"
+    cost_center: "__COST_CENTER__"
+    owner: "__OWNER__"
     managed_by: "terraform"
   naming:
     avd_host_pool_tag_key: "avd_host_pool"
@@ -51,6 +51,32 @@ global:
     container_name: "tfstate"
   bootstrap:
     oidc_app_display_name: "gh-oidc-cicd-foundation-test"
+  # See environments/prod.yaml for field-by-field documentation.
+  compute_gallery:
+    enabled: true
+    name: "gal__COMPANY_CODE__weutest001"
+    description: "Shared Compute Gallery for golden AVD session host images (test)."
+    images:
+      office-worker:
+        os_type: "Windows"
+        hyperv_generation: "V2"
+        specialized: false
+        trusted_launch_enabled: true
+        description: "Standard office worker desktop image."
+        identifier:
+          publisher: "__COMPANY_CODE__"
+          offer: "avd-images"
+          sku: "office-worker"
+      heavy-dev:
+        os_type: "Windows"
+        hyperv_generation: "V2"
+        specialized: false
+        trusted_launch_enabled: true
+        description: "Heavy developer workstation image (CAD/engineering workloads)."
+        identifier:
+          publisher: "__COMPANY_CODE__"
+          offer: "avd-images"
+          sku: "heavy-dev"
 
 # --- Main switch (plug-and-play kit) --------------------------------
 # See environments/prod.yaml for field-by-field documentation.
@@ -71,6 +97,27 @@ stacks:
         route_via_firewall: true
       snet-gateway:
         address_prefixes: ["10.0.255.0/27"]
+  security:
+    stack: "03-platform-connectivity"
+    enabled: true
+    firewall_policy:
+      enabled: true
+      sku: "Standard"
+      outbound_rules:
+        - name: "allow-dns"
+          protocols: ["UDP"]
+          source_addresses: ["10.0.0.0/8"]
+          destination_addresses: ["*"]
+          destination_ports: ["53"]
+        - name: "allow-https"
+          protocols: ["TCP"]
+          source_addresses: ["10.0.0.0/8"]
+          destination_addresses: ["*"]
+          destination_ports: ["443"]
+    bastion:
+      enabled: true
+      sku: "Standard"
+      subnet_address_prefix: "10.0.255.128/26"
   w365:
     stack: "04-lz-modern-workplace-infra"
     validation_script: "scripts/validate-w365-graph.sh"
@@ -95,6 +142,7 @@ stacks:
         address_prefixes: ["10.2.0.0/25"]
     session_host_vm_size: "Standard_D4s_v5"
     local_admin_username: "avdadmin"
+    data_collection_rule_key: "avd-events"
     storage:
       enabled: false
       account_tier: "Premium"
@@ -134,6 +182,10 @@ stacks:
         budget_alert_recipients: []
         budget_alerts: []
         application_group_access: []
+        image_source:
+          type: "gallery"
+          gallery_image_key: "office-worker"
+          image_version: "latest"
       personal:
         enabled: false
         name_suffix: "personal"
@@ -150,6 +202,10 @@ stacks:
         budget_alert_recipients: []
         budget_alerts: []
         application_group_access: []
+        image_source:
+          type: "marketplace"
+          gallery_image_key: null
+          image_version: "latest"
   data_and_ai:
     stack: "05-lz-data-and-ai"
     enabled: true
@@ -167,3 +223,33 @@ stacks:
         category: "Network Security"
         mode: "All"
         policy_rule_file: "policies/deny-public-endpoints.json"
+    builtin_guardrails:
+      enabled: true
+      allowed_locations: ["westeurope", "northeurope"]
+      allowed_vm_skus:
+        - "Standard_D2s_v5"
+        - "Standard_D4s_v5"
+        - "Standard_D8s_v5"
+    defender_for_cloud:
+      enabled: true
+      plans:
+        VirtualMachines: "Standard"
+        KeyVaults: "Standard"
+        StorageAccounts: "Standard"
+  operations:
+    stack: "02-platform-core"
+    enabled: true
+    data_collection_rules:
+      avd-events:
+        description: "Windows Event Log (Application/System errors+warnings) and core perf counters from AVD session hosts."
+        windows_event_log_queries:
+          - "Application!*[System[(Level=1 or Level=2 or Level=3)]]"
+          - "System!*[System[(Level=1 or Level=2 or Level=3)]]"
+        performance_counters:
+          sampling_frequency_seconds: 60
+          counter_specifiers:
+            - "\\Processor(_Total)\\% Processor Time"
+            - "\\Memory\\Available Bytes"
+            - "\\LogicalDisk(_Total)\\% Free Space"
+    sentinel:
+      enabled: true

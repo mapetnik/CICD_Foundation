@@ -191,8 +191,8 @@ coordinates, and the per-stack `enabled` Main switch toggles) — see
 reads `environments/<environment>.yaml` via `yamldecode(file(...))` in a
 `locals` block instead of declaring `location`/`location_short` variables.
 The `environment` input selects the file; resource names and environment
-tags use its `global.environment` value. Replace `{{COMPANY_CODE}}`,
-`{{COUNTRY_CODE}}`, `{{COST_CENTER}}` and `{{OWNER}}` in the YAML files
+tags use its `global.environment` value. Replace `__COMPANY_CODE__`,
+`__COUNTRY_CODE__`, `__COST_CENTER__` and `__OWNER__` in the YAML files
 before deployment. The
 `global.naming.workloads` entries provide workload name components; changing them
 can rename or replace existing resources, as can changes to
