@@ -1,0 +1,15 @@
+global:
+  tenant_id: "00000000-0000-0000-0000-000000000000"
+  subscription_id: "00000000-0000-0000-0000-000000000000"
+  tags: {}
+network:
+  hubs:
+    westeurope:
+      hub-1: {enabled: "true"}
+avd:
+  hostpools:
+    westeurope:
+      pool-finance: {enabled: "true"}
+w365:
+  westeurope:
+    policy-standard: {enabled: "true"}

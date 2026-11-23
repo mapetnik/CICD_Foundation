@@ -1,0 +1,37 @@
+global:
+  environment: prod
+  company_code: Example
+  tenant_id: "00000000-0000-0000-0000-000000000000"
+  subscription_id: "00000000-0000-0000-0000-000000000000"
+  state_backend:
+    resource_group_name: rg-state
+    storage_account_name: examplestate
+    container_name: tfstate
+compute_gallery:
+  enabled: true
+  images:
+    office-worker:
+      definition_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/images/providers/Microsoft.Compute/galleries/catalog/images/windows"
+      versions:
+        "1.0.2":
+          enabled: true
+          location: westeurope
+          managed_image_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/images/providers/Microsoft.Compute/images/golden"
+          exclude_from_latest: true
+avd:
+  defaults: &workload_defaults
+    registration_token_expiration: "2027-02-17T00:00:00Z"
+  hostpools:
+    westeurope:
+      pool-finance:
+        <<: *workload_defaults
+        enabled: true
+        type: Pooled
+        friendly_name: Finance
+        session_hosts:
+          count: 1
+          subnet_ref: spoke-1.workload
+          image_source:
+            type: gallery
+            gallery_image_key: office-worker
+            version: "1.0.2"

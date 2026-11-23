@@ -1,7 +1,7 @@
 {
   "Name": "CICD Foundation Terraform Operator",
   "IsCustom": true,
-  "Description": "Least-privilege role for the CICD Foundation Terraform CI/CD service principal. Grants read access everywhere (equivalent to the built-in Reader role) plus write/delete only on the exact resource types this repository's Terraform manages: resource groups, networking (VNet/subnet/NSG/Firewall/route tables/peering/private endpoints/private DNS), storage accounts, Log Analytics, diagnostic settings, Azure Virtual Desktop (including session host VMs/NICs/disks), and Azure OpenAI/AI Search. Does NOT grant Contributor on the whole subscription. NOTE: does not include Microsoft.Authorization/policyDefinitions|policyAssignments actions — stacks/02-platform-core's management-group-scoped policy resources need this role (or a dedicated one with those actions) assigned additionally at the target management group, which typically requires a higher-privileged identity to grant; see docs/security-and-permissions.md for details.",
+  "Description": "Subscription-scoped Terraform operator for network, Azure Virtual Desktop, and Windows 365 storage, and optional platform operations.",
   "Actions": [
     "*/read",
 
@@ -14,6 +14,7 @@
     "Microsoft.Network/virtualNetworks/subnets/delete",
     "Microsoft.Network/virtualNetworks/subnets/join/action",
     "Microsoft.Network/virtualNetworks/virtualNetworkPeerings/write",
+    "Microsoft.Network/virtualNetworks/peer/action",
     "Microsoft.Network/virtualNetworks/virtualNetworkPeerings/delete",
     "Microsoft.Network/networkSecurityGroups/write",
     "Microsoft.Network/networkSecurityGroups/delete",
@@ -32,8 +33,11 @@
     "Microsoft.Network/networkInterfaces/join/action",
     "Microsoft.Network/privateEndpoints/write",
     "Microsoft.Network/privateEndpoints/delete",
+    "Microsoft.Network/privateEndpoints/privateDnsZoneGroups/write",
+    "Microsoft.Network/privateEndpoints/privateDnsZoneGroups/delete",
     "Microsoft.Network/privateDnsZones/write",
     "Microsoft.Network/privateDnsZones/delete",
+    "Microsoft.Network/privateDnsZones/join/action",
     "Microsoft.Network/privateDnsZones/virtualNetworkLinks/write",
     "Microsoft.Network/privateDnsZones/virtualNetworkLinks/delete",
 
@@ -46,6 +50,20 @@
 
     "Microsoft.OperationalInsights/workspaces/write",
     "Microsoft.OperationalInsights/workspaces/delete",
+    "Microsoft.KeyVault/vaults/write",
+    "Microsoft.KeyVault/vaults/delete",
+    "Microsoft.Insights/dataCollectionRules/write",
+    "Microsoft.Insights/dataCollectionRules/delete",
+    "Microsoft.Consumption/budgets/write",
+    "Microsoft.Consumption/budgets/delete",
+    "Microsoft.Security/pricings/write",
+    "Microsoft.Security/pricings/delete",
+    "Microsoft.SecurityInsights/onboardingStates/write",
+    "Microsoft.SecurityInsights/onboardingStates/delete",
+    "Microsoft.CognitiveServices/accounts/write",
+    "Microsoft.CognitiveServices/accounts/delete",
+    "Microsoft.Search/searchServices/write",
+    "Microsoft.Search/searchServices/delete",
     "Microsoft.Insights/diagnosticSettings/write",
     "Microsoft.Insights/diagnosticSettings/delete",
 
@@ -56,27 +74,23 @@
     "Microsoft.DesktopVirtualization/applicationgroups/delete",
     "Microsoft.DesktopVirtualization/workspaces/write",
     "Microsoft.DesktopVirtualization/workspaces/delete",
+    "Microsoft.DesktopVirtualization/scalingPlans/write",
+    "Microsoft.DesktopVirtualization/scalingPlans/delete",
 
     "Microsoft.Compute/virtualMachines/write",
     "Microsoft.Compute/virtualMachines/delete",
     "Microsoft.Compute/virtualMachines/extensions/write",
     "Microsoft.Compute/virtualMachines/extensions/delete",
+    "Microsoft.Compute/galleries/images/versions/write",
+    "Microsoft.Compute/galleries/images/versions/delete",
     "Microsoft.Compute/disks/write",
     "Microsoft.Compute/disks/delete",
-
-    "Microsoft.CognitiveServices/accounts/write",
-    "Microsoft.CognitiveServices/accounts/delete",
-    "Microsoft.Search/searchServices/write",
-    "Microsoft.Search/searchServices/delete",
-
-    "Microsoft.Authorization/policyDefinitions/write",
-    "Microsoft.Authorization/policyDefinitions/delete",
-    "Microsoft.Authorization/policyAssignments/write",
-    "Microsoft.Authorization/policyAssignments/delete",
 
     "Microsoft.Authorization/roleAssignments/write",
     "Microsoft.Authorization/roleAssignments/read",
     "Microsoft.Authorization/roleAssignments/delete",
+    "Microsoft.Authorization/locks/write",
+    "Microsoft.Authorization/locks/delete",
     "Microsoft.Authorization/roleDefinitions/read"
   ],
   "NotActions": [],

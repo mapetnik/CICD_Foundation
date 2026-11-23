@@ -6,7 +6,7 @@ inputs:
     default: ""
   environments:
     description: Space-separated list of configured OIDC environments
-    default: tenant test prod
+    default: tenant
 outputs:
   stacks:
     description: Stack roots for credential-free validation

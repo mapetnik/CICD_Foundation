@@ -6,7 +6,7 @@ on:
     paths:
       - "stacks/**"
       - "modules/**"
-      - "environments/tenant.yaml"
+      - "environments/tenant/*.yaml"
 
 permissions:
   contents: read
@@ -25,6 +25,8 @@ jobs:
         with:
           base: ${{ github.event.before }}
           environments: tenant
+      - name: Validate parameter files
+        run: bash scripts/validate-domain-config.sh
 
   deploy:
     needs: detect-changes

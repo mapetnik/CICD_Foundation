@@ -1,0 +1,43 @@
+# === TENANT GOVERNANCE AND NAMING ===
+
+tenant:
+  tenant_id: &tenant_id "__TENANT_ID__"
+  company_code: &company_code "__COMPANY_CODE__"
+  global_tags:
+    managed_by: terraform
+    governance_tier: enterprise
+  naming_standards:
+    region_short_codes:
+      westeurope: weu
+      northeurope: neu
+      germanywestcentral: gwc
+      eastus: eus
+      uksouth: uks
+    prefixes:
+      resource_group: rg
+      hub: hub
+      spoke: spk
+      avd: avd
+      w365: w365
+      storage: st
+      key_vault: kv
+
+# === TENANT METADATA AND BACKEND ===
+
+global:
+  environment: "tenant"
+  tenant_id: *tenant_id
+  company_code: *company_code
+  country_code: "__COUNTRY_CODE__"
+  tags:
+    cost_center: "__COST_CENTER__"
+    owner: "__OWNER__"
+    managed_by: "terraform"
+  bootstrap:
+    oidc_app_display_name: "gh-oidc-cicd-foundation-tenant"
+    github:
+      org: "__GITHUB_ORG__"
+      repo: "__GITHUB_REPO__"
+      default_branch: "main"
+      prod_reviewers:
+        - "__PROD_REVIEWER_USERNAME__"

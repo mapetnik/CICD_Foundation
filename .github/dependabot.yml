@@ -6,26 +6,30 @@ updates:
   # "~>" constraint; a major-version bump (e.g. azurerm 4.x -> 5.x) still
   # requires manual review per that doc before merging.
   - package-ecosystem: "terraform"
-    directory: "/"
     # Dependabot's terraform ecosystem only scans the root directory of
     # each configured entry — list every modules/*/ and stacks/*/ folder
     # that declares its own required_providers block.
     directories:
-      - "/modules/core-naming"
-      - "/modules/core-logging-kv"
       - "/modules/net-hub-boundary"
       - "/modules/mw-w365"
-      - "/modules/mw-avd"
+      - "/modules/mw-fslogix"
+      - "/modules/isolated-hub"
+      - "/modules/domain-avd-hostpool"
+      - "/modules/domain-avd-appgroup"
+      - "/modules/domain-avd-workspace"
+      - "/modules/domain-w365-policy"
+      - "/stacks/platform-ops"
+      - "/modules/core-logging-kv"
+      - "/modules/core-governance"
+      - "/modules/core-operations"
       - "/modules/ai-foundry-secure"
+      - "/stacks/network"
+      - "/stacks/avd"
+      - "/stacks/w365"
       - "/modules/sec-conditional-access"
       - "/modules/ep-intune-policies"
-      - "/modules/gov-policy-guardrails"
       - "/stacks/00-tenant-identity-sec"
       - "/stacks/01-tenant-intune-mgmt"
-      - "/stacks/02-platform-core"
-      - "/stacks/03-platform-connectivity"
-      - "/stacks/04-lz-modern-workplace-infra"
-      - "/stacks/05-lz-data-and-ai"
     schedule:
       interval: "weekly"
     labels:

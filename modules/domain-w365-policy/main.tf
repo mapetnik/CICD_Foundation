@@ -1,0 +1,60 @@
+terraform {
+  required_providers {
+    msgraph = {
+      source  = "microsoft/msgraph"
+      version = "~> 0.6.0"
+    }
+  }
+}
+
+variable "body" {
+  type = any
+}
+
+variable "assignment_group_ids" {
+  type    = set(string)
+  default = []
+
+  validation {
+    condition     = alltrue([for id in var.assignment_group_ids : can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", id))])
+    error_message = "Each W365 assignment group ID must be an Entra group UUID."
+  }
+}
+
+resource "msgraph_resource" "policy" {
+  url  = "deviceManagement/virtualEndpoint/provisioningPolicies"
+  body = var.body
+}
+
+resource "msgraph_resource_action" "assign" {
+  resource_url = msgraph_resource.policy.resource_url
+  action       = "assign"
+  method       = "POST"
+  body = {
+    assignments = [
+      for id in sort(tolist(var.assignment_group_ids)) : {
+        target = {
+          "@odata.type" = "microsoft.graph.cloudPcManagementGroupAssignmentTarget"
+          groupId       = id
+        }
+      }
+    ]
+  }
+}
+
+resource "msgraph_resource_action" "unassign_on_destroy" {
+  # Reverse dependency order clears assignments before Terraform deletes the policy.
+  depends_on = [msgraph_resource_action.assign]
+
+  resource_url = msgraph_resource.policy.resource_url
+  action       = "assign"
+  method       = "POST"
+  when         = "destroy"
+  body = {
+    assignments = []
+  }
+}
+
+output "id" {
+  value = msgraph_resource.policy.id
+}

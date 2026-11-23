@@ -16,7 +16,14 @@ locals {
   # docs/architecture-guide.md
   # and stacks/03-platform-connectivity/main.tf for the same pattern
   # applied to Azure resources.
-  config     = yamldecode(file("${path.module}/../../environments/${var.environment}.yaml"))
+  environment_dir = "${path.module}/../../environments/${var.environment}"
+  fragments = [
+    for name in sort(tolist(fileset(local.environment_dir, "*.yaml"))) :
+    yamldecode(file("${local.environment_dir}/${name}"))
+  ]
+  config = merge(merge(local.fragments...), {
+    stacks = merge([for fragment in local.fragments : try(fragment.stacks, {})]...)
+  })
   is_enabled = try(local.config.stacks.tenant_intune_mgmt.enabled, true)
 }
 

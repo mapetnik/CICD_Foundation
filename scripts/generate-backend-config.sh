@@ -2,11 +2,11 @@
 #
 # generate-backend-config.sh
 #
-# Generates a Terraform `-backend-config` file from the `global.state` section of
-# environments/<environment>.yaml, so that per-project backend.tf files can
+# Generates a Terraform `-backend-config` file from the `global.state_backend` section of
+# <environment>/00-global.yaml (prod for tenant), so that per-project backend.tf files can
 # use PARTIAL backend configuration (only the literal, project-specific
 # `key` + `use_oidc`) while the shared resource_group_name/
-# storage_account_name/container_name live in the single environments/*.yaml
+# storage_account_name/container_name live in the environment parameter files
 # source of truth instead of being duplicated across every project's
 # backend.tf.
 #
@@ -36,7 +36,11 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-CONFIG_FILE="${REPO_ROOT}/environments/${ENVIRONMENT}.yaml"
+case "$ENVIRONMENT" in
+  tenant) CONFIG_FILE="${REPO_ROOT}/environments/prod/00-global.yaml" ;;
+  test|prod) CONFIG_FILE="${REPO_ROOT}/environments/$ENVIRONMENT/00-global.yaml" ;;
+  *) echo "Unknown environment: $ENVIRONMENT" >&2; exit 1 ;;
+esac
 OUTPUT_FILE="${REPO_ROOT}/environments/${ENVIRONMENT}.backend.hcl"
 
 if [[ ! -f "${CONFIG_FILE}" ]]; then
@@ -51,16 +55,17 @@ fi
 
 echo "==> Reading state backend config from ${CONFIG_FILE}..."
 
-RESOURCE_GROUP_NAME=$(yq -e -r '.global.state.resource_group_name' "${CONFIG_FILE}")
-STORAGE_ACCOUNT_NAME=$(yq -e -r '.global.state.storage_account_name' "${CONFIG_FILE}")
-CONTAINER_NAME=$(yq -e -r '.global.state.container_name' "${CONFIG_FILE}")
+RESOURCE_GROUP_NAME=$(yq -e -r '.global.state_backend.resource_group_name' "${CONFIG_FILE}")
+STORAGE_ACCOUNT_NAME=$(yq -e -r '.global.state_backend.storage_account_name' "${CONFIG_FILE}")
+CONTAINER_NAME=$(yq -e -r '.global.state_backend.container_name' "${CONFIG_FILE}")
 
 cat > "${OUTPUT_FILE}" <<EOF
 # GENERATED FILE - do not edit by hand.
-# Produced by scripts/generate-backend-config.sh from environments/${ENVIRONMENT}.yaml
+# Produced by scripts/generate-backend-config.sh from ${CONFIG_FILE#"$REPO_ROOT/"}
 resource_group_name  = "${RESOURCE_GROUP_NAME}"
 storage_account_name = "${STORAGE_ACCOUNT_NAME}"
 container_name        = "${CONTAINER_NAME}"
+use_azuread_auth      = true
 EOF
 
 echo "==> Wrote ${OUTPUT_FILE}"

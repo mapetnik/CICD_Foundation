@@ -1,106 +1,36 @@
-# CI/CD Guide
+# CI and CD
 
-## Workflow inventory
+| Workflow | Purpose |
+| --- | --- |
+| `ci-pr.yml` | YAML preflight, matrix tests, formatting, lint, validation and mocked Terraform tests |
+| `deploy-domains.yml` | Domain discovery, advisory PR plans, main-branch applies and targeted dispatch |
+| `domain-execute.yml` | Environment-gated OIDC, backend setup, Terraform plan and saved-plan apply |
+| `deploy-tenant.yml`, `deploy-stack.yml` | Independent tenant stack deployment |
+| `plan-stack.yml` | Advisory previews for numbered tenant stacks |
+| `drift-detection.yml` | Scheduled read-only drift plans for enabled tenant, test, and prod stacks |
+| `security-scan.yml` | Repository security checks |
 
-| File | Trigger | Purpose |
+A YAML change selects the affected domains, including instances being removed or disabled. Changes to tenant naming standards select all domains. A changed domain file selects its domain. A changed subscription global file selects enabled domains in that environment. Enabling, changing or disabling the subscription budget also selects Platform Ops. The tenant global file selects enabled tenant stacks and subscription domains. Identity and Intune files select their own tenant stack. When both tiers are selected, workloads wait for Network. Targeted workload dispatches assume Network is already deployed and operate in just the selected domain.
+
+PR plans are advisory. Production applies require review in `prod-apply`, then compute a fresh saved plan against main. The Terraform job applies that file. Per-domain concurrency and backend blob locking serialize changes to each state.
+
+See the [deployment runbook](deployment-guide.md) for workflow inputs, authentication, approval gates, and operations.
+
+
+## Nightly drift detection
+
+The workflow runs at 03:00 UTC and accepts manual dispatch from the default branch. It enumerates enabled roots using the same tenant and domain matrix tools as deployment. It uses the deployed backend keys and runs `terraform plan -detailed-exitcode -lock=false`. Exit code 2 writes a warning and a job summary. It can mean out-of-band drift or desired changes pending apply. Other nonzero exit codes fail the job. Avoid interpreting a drift run concurrent with a deployment as a stable result. [Terraform Azure backend](https://developer.hashicorp.com/terraform/language/backend/azurerm).
+
+Create separate Entra applications and GitHub environments for drift:
+
+| GitHub environment | Repository variable | Read access |
 | --- | --- | --- |
-| `ci-pr.yml` | `pull_request` | Format check, TFLint, `terraform validate`, and `terraform test` (native tests, `command = plan` only — no Azure credentials needed) for every changed module/stack. |
-| `plan-stack.yml` | `pull_request` | Plans selected stack/environment pairs and posts advisory PR comments. |
-| `deploy-stack.yml` | `workflow_call` (reusable) | The shared plan→apply engine every CD workflow calls once per stack. |
-| `deploy-tenant.yml` | `push` to `main` (stacks, modules, or tenant YAML) | Deploys selected tenant stacks via the `tenant` OIDC identity. |
-| `deploy-environment.yml` | `push` to `main` (stacks, modules, or test/prod YAML) | Deploys selected test and prod pairs. If test jobs are selected, they must succeed before prod; a prod-only configuration change still requires prod approval. |
-| `drift-detection.yml` | nightly `schedule` + `workflow_dispatch` | Plans enabled stack/environment pairs and opens/updates a tracking issue on drift or failure. |
-| `security-scan.yml` | `pull_request` + nightly `schedule` | tfsec, TFLint, and secret scanning (gitleaks), independent of whether any stack actually changed. |
+| `tenant-drift` | `AZURE_TENANT_DRIFT_CLIENT_ID` | Storage Blob Data Reader on the shared state container and Microsoft Graph application roles `Policy.Read.All` and `Group.Read.All` |
+| `test-drift` | `AZURE_TEST_DRIFT_CLIENT_ID` | Azure Reader for the test subscription, Storage Blob Data Reader on its state container, and `CloudPC.Read.All` when W365 is enabled |
+| `prod-drift` | `AZURE_PROD_DRIFT_CLIENT_ID` | Azure Reader for the prod subscription, Storage Blob Data Reader on its state container, and `CloudPC.Read.All` when W365 is enabled |
 
-`.github/dependabot.yml` keeps Terraform provider versions and GitHub
-Actions pinned-action SHAs current via automated PRs (see
-[language-and-provider-selection.md](./language-and-provider-selection.md)
-for why provider major-version bumps still need manual review even when
-proposed by Dependabot).
+Bind each application to its GitHub environment through the federated subject `repo:<org>/<repo>:environment:<scope>-drift` and restrict the GitHub environment to the default branch. Grant admin consent for the listed Microsoft Graph application permissions. Scope any extra read permissions to configured data sources, such as a management group for policy assignments or the AD join secret for AVD. State read access can expose sensitive values. Keep the drift identities separate from deployment identities. [Conditional Access Graph permissions](https://learn.microsoft.com/en-us/graph/api/conditionalaccessroot-list-policies?view=graph-rest-1.0). [Cloud PC Graph permissions](https://learn.microsoft.com/en-us/graph/api/virtualendpoint-list-provisioningpolicies?view=graph-rest-1.0).
 
-## Saved plan artifacts — design decision
+Run the first drift check after the state blobs exist. A missing state or inaccessible data source can prevent a read-only plan. Drift coverage follows provider refresh behavior. The Intune templates use write-time provisioners and W365 assignment actions track the submitted payload, so review those remote objects separately in Intune or Graph.
 
-`deploy-stack.yml` runs **two sequential jobs in the same workflow run**
-(triggered by the push to `main`, not reused across runs):
-
-1. **`plan`** — authenticates via the branch-scoped OIDC federated
-   credential (no `environment:` gate), runs `terraform plan -out=tfplan`,
-   and uploads the binary `tfplan` as a build artifact.
-2. **`apply`** (`needs: plan`, gated by `environment: <tenant|test|prod>`
-   — `prod` requires manual reviewer approval per its GitHub Environment
-   protection rule) — downloads that exact artifact and runs
-   `terraform apply tfplan`.
-
-This guarantees the plan that gets a human's (for `prod`) or an
-automated gate's (for `tenant`/`test`) approval is **byte-identical** to
-what is actually applied — no race condition between "what a reviewer
-saw" and "what ran," and no risk of a stale plan silently drifting from a
-newer `main` commit, since the plan and apply jobs run against the exact
-same commit in the exact same workflow run.
-
-`plan-stack.yml`'s PR-stage plan is deliberately **not** the same
-artifact consumed by `deploy-stack.yml`: a PR plan is computed against the
-PR's merge preview before merge, while `main` may have moved by the time
-the merge actually lands (other PRs merged first, `environments/*.yaml`
-changed, etc.). Treating the PR-stage plan as advisory-only and always
-re-planning fresh at the start of the actual deploy run avoids relying on
-a plan that may no longer reflect the real pre-apply state. This is an
-inferred interpretation of "saved plan artifacts" for this repository, not
-a hard Terraform/GitHub Actions requirement — revisit if a stricter
-PR-plan-is-binding guarantee is ever needed (it would require re-running
-`plan-stack.yml`'s plan at the exact merge commit immediately before
-merge, e.g. via a merge queue).
-
-## Stack/module change detection
-
-[`resolve-matrices.py`](../scripts/resolve-matrices.py) drives PR validation,
-PR plans, deployment, and drift. It parses local `module` sources in `.tf`
-and `.tf.json` files, following nested modules. Unused modules get CI
-validation but do not trigger deployment.
-
-Each environment YAML entry under `stacks` sets `stack` to the Terraform
-root directory name and `enabled` to a boolean. Multiple entries (such as
-W365 and AVD) may share one root; any enabled entry selects that root once.
-Changing an environment file selects its enabled roots only. Direct stack
-and module changes select their consumers in the environments where those
-roots are enabled; credential-free CI also checks changed code for disabled
-roots.
-
-Disabling the last entry for a root stops automatic plans, applies, and
-drift checks; it does not destroy its existing resources. Decommission a
-root through a separately reviewed Terraform plan. Module dependency
-discovery does not sequence cross-stack `terraform_remote_state` consumers:
-roll out a new prerequisite before its consumers on a greenfield deployment.
-
-Adding a root to `tenant`, `test`, or `prod` requires only enrollment in
-that YAML, not workflow edits. The existing GitHub Environments and their
-OIDC clients are bootstrap infrastructure. Azure tenant and subscription
-IDs for login come from the selected YAML.
-
-## Concurrency
-
-Every CD workflow sets a `concurrency` group keyed on the stack path (and,
-for `deploy-environment.yml`, the target environment too), so two
-overlapping runs can never `terraform apply` the same stack/environment
-pair at once — a second push while a deploy is in flight queues behind
-it (`cancel-in-progress: false`; an in-flight `apply` must never be
-cancelled mid-run).
-
-## Backend initialization
-
-`deploy-stack.yml` always uses the partial-backend-config +
-`scripts/generate-backend-config.sh <environment>` pattern described in
-[architecture-guide.md](./architecture-guide.md#4-configuration-as-data-environmentsyaml)
-— every stack in this repository has been migrated to it, so there is no
-longer a need to detect/branch on a legacy fully-literal `backend.tf`
-pattern in CI (unlike the pre-v3 workflows this replaces).
-
-## Post-deploy validation hooks
-
-An enabled YAML stack entry can specify an optional `validation_script`
-under `scripts/`, run after a successful apply. Current hooks:
-
-- `scripts/validate-w365-graph.sh` after `stacks/04-lz-modern-workplace-infra`
-  when the W365 entry is enabled.
-- `scripts/validate-intune-policy-conflicts.sh` after
-  `stacks/01-tenant-intune-mgmt`.
+Before Wave 1, run `bash scripts/verify-live-readiness.sh` to check local tool versions and unresolved placeholders. Deployment discovery runs the same check after checkout and Terraform installation. A failed check prevents matrix discovery, plans and applies. See the [deployment runbook](deployment-guide.md) for scope selection and the rollout sequence.

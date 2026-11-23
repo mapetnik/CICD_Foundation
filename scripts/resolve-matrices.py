@@ -82,12 +82,38 @@ def resolve(root: Path, changed: set[str] | None, environments: list[str]) -> di
     validate = set(affected)
     plans = []
     for environment in environments:
-        config_path = f"environments/{environment}.yaml"
+        config_path = f"environments/{environment}/00-global.yaml"
+        tenant_files = {
+            "tenant_identity_sec": "environments/tenant/01-identity-security.yaml",
+            "tenant_intune_mgmt": "environments/tenant/02-intune-endpoints.yaml",
+        }
+        split_tenant = environment == "tenant"
+        if split_tenant:
+            config_path = "environments/tenant/00-tenant-global.yaml"
+        modular = environment != "tenant"
+        if modular:
+            config_path = f"environments/{environment}/00-global.yaml"
         config = yaml.load((root / config_path).read_text(encoding="utf-8"), Loader=EnvironmentLoader)
         if not isinstance(config, dict) or not isinstance(config.get("global"), dict):
             raise ValueError(f"{config_path}: expected a global mapping")
-        if config["global"].get("environment") != environment or not isinstance(config.get("stacks"), dict):
-            raise ValueError(f"{config_path}: expected matching global.environment and a stacks mapping")
+        if config["global"].get("environment") != environment:
+            raise ValueError(f"{config_path}: expected matching global.environment")
+        if modular:
+            # Subscription domains are selected by domain-matrix.sh.
+            continue
+        stack_sources = {}
+        if split_tenant:
+            config["stacks"] = {}
+            for entry, path in tenant_files.items():
+                fragment = yaml.load((root / path).read_text(encoding="utf-8"), Loader=EnvironmentLoader)
+                if not isinstance(fragment, dict) or not isinstance(fragment.get("stacks"), dict) or set(fragment["stacks"]) != {entry}:
+                    raise ValueError(f"{path}: expected only stacks.{entry}")
+                stack = fragment["stacks"][entry]
+                config["stacks"][entry] = stack
+                if isinstance(stack, dict):
+                    stack_sources[stack.get("stack")] = PurePosixPath(path)
+        if not isinstance(config.get("stacks"), dict):
+            raise ValueError(f"{config_path}: expected a stacks mapping")
         enabled: dict[str, set[str]] = {}
         for key, entry in config["stacks"].items():
             if not isinstance(entry, dict):
@@ -113,7 +139,10 @@ def resolve(root: Path, changed: set[str] | None, environments: list[str]) -> di
         for stack, validators in sorted(enabled.items()):
             if len(validators) > 1:
                 raise ValueError(f"{config_path}: conflicting validation scripts for {stack}")
-            if changed is None or config_changed or stack in affected:
+            fragment_changed = stack_sources.get(stack) in files
+            if fragment_changed:
+                validate.add(stack)
+            if changed is None or config_changed or fragment_changed or stack in affected:
                 plans.append({
                     "stack": f"stacks/{stack}",
                     "environment": environment,

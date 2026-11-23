@@ -1,0 +1,23 @@
+# === PROD - TIER 2 - WINDOWS 365 ===
+
+w365:
+  provisioning_policies:
+    westeurope:
+      policy-standard:
+        enabled: false
+        display_name: "Prod westeurope Standard Cloud PC"
+        image_id: "__CLOUD_PC_IMAGE_ID__"
+        image_type: gallery
+        external_network_connection_id: "__EXTERNAL_NETWORK_CONNECTION_ID__"
+        sso_enabled: true
+        local_admin_enabled: false
+        assignment_group_ids: []
+    northeurope:
+      policy-standard:
+        enabled: false
+        display_name: "Prod northeurope Standard Cloud PC"
+        image_id: "__CLOUD_PC_IMAGE_ID__"
+        image_type: gallery
+        sso_enabled: true
+        local_admin_enabled: false
+        assignment_group_ids: []

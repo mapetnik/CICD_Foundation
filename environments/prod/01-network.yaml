@@ -1,0 +1,44 @@
+# === PROD - TIER 1 - NETWORK ===
+
+network:
+  hubs:
+    westeurope:
+      hub-1:
+        enabled: false
+        delete_lock: false
+        address_space: ["10.40.0.0/16"]
+        subnets:
+          shared:
+            address_prefixes: ["10.40.1.0/24"]
+    northeurope:
+      hub-1:
+        enabled: false
+        delete_lock: false
+        address_space: ["10.50.0.0/16"]
+        subnets:
+          shared:
+            address_prefixes: ["10.50.1.0/24"]
+
+  spokes:
+    westeurope:
+      spoke-1:
+        enabled: false
+        hub_ref: hub-1 # Or use northeurope.hub-1 for an explicit region.
+        route_via_firewall: false
+        address_space: ["10.42.0.0/16"]
+        subnets:
+          workload:
+            address_prefixes: ["10.42.1.0/24"]
+          storage_pe:
+            address_prefixes: ["10.42.2.0/24"]
+    northeurope:
+      spoke-1:
+        enabled: false
+        hub_ref: hub-1 # Or use northeurope.hub-1 for an explicit region.
+        route_via_firewall: false
+        address_space: ["10.52.0.0/16"]
+        subnets:
+          workload:
+            address_prefixes: ["10.52.1.0/24"]
+          storage_pe:
+            address_prefixes: ["10.52.2.0/24"]

@@ -42,7 +42,7 @@ resource "azurerm_subnet" "this" {
 resource "azurerm_network_security_group" "this" {
   for_each = var.subnets
 
-  name                = "nsg-${each.key}"
+  name                = var.include_vnet_name_in_nsg ? "nsg-${var.name}-${each.key}" : "nsg-${each.key}"
   resource_group_name = var.resource_group_name
   location            = var.location
 
@@ -69,6 +69,31 @@ resource "azurerm_subnet_network_security_group_association" "this" {
 
   subnet_id                 = azurerm_subnet.this[each.key].id
   network_security_group_id = azurerm_network_security_group.this[each.key].id
+}
+
+data "azurerm_monitor_diagnostic_categories" "vnet" {
+  count       = var.diagnostic_workspace_id == null ? 0 : 1
+  resource_id = azurerm_virtual_network.this.id
+}
+
+resource "azurerm_monitor_diagnostic_setting" "vnet" {
+  count                      = var.diagnostic_workspace_id == null ? 0 : 1
+  name                       = "diag-${var.name}"
+  target_resource_id         = azurerm_virtual_network.this.id
+  log_analytics_workspace_id = var.diagnostic_workspace_id
+
+  dynamic "enabled_log" {
+    for_each = data.azurerm_monitor_diagnostic_categories.vnet[0].log_category_types
+    content {
+      category = enabled_log.value
+    }
+  }
+  dynamic "enabled_metric" {
+    for_each = data.azurerm_monitor_diagnostic_categories.vnet[0].metrics
+    content {
+      category = enabled_metric.value
+    }
+  }
 }
 
 # --- Azure Firewall + forced tunneling (hub boundary) ---------------------

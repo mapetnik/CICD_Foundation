@@ -4,12 +4,12 @@
 #
 # Orchestrates the one-time bootstrap (see docs/deployment-guide.md) by
 # running the scripts in this folder in sequence, reading shared parameters
-# from environments/*.yaml (via `yq`) instead of repeating them on the command
+# from the environment parameter files (via `yq`) instead of repeating them on the command
 # line:
 #
 #   1. setup-azure-backend.sh  — creates the TWO Terraform state backends
 #                                 (shared: tenant+prod, and a separate one
-#                                 for test — see global.state)
+#                                 for test — see global.state_backend)
 #   2. setup-github-oidc.sh    — creates THREE separate Entra ID App
 #                                 Registrations (tenant / test / prod),
 #                                 their OIDC federation, and (per-target)
@@ -22,7 +22,7 @@
 #                                 Environments, and branch protection
 #
 # Usage:
-#   ./bootstrap/bootstrap-all.sh [path-to-tenant.yaml]
+#   ./bootstrap/bootstrap-all.sh [path-to-00-tenant-global.yaml]
 #
 # Requires: az CLI (az login), GitHub CLI (gh auth login), and yq, all
 # already set up with sufficient privileges — see each script's own header
@@ -36,9 +36,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-CONFIG_FILE="${1:-${REPO_ROOT}/environments/tenant.yaml}"
-TEST_CONFIG="${REPO_ROOT}/environments/test.yaml"
-PROD_CONFIG="${REPO_ROOT}/environments/prod.yaml"
+CONFIG_FILE="${1:-${REPO_ROOT}/environments/tenant/00-tenant-global.yaml}"
+TEST_CONFIG="${REPO_ROOT}/environments/test/00-global.yaml"
+PROD_CONFIG="${REPO_ROOT}/environments/prod/00-global.yaml"
 
 if ! command -v yq &>/dev/null; then
   echo "Error: 'yq' is required but not found on PATH." >&2
@@ -61,15 +61,15 @@ PROD_TENANT_ID=$(yq -e -r '.global.tenant_id' "${PROD_CONFIG}")
 TEST_SUBSCRIPTION_ID=$(yq -e -r '.global.subscription_id' "${TEST_CONFIG}")
 PROD_SUBSCRIPTION_ID=$(yq -e -r '.global.subscription_id' "${PROD_CONFIG}")
 
-SHARED_STATE_RG=$(yq -e -r '.global.state.resource_group_name' "${PROD_CONFIG}")
-SHARED_STATE_LOCATION=$(yq -e -r '.global.state.location' "${PROD_CONFIG}")
-SHARED_STATE_ACCOUNT=$(yq -e -r '.global.state.storage_account_name' "${PROD_CONFIG}")
-SHARED_STATE_CONTAINER=$(yq -e -r '.global.state.container_name' "${PROD_CONFIG}")
+SHARED_STATE_RG=$(yq -e -r '.global.state_backend.resource_group_name' "${PROD_CONFIG}")
+SHARED_STATE_LOCATION=$(yq -e -r '.global.state_backend.location' "${PROD_CONFIG}")
+SHARED_STATE_ACCOUNT=$(yq -e -r '.global.state_backend.storage_account_name' "${PROD_CONFIG}")
+SHARED_STATE_CONTAINER=$(yq -e -r '.global.state_backend.container_name' "${PROD_CONFIG}")
 
-TEST_STATE_RG=$(yq -e -r '.global.state.resource_group_name' "${TEST_CONFIG}")
-TEST_STATE_LOCATION=$(yq -e -r '.global.state.location' "${TEST_CONFIG}")
-TEST_STATE_ACCOUNT=$(yq -e -r '.global.state.storage_account_name' "${TEST_CONFIG}")
-TEST_STATE_CONTAINER=$(yq -e -r '.global.state.container_name' "${TEST_CONFIG}")
+TEST_STATE_RG=$(yq -e -r '.global.state_backend.resource_group_name' "${TEST_CONFIG}")
+TEST_STATE_LOCATION=$(yq -e -r '.global.state_backend.location' "${TEST_CONFIG}")
+TEST_STATE_ACCOUNT=$(yq -e -r '.global.state_backend.storage_account_name' "${TEST_CONFIG}")
+TEST_STATE_CONTAINER=$(yq -e -r '.global.state_backend.container_name' "${TEST_CONFIG}")
 
 for required in GITHUB_ORG GITHUB_REPO DEFAULT_BRANCH TENANT_APP_NAME TEST_APP_NAME PROD_APP_NAME \
                 TENANT_ID TEST_TENANT_ID PROD_TENANT_ID \
@@ -81,18 +81,15 @@ for required in GITHUB_ORG GITHUB_REPO DEFAULT_BRANCH TENANT_APP_NAME TEST_APP_N
     exit 1
   fi
 done
+if [[ ${#PROD_REVIEWERS[@]} -eq 0 ]]; then
+  echo "Error: configure at least one production reviewer before bootstrap." >&2
+  exit 1
+fi
 if [[ "${TENANT_ID}" != "${TEST_TENANT_ID}" || "${TENANT_ID}" != "${PROD_TENANT_ID}" ]]; then
   echo "Error: tenant, test and prod must use the same tenant ID for this bootstrap." >&2
   exit 1
 fi
-for field in resource_group_name location storage_account_name container_name; do
-  tenant_value=$(yq -e -r ".global.state.${field}" "${CONFIG_FILE}")
-  prod_value=$(yq -e -r ".global.state.${field}" "${PROD_CONFIG}")
-  if [[ "${tenant_value}" != "${prod_value}" ]]; then
-    echo "Error: tenant and prod global.state.${field} must match for the shared backend." >&2
-    exit 1
-  fi
-done
+
 ENTRA_TENANT_ID=$(az account show --query tenantId -o tsv)
 if [[ "${ENTRA_TENANT_ID,,}" != "${TENANT_ID,,}" ]]; then
   echo "Error: the active Azure tenant does not match the environment YAML." >&2
@@ -101,6 +98,7 @@ fi
 
 echo
 echo "==> Step 1/3: setup-azure-backend.sh (shared: tenant + prod)"
+az account set --subscription "${PROD_SUBSCRIPTION_ID}"
 "${SCRIPT_DIR}/setup-azure-backend.sh" \
   -g "${SHARED_STATE_RG}" \
   -l "${SHARED_STATE_LOCATION}" \
@@ -109,11 +107,13 @@ echo "==> Step 1/3: setup-azure-backend.sh (shared: tenant + prod)"
 
 echo
 echo "==> Step 1/3: setup-azure-backend.sh (test)"
+az account set --subscription "${TEST_SUBSCRIPTION_ID}"
 "${SCRIPT_DIR}/setup-azure-backend.sh" \
   -g "${TEST_STATE_RG}" \
   -l "${TEST_STATE_LOCATION}" \
   -s "${TEST_STATE_ACCOUNT}" \
   -c "${TEST_STATE_CONTAINER}"
+az account set --subscription "${PROD_SUBSCRIPTION_ID}"
 
 echo
 echo "==> Step 2/3: setup-github-oidc.sh --target tenant"
@@ -151,6 +151,19 @@ TENANT_CLIENT_ID=$(az ad app list --display-name "${TENANT_APP_NAME}" --query "[
 TEST_CLIENT_ID=$(az ad app list --display-name "${TEST_APP_NAME}" --query "[0].appId" -o tsv)
 PROD_CLIENT_ID=$(az ad app list --display-name "${PROD_APP_NAME}" --query "[0].appId" -o tsv)
 
+for target in test prod; do
+  if [[ "${target}" == test ]]; then
+    client_id="${TEST_CLIENT_ID}"
+    state_scope="/subscriptions/${TEST_SUBSCRIPTION_ID}/resourceGroups/${TEST_STATE_RG}/providers/Microsoft.Storage/storageAccounts/${TEST_STATE_ACCOUNT}"
+  else
+    client_id="${PROD_CLIENT_ID}"
+    state_scope="/subscriptions/${PROD_SUBSCRIPTION_ID}/resourceGroups/${SHARED_STATE_RG}/providers/Microsoft.Storage/storageAccounts/${SHARED_STATE_ACCOUNT}"
+  fi
+  principal_id=$(az ad sp show --id "${client_id}" --query id -o tsv)
+  az role assignment create --assignee-object-id "${principal_id}" --assignee-principal-type ServicePrincipal \
+    --role "Storage Blob Data Contributor" --scope "${state_scope}" --only-show-errors --output none
+done
+
 echo
 echo "==> Step 3/3: setup-github-repo.sh"
 REVIEWER_ARGS=()
@@ -177,6 +190,5 @@ cat <<EOF
 
 ==> Bootstrap complete. Next steps:
     1. Verify the generated GitHub variables and environment protections.
-    2. Open a pull request enabling stacks in environments/*.yaml's
-       'stacks:' section — see docs/architecture-guide.md.
+    2. Open a pull request enabling instances in the environment domain files or stacks in environments/tenant/ — see docs/architecture-guide.md.
 EOF

@@ -5,7 +5,14 @@
 # docs/architecture-guide.md for the design rationale, and
 # modules/sec-conditional-access/README.md for the break-glass safety requirement.
 locals {
-  config     = yamldecode(file("${path.module}/../../environments/${var.environment}.yaml"))
+  environment_dir = "${path.module}/../../environments/${var.environment}"
+  fragments = [
+    for name in sort(tolist(fileset(local.environment_dir, "*.yaml"))) :
+    yamldecode(file("${local.environment_dir}/${name}"))
+  ]
+  config = merge(merge(local.fragments...), {
+    stacks = merge([for fragment in local.fragments : try(fragment.stacks, {})]...)
+  })
   is_enabled = try(local.config.stacks.tenant_identity_sec.enabled, true)
 }
 

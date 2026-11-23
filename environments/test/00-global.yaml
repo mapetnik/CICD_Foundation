@@ -1,0 +1,27 @@
+# === TEST - GLOBAL METADATA AND BACKEND ===
+
+global:
+  environment: "test"
+  tenant_id: "__TENANT_ID__"
+  subscription_id: "__SUBSCRIPTION_ID__"
+  company_code: "__COMPANY_CODE__"
+  tags:
+    environment: "test"
+    cost_center: "__COST_CENTER__"
+    owner: "__OWNER__"
+    managed_by: terraform
+  state_backend:
+    location: westeurope
+    resource_group_name: rg-tfstate-shared-test
+    storage_account_name: sttfstatecicdfoundationtest
+    container_name: tfstate
+  bootstrap:
+    oidc_app_display_name: gh-oidc-cicd-foundation-test
+
+  platform_management:
+    budgets:
+      enabled: false
+      amount: 500
+      thresholds: [80, 100]
+      contact_emails:
+        - "__BUDGET_ALERT_EMAIL__"

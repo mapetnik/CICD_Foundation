@@ -1,0 +1,14 @@
+# === TENANT INTUNE ENDPOINTS ===
+
+stacks:
+  tenant_intune_mgmt:
+    stack: "01-tenant-intune-mgmt"
+    validation_script: "scripts/validate-intune-policy-conflicts.sh"
+    enabled: true
+    enabled_templates:
+      - "compliance-w11"
+      - "update-ring-w365"
+      - "security-baseline"
+      - "w365-provisioning"
+    w365_update_ring_deferral_days: 14
+    require_bitlocker: true

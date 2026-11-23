@@ -1,130 +1,102 @@
 name: Drift Detection
 
-# Nightly continuous-testing job: runs `terraform plan` against enabled
-# stack's already-applied state (across tenant, test, and prod) and
-# raises an alert if Azure/Entra ID has drifted from source control (e.g.
-# an admin manually changed the firewall in the Portal). Does not apply
-# anything.
-
 on:
   schedule:
-    # 03:17 UTC daily — avoids the exact top-of-hour rush other scheduled
-    # Actions workflows tend to pile onto.
-    - cron: "17 3 * * *"
-  workflow_dispatch: {}
+    - cron: "0 3 * * *"
+  workflow_dispatch:
 
 permissions:
-  id-token: write
   contents: read
-  issues: write
-
-env:
-  TF_VERSION: "1.9.5"
 
 jobs:
-  detect-stacks:
+  discover:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    outputs:
+      plans: ${{ steps.matrix.outputs.plans }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tenant
+        uses: ./.github/actions/resolve-matrices
+        with:
+          environments: tenant
+      - name: Validate environment parameters
+        run: bash scripts/validate-domain-config.sh
+      - id: matrix
+        env:
+          TENANT_PLANS: ${{ steps.tenant.outputs.plans }}
+        run: |
+          set -euo pipefail
+          domains=$(bash scripts/domain-matrix.sh --enabled)
+          plans=$(jq -cn --argjson tenant "$TENANT_PLANS" --argjson domains "$domains" '
+            $tenant + [($domains.tier1 + $domains.tier2)[] | {environment: .env, stack: .path}]')
+          echo "plans=$plans" >> "$GITHUB_OUTPUT"
+
+  drift:
+    needs: discover
+    if: needs.discover.outputs.plans != '[]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    outputs:
-      plans: ${{ steps.detect.outputs.plans }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: detect
-        uses: ./.github/actions/resolve-matrices
-
-  drift-check:
-    needs: detect-stacks
-    if: needs.detect-stacks.outputs.plans != '[]'
+      id-token: write
+    environment: ${{ format('{0}-drift', matrix.environment) }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.detect-stacks.outputs.plans) }}
-    runs-on: ubuntu-latest
+        include: ${{ fromJSON(needs.discover.outputs.plans) }}
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_USE_CLI: "false"
+      ARM_CLIENT_ID: ${{ vars[format('AZURE_{0}_DRIFT_CLIENT_ID', matrix.environment)] }}
+      STACK: ${{ matrix.stack }}
+      SCOPE: ${{ matrix.environment }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: ${{ env.TF_VERSION }}
-
-      - name: Azure login (OIDC)
-        uses: ./.github/actions/login-environment
-        with:
-          environment: ${{ matrix.environment }}
-          client-id: ${{ vars[format('AZURE_{0}_CLIENT_ID', matrix.environment)] }}
-
-      - name: Generate backend config
-        run: bash scripts/generate-backend-config.sh "${{ matrix.environment }}"
-
-      - name: Terraform init
-        run: terraform init -backend-config="${{ github.workspace }}/environments/${{ matrix.environment }}.backend.hcl" -input=false
-        working-directory: ${{ matrix.stack }}
-
-      - name: Terraform plan (detect drift)
-        id: plan
-        working-directory: ${{ matrix.stack }}
+          terraform_version: "1.9.5"
+          terraform_wrapper: false
+      - name: Configure read-only OIDC scope and backend
         run: |
-          set +e
-          terraform plan -detailed-exitcode -no-color -input=false -var "environment=${{ matrix.environment }}" -out=drift.tfplan
-          echo "exitcode=$?" >> "$GITHUB_OUTPUT"
-          set -e
-
-      - name: Show plan if drift detected
-        if: steps.plan.outputs.exitcode == '2'
-        working-directory: ${{ matrix.stack }}
-        run: terraform show -no-color drift.tfplan
-
-      - name: Fail job on drift or error
-        if: steps.plan.outputs.exitcode != '0'
-        run: |
-          if [[ "${{ steps.plan.outputs.exitcode }}" == "2" ]]; then
-            echo "::error::Drift detected in ${{ matrix.stack }} (${{ matrix.environment }}) — the applied state no longer matches the committed Terraform configuration."
-          else
-            echo "::error::terraform plan failed for ${{ matrix.stack }} (${{ matrix.environment }}, exit code ${{ steps.plan.outputs.exitcode }})."
+          set -euo pipefail
+          if [[ -z "$ARM_CLIENT_ID" ]]; then
+            echo "::error::Configure the dedicated drift OIDC client for $SCOPE in GitHub repository variables."
+            exit 1
           fi
-          exit 1
-
-  report-drift:
-    needs: [detect-stacks, drift-check]
-    if: always() && (needs.detect-stacks.result == 'failure' || needs.drift-check.result == 'failure')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Open or update a drift-alert issue
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const title = "Drift detected: nightly terraform plan found unapplied/out-of-band changes";
-            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            const body = [
-              "The scheduled `Drift Detection` workflow found that one or more stacks' applied Azure/Entra ID state no longer matches the committed Terraform configuration (or `terraform plan` itself failed).",
-              "",
-              `See the failing job(s) in the workflow run: ${runUrl}`,
-              "",
-              "Reconcile by either applying the pending changes (if they're expected) or reverting the out-of-band change in Azure/Entra ID, then re-run this workflow to confirm.",
-            ].join("\n");
-
-            const existing = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: "open",
-              labels: "drift-detection",
-            });
-
-            if (existing.data.length > 0) {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: existing.data[0].number,
-                body: `New drift detected in the latest nightly run: ${runUrl}`,
-              });
-            } else {
-              await github.rest.issues.create({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                title,
-                body,
-                labels: ["drift-detection"],
-              });
-            }
+          config="environments/$SCOPE/00-global.yaml"
+          backend_config="$config"
+          if [[ "$SCOPE" == tenant ]]; then
+            config="environments/tenant/00-tenant-global.yaml"
+            backend_config="environments/prod/00-global.yaml"
+          fi
+          echo "ARM_TENANT_ID=$(yq -er '.global.tenant_id' "$config")" >> "$GITHUB_ENV"
+          echo "ARM_SUBSCRIPTION_ID=$(yq -er '.global.subscription_id' "$backend_config")" >> "$GITHUB_ENV"
+          bash scripts/generate-backend-config.sh "$SCOPE"
+      - name: Initialize Terraform
+        run: |
+          set -euo pipefail
+          backend_args=(-backend-config="$GITHUB_WORKSPACE/environments/$SCOPE.backend.hcl")
+          if [[ "$SCOPE" != tenant ]]; then
+            domain="${STACK#stacks/}"
+            key="greenfield/$domain.tfstate"
+            if [[ "$SCOPE" == test ]]; then key="greenfield/test/$domain.tfstate"; fi
+            backend_args+=("-backend-config=key=$key")
+          fi
+          terraform -chdir="$STACK" init -input=false "${backend_args[@]}"
+      - name: Plan and report drift
+        run: |
+          code=0
+          terraform -chdir="$STACK" plan -detailed-exitcode -lock=false -input=false -no-color -var="environment=$SCOPE" >/dev/null || code=$?
+          case "$code" in
+            0) message="No changes detected for $SCOPE / $STACK." ;;
+            2)
+              message="Terraform detected differences for $SCOPE / $STACK. Review pending configuration or out-of-band changes."
+              echo "::warning::$message"
+              ;;
+            *)
+              message="Terraform drift plan failed for $SCOPE / $STACK (exit $code)."
+              echo "::error::$message"
+              ;;
+          esac
+          printf '%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$code" != 0 && "$code" != 2 ]]; then exit "$code"; fi

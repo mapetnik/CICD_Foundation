@@ -1,0 +1,80 @@
+# === TEST - TIER 2 - AZURE VIRTUAL DESKTOP ===
+
+avd:
+  defaults:
+    registration_token_expiration: "2027-02-17T00:00:00Z"
+  hostpools:
+    westeurope:
+      pool-finance:
+        enabled: false
+        type: Pooled
+        friendly_name: Finance Desktop
+        load_balancer_type: BreadthFirst
+        max_session_limit: 10
+        start_vm_on_connect: true
+        # custom_rdp_properties: "targetisaadjoined:i:1;enablerdsaadauth:i:1;"
+        # session_hosts:
+        #   count: 2
+        #   vm_size: Standard_D4s_v5
+        #   subnet_ref: spoke-1.workload
+        #   join_type: entra_id
+        #   image_source:
+        #     type: gallery
+        #     gallery_image_key: office-worker
+        #     version: "1.0.2"
+        # fslogix:
+        #   enabled: false
+        #   quota_gb: 1024
+        #   private_endpoint_subnet_ref: spoke-1.storage_pe
+        # scaling_plan:
+        #   enabled: false
+    northeurope:
+      pool-finance:
+        enabled: false
+        type: Pooled
+        friendly_name: Finance Desktop
+        load_balancer_type: BreadthFirst
+        max_session_limit: 10
+        start_vm_on_connect: true
+        # custom_rdp_properties: "targetisaadjoined:i:1;enablerdsaadauth:i:1;"
+        # session_hosts:
+        #   count: 2
+        #   vm_size: Standard_D4s_v5
+        #   subnet_ref: spoke-1.workload
+        #   join_type: entra_id
+        #   image_source:
+        #     type: gallery
+        #     gallery_image_key: office-worker
+        #     version: "1.0.2"
+        # fslogix:
+        #   enabled: false
+        #   quota_gb: 1024
+        #   private_endpoint_subnet_ref: spoke-1.storage_pe
+        # scaling_plan:
+        #   enabled: false
+  appgroups:
+    westeurope:
+      ag-finance:
+        enabled: false
+        hostpool_ref: pool-finance
+        type: Desktop
+        friendly_name: Finance Desktop
+        assigned_group_ids: []
+    northeurope:
+      ag-finance:
+        enabled: false
+        hostpool_ref: pool-finance
+        type: Desktop
+        friendly_name: Finance Desktop
+        assigned_group_ids: []
+  workspaces:
+    westeurope:
+      ws-finance:
+        enabled: false
+        friendly_name: Finance Workspace
+        appgroup_refs: [ag-finance]
+    northeurope:
+      ws-finance:
+        enabled: false
+        friendly_name: Finance Workspace
+        appgroup_refs: [ag-finance]

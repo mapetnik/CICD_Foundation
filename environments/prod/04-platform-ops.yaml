@@ -1,0 +1,29 @@
+# === PROD - PLATFORM OPERATIONS ===
+
+platform_ops:
+  enabled: false
+  location: westeurope
+  logging:
+    enabled: false
+    retention_days: 90
+  governance:
+    enforce: false
+    builtin_guardrails:
+      enabled: false
+      management_group_id: null
+      allowed_locations: [westeurope, northeurope]
+      allowed_vm_skus: []
+    defender_for_cloud:
+      enabled: false
+      plans: {}
+  operations:
+    enabled: false
+    data_collection_rules: {}
+    sentinel:
+      enabled: false
+  ai:
+    enabled: false
+    private_endpoint_subnet_id: null
+    virtual_network_id: null
+    openai_sku_name: S0
+    search_sku: standard

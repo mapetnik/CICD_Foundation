@@ -3,6 +3,16 @@ variable "name" {
   type        = string
 }
 
+variable "include_vnet_name_in_nsg" {
+  type    = bool
+  default = false
+}
+
+variable "diagnostic_workspace_id" {
+  type    = string
+  default = null
+}
+
 variable "resource_group_name" {
   description = "Resource group in which to create the network resources."
   type        = string

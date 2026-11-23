@@ -14,8 +14,10 @@ runs:
       shell: bash
       env:
         ENVIRONMENT: ${{ inputs.environment }}
+        CLIENT_ID: ${{ inputs.client-id }}
       run: |
-        config="environments/${ENVIRONMENT}.yaml"
+        config="environments/tenant/00-tenant-global.yaml"
+        if [[ "$ENVIRONMENT" != tenant ]]; then config="environments/$ENVIRONMENT/00-global.yaml"; fi
         uuid='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
         tenant_id=$(yq -er '.global.tenant_id' "$config")
         subscription_id=""
@@ -31,6 +33,10 @@ runs:
           exit 1
         fi
         printf 'tenant-id=%s\nsubscription-id=%s\n' "$tenant_id" "$subscription_id" >> "$GITHUB_OUTPUT"
+        {
+          printf 'ARM_USE_OIDC=true\nARM_CLIENT_ID=%s\nARM_TENANT_ID=%s\n' "$CLIENT_ID" "$tenant_id"
+          if [[ -n "$subscription_id" ]]; then printf 'ARM_SUBSCRIPTION_ID=%s\n' "$subscription_id"; fi
+        } >> "$GITHUB_ENV"
     - uses: azure/login@v2
       with:
         client-id: ${{ inputs.client-id }}

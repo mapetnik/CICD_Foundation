@@ -1,4 +1,0 @@
-output "resource_group_name" {
-  description = "Name of the stack resource group, or null when disabled."
-  value       = local.stack_config.enabled ? azurerm_resource_group.stack[0].name : null
-}

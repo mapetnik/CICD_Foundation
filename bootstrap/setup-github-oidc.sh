@@ -9,10 +9,9 @@
 #
 # For every target, this:
 #   - Creates an Entra ID (Azure AD) App Registration + Service Principal
-#   - Creates GitHub Actions OIDC federated credentials for: pushes to the
-#     default branch (deploy-tenant.yml / deploy-environment.yml), pull
-#     requests (plan-stack.yml), and the matching GitHub Environment
-#     (tenant / test / prod)
+#   - Creates a federated credential for the matching GitHub environment.
+#   - Adds branch and PR subjects for tenant, and environment-scoped plan
+#     and production apply subjects for the subscription deployment apps.
 #
 # For --target test|prod only, additionally:
 #   - Creates (or updates) a least-privilege custom RBAC role from
@@ -25,13 +24,7 @@
 #   - Policy.ReadWrite.ConditionalAccess          — stacks/00-tenant-identity-sec
 #   - DeviceManagementConfiguration.ReadWrite.All — stacks/01-tenant-intune-mgmt
 #   - Group.Read.All                              — reads the break-glass group in stacks/00-tenant-identity-sec
-#   - CloudPC.ReadWrite.All                       — Windows 365 Cloud PC provisioning policy pushes from
-#                                                    stacks/04-lz-modern-workplace-infra. NOTE: verify this exact
-#                                                    permission family against current Microsoft Learn/Entra
-#                                                    documentation before granting — deviceManagement/virtualEndpoint/*
-#                                                    Graph endpoints are governed by CloudPC.*, not
-#                                                    DeviceManagementConfiguration.*, and permission GUIDs have
-#                                                    changed between Graph API versions in the past.
+# For test and prod, grants the CloudPC.ReadWrite.All Graph application role.
 #
 # Usage:
 #   ./bootstrap/setup-github-oidc.sh --target {tenant|test|prod} -o <github-org> -r <github-repo> \
@@ -64,7 +57,6 @@ GRAPH_RESOURCE_ID="00000003-0000-0000-c000-000000000000"
 # --query "appRoles[?value=='<permission>']"` if Microsoft ever rotates them,
 # and cross-check the CloudPC.* vs DeviceManagementConfiguration.* resource
 # family against Microsoft Learn/Entra docs (see the header comment above).
-CLOUDPC_READWRITE_ALL_ID="3b4349e1-8cf5-45a3-95b7-69d1751d3e6a"
 POLICY_READWRITE_CONDITIONAL_ACCESS_ID="01c0a623-fc9b-48e9-b794-0756f8e8f067"
 DEVICE_MANAGEMENT_CONFIGURATION_READWRITE_ALL_ID="9241abd9-d0e6-425a-bd4f-47ba86e767a4"
 GROUP_READ_ALL_ID="5b567255-7703-4780-807c-7be8301ae99b"
@@ -129,16 +121,12 @@ create_federated_credential() {
     --output none
 }
 
-# Branch-scoped credential: used by deploy-tenant.yml / deploy-environment.yml's
-# 'plan' job (no GitHub Environment gate — see docs/ci-cd-guide.md).
-create_federated_credential \
-  "gh-${GITHUB_REPO}-${TARGET}-${DEFAULT_BRANCH}" \
-  "repo:${GITHUB_ORG}/${GITHUB_REPO}:ref:refs/heads/${DEFAULT_BRANCH}"
-
-# Pull-request-scoped credential: used by plan-stack.yml's PR preview plan.
-create_federated_credential \
-  "gh-${GITHUB_REPO}-${TARGET}-pull-request" \
-  "repo:${GITHUB_ORG}/${GITHUB_REPO}:pull_request"
+if [[ "${TARGET}" == "tenant" ]]; then
+  create_federated_credential "gh-${GITHUB_REPO}-tenant-main" \
+    "repo:${GITHUB_ORG}/${GITHUB_REPO}:ref:refs/heads/${DEFAULT_BRANCH}"
+  create_federated_credential "gh-${GITHUB_REPO}-tenant-pull-request" \
+    "repo:${GITHUB_ORG}/${GITHUB_REPO}:pull_request"
+fi
 
 # Environment-scoped credential: used by deploy-stack.yml's 'apply' job,
 # gated by this GitHub Environment's protection rules (required reviewers
@@ -147,13 +135,27 @@ create_federated_credential \
   "gh-${GITHUB_REPO}-env-${TARGET}" \
   "repo:${GITHUB_ORG}/${GITHUB_REPO}:environment:${TARGET}"
 
+if [[ "${TARGET}" == "prod" ]]; then
+  create_federated_credential \
+    "gh-${GITHUB_REPO}-env-prod-apply" \
+    "repo:${GITHUB_ORG}/${GITHUB_REPO}:environment:prod-apply"
+fi
+if [[ "${TARGET}" == "test" || "${TARGET}" == "prod" ]]; then
+  create_federated_credential \
+    "gh-${GITHUB_REPO}-env-${TARGET}-plan" \
+    "repo:${GITHUB_ORG}/${GITHUB_REPO}:environment:${TARGET}-plan"
+fi
+
 if [[ "${TARGET}" == "tenant" ]]; then
   echo "==> [tenant] Granting Microsoft Graph application permissions"
+  POLICY_READ_ALL_ID=$(az ad sp show --id "${GRAPH_RESOURCE_ID}" \
+    --query "appRoles[?value=='Policy.Read.All' && contains(allowedMemberTypes, 'Application')].id | [0]" -o tsv)
+  : "${POLICY_READ_ALL_ID:?Policy.Read.All application role was not found}"
   az ad app permission add \
     --id "${APP_ID}" \
     --api "${GRAPH_RESOURCE_ID}" \
     --api-permissions \
-      "${CLOUDPC_READWRITE_ALL_ID}=Role" \
+      "${POLICY_READ_ALL_ID}=Role" \
       "${POLICY_READWRITE_CONDITIONAL_ACCESS_ID}=Role" \
       "${DEVICE_MANAGEMENT_CONFIGURATION_READWRITE_ALL_ID}=Role" \
       "${GROUP_READ_ALL_ID}=Role" \
@@ -166,6 +168,23 @@ if [[ "${TARGET}" == "tenant" ]]; then
   echo "==> [tenant] Granting admin consent for ${APP_NAME}"
   az ad app permission admin-consent --id "${APP_ID}" --only-show-errors --output none
 else
+  CLOUDPC_READWRITE_ALL_ID=$(az ad sp show --id "${GRAPH_RESOURCE_ID}" \
+    --query "appRoles[?value=='CloudPC.ReadWrite.All' && contains(allowedMemberTypes, 'Application')].id | [0]" -o tsv)
+  : "${CLOUDPC_READWRITE_ALL_ID:?CloudPC.ReadWrite.All application role was not found}"
+  echo "==> [${TARGET}] Granting CloudPC.ReadWrite.All application permission"
+  az ad app permission add \
+    --id "${APP_ID}" \
+    --api "${GRAPH_RESOURCE_ID}" \
+    --api-permissions "${CLOUDPC_READWRITE_ALL_ID}=Role" \
+    --only-show-errors --output none
+  sleep 15
+  az ad app permission admin-consent --id "${APP_ID}" --only-show-errors --output none
+
+  echo "==> [${TARGET}] Registering Azure resource providers"
+  for provider in Microsoft.Network Microsoft.Storage Microsoft.Compute Microsoft.DesktopVirtualization Microsoft.Insights Microsoft.OperationalInsights Microsoft.KeyVault; do
+    az provider register --subscription "${SUBSCRIPTION_ID}" --namespace "$provider" --wait --only-show-errors
+  done
+
   echo "==> [${TARGET}] Creating/updating custom RBAC role: ${ROLE_NAME}"
   ROLE_DEFINITION=$(sed -e "s|__SUBSCRIPTION_ID__|${SUBSCRIPTION_ID}|g" -e "s|${ROLE_NAME_PREFIX}|${ROLE_NAME}|g" "${ROLE_TEMPLATE}")
   if az role definition list --name "${ROLE_NAME}" --query "[0].roleName" -o tsv | grep -qx "${ROLE_NAME}"; then
@@ -206,14 +225,11 @@ Review bootstrap/azure-custom-role.json if you need to narrow it further
 Microsoft.Authorization/roleAssignments/write is included because
 modules/mw-w365 grants FSLogix share RBAC to Cloud PC users — this is a
 sensitive permission; review whether your organization requires additional
-controls around it. If this role must also govern management-group-scoped
-policy resources (stacks/02-platform-core's governance half), see
-docs/security-and-permissions.md for the separate manual assignment step
-that requires.
+controls around it.
 EOF
 else
   cat <<EOF
-Microsoft Graph CloudPC.ReadWrite.All, Policy.ReadWrite.ConditionalAccess,
+Microsoft Graph Policy.Read.All, Policy.ReadWrite.ConditionalAccess,
 DeviceManagementConfiguration.ReadWrite.All, and Group.Read.All (all
 application permissions) were granted with admin consent — see
 docs/security-and-permissions.md for what each one is used for.

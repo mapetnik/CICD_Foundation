@@ -1,0 +1,138 @@
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[2]
+BASH = os.environ.get("BASH", "bash")
+
+
+class LiveReadinessTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        (self.root / "scripts").mkdir()
+        shutil.copy(ROOT / "scripts/verify-live-readiness.sh", self.root / "scripts")
+        self.write("tenant/00-tenant-global.yaml", "global: {tenant_id: configured}")
+        self.write("test/00-global.yaml", "global: {subscription_id: configured}")
+
+    def write(self, name, content):
+        path = self.root / "environments" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    def run_check(self, version="1.9.5"):
+        shell = """
+az() { printf '%s' '{"azure-cli":"2.30.0"}'; }
+terraform() { printf '{"terraform_version":"%s"}' "$MOCK_VERSION"; }
+source "./scripts/verify-live-readiness.sh" test
+"""
+        return subprocess.run(
+            [BASH, "-c", shell], cwd=self.root,
+            env=dict(os.environ, MOCK_VERSION=version), text=True, capture_output=True,
+        )
+
+    def test_disabled_placeholders_are_ignored(self):
+        self.write("test/03-w365.yaml", "w365: {enabled: false, image_id: __UNUSED__}")
+        result = self.run_check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_active_placeholder_reports_source_and_field(self):
+        self.write("test/00-global.yaml", "global: {subscription_id: __SUBSCRIPTION_ID__}")
+        self.write("test/03-w365.yaml", "w365: {policy: {enabled: true, image_id: __IMAGE_ID__}}")
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("environments/test/03-w365.yaml: w365.policy.image_id = __IMAGE_ID__", result.stderr)
+        self.assertIn("environments/test/00-global.yaml: global.subscription_id = __SUBSCRIPTION_ID__", result.stderr)
+
+    def test_rejects_unsupported_terraform_version(self):
+        result = self.run_check("1.9.4")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Terraform requires 1.9.5", result.stderr)
+
+
+class DriftWorkflowTest(unittest.TestCase):
+    def test_drift_warns_and_plan_error_fails(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/drift-detection.yml").read_text(encoding="utf-8"))
+        check = next(step["run"] for step in workflow["jobs"]["drift"]["steps"] if step.get("name") == "Plan and report drift")
+        for code, expected in ((0, ""), (2, "::warning::"), (1, "::error::")):
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as temp:
+                summary = (Path(temp) / "summary").as_posix()
+                result = subprocess.run(
+                    [BASH, "-c", 'terraform() { return "$MOCK_EXIT"; }\n' + check],
+                    env=dict(os.environ, MOCK_EXIT=str(code), STACK="stacks/network", SCOPE="test", GITHUB_STEP_SUMMARY=summary),
+                    text=True, capture_output=True,
+                )
+                self.assertEqual(result.returncode, 1 if code == 1 else 0)
+                self.assertIn(expected, result.stdout)
+                self.assertIn("test / stacks/network", Path(summary).read_text(encoding="utf-8"))
+
+class BackendBootstrapTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for name in ("scripts/bootstrap-azure-backend.sh", "bootstrap/setup-azure-backend.sh"):
+            target = self.root / name
+            target.parent.mkdir(exist_ok=True)
+            shutil.copy(ROOT / name, target)
+        config = self.root / "environments/test/00-global.yaml"
+        config.parent.mkdir(parents=True)
+        self.tenant = "00000000-0000-0000-0000-000000000001"
+        config.write_text(yaml.safe_dump({"global": {
+            "tenant_id": self.tenant,
+            "subscription_id": "00000000-0000-0000-0000-000000000002",
+            "state_backend": {
+                "location": "westeurope",
+                "resource_group_name": "rg-example-tfstate-test",
+                "storage_account_name": "stexampletfstatetest",
+                "container_name": "tfstate",
+            },
+        }}), encoding="utf-8")
+
+    def invoke(self, prefix):
+        shell = """
+az() {
+  case "$1 $2" in
+    "account show") printf '%s\\n' "$MOCK_TENANT" ;;
+    *) printf 'AZ: %s\\n' "$*" ;;
+  esac
+}
+export -f az
+bash scripts/bootstrap-azure-backend.sh test --region westeurope --prefix "$MOCK_PREFIX" --tenant "$MOCK_TENANT"
+"""
+        env = dict(os.environ, MOCK_TENANT=self.tenant, MOCK_PREFIX=prefix)
+        return subprocess.run([BASH, "-c", shell], cwd=self.root, env=env, text=True, capture_output=True)
+
+    def test_bootstrap_routes_to_yaml_subscription_and_backend(self):
+        result = self.invoke("example")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"AZ: login --tenant {self.tenant}", result.stdout)
+        self.assertIn("AZ: group create --name rg-example-tfstate-test", result.stdout)
+        self.assertIn("AZ: storage account create --name stexampletfstatetest", result.stdout)
+        self.assertIn("AZ: storage container create --name tfstate --account-name stexampletfstatetest --auth-mode login", result.stdout)
+
+    def test_mismatched_prefix_stops_before_azure_login(self):
+        result = self.invoke("different")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("set resource_group_name=rg-different-tfstate-test", result.stderr)
+        self.assertNotIn("AZ:", result.stdout)
+
+
+class DeploymentGateTest(unittest.TestCase):
+    def test_readiness_gates_matrix_and_terraform_jobs(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/deploy-domains.yml").read_text(encoding="utf-8"))
+        jobs = workflow["jobs"]
+        steps = jobs["discover"]["steps"]
+        check = next(index for index, step in enumerate(steps) if step.get("run") == "bash scripts/verify-live-readiness.sh")
+        matrix = next(index for index, step in enumerate(steps) if step.get("id") == "matrix")
+        self.assertLess(check, matrix)
+        self.assertFalse(steps[check].get("continue-on-error", False))
+        self.assertIn("discover", jobs["apply-tier1"]["needs"])
+        self.assertIn("discover", jobs["apply-tier2"]["needs"])

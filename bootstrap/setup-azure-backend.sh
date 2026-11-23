@@ -10,7 +10,7 @@
 # Usage:
 #   ./bootstrap/setup-azure-backend.sh [-g <resource-group>] [-l <location>] [-s <storage-account-name>] [-c <container-name>]
 #
-# Requires: az CLI logged in (az login) with Contributor rights on the target subscription.
+# Requires: az CLI logged in (az login) with resource provisioning rights and Storage Blob Data Contributor.
 
 set -euo pipefail
 
@@ -53,6 +53,7 @@ az storage account create \
   --min-tls-version TLS1_2 \
   --https-only true \
   --allow-blob-public-access false \
+  --allow-shared-key-access false \
   --only-show-errors \
   --output none
 
@@ -76,16 +77,4 @@ az storage container create \
   --only-show-errors \
   --output none
 
-cat <<EOF
-
-==> Done. Use the following backend configuration in each stack's backend.tf:
-
-terraform {
-  backend "azurerm" {
-    resource_group_name  = "${RESOURCE_GROUP}"
-    storage_account_name = "${STORAGE_ACCOUNT}"
-    container_name        = "${CONTAINER_NAME}"
-    key                   = "<stack-name>.tfstate"
-  }
-}
-EOF
+echo "==> Backend provisioned. Generate Terraform backend arguments from the environment YAML with scripts/generate-backend-config.sh."

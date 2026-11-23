@@ -11,11 +11,13 @@ on:
       - "modules/**"
       - "stacks/**"
       - "environments/**"
-      - "scripts/scaffold.sh"
+      - "scripts/domain-state-moves.py"
       - "scripts/resolve-matrices.py"
+      - "scripts/domain-matrix.sh"
+      - "scripts/validate-domain-config.sh"
       - "scripts/ci-requirements.txt"
       - "scripts/tests/**"
-      - "templates/**"
+      - "tests/fixtures/**"
       - ".github/actions/**"
       - ".github/workflows/**"
 
@@ -26,12 +28,12 @@ env:
   TF_VERSION: "1.9.5"
 
 jobs:
-  scaffold-test:
+  yaml-validation:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Test scaffolding
-        run: bash scripts/tests/scaffold-test.sh
+      - run: python -m pip install -r scripts/ci-requirements.txt
+      - run: bash scripts/validate-domain-config.sh
 
   detect-changes:
     runs-on: ubuntu-latest
@@ -50,7 +52,25 @@ jobs:
       - name: Test matrix resolution
         run: python -m unittest discover -s scripts/tests -p "test_*.py"
 
+  domain-roots:
+    needs: yaml-validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+      - name: Validate and test domain roots
+        run: |
+          set -euo pipefail
+          for stack in stacks/network stacks/avd stacks/w365 stacks/platform-ops; do
+            terraform -chdir="$stack" init -backend=false -input=false
+            terraform -chdir="$stack" validate
+            terraform -chdir="$stack" test
+          done
+
   fmt-and-lint:
+    needs: yaml-validation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -77,7 +97,7 @@ jobs:
         run: tflint --config "${{ github.workspace }}/.tflint.hcl" --recursive --force
 
   validate-modules:
-    needs: detect-changes
+    needs: [detect-changes, yaml-validation]
     if: needs.detect-changes.outputs.modules != '[]'
     runs-on: ubuntu-latest
     strategy:
@@ -114,7 +134,7 @@ jobs:
         working-directory: ${{ matrix.module }}
 
   validate-stacks:
-    needs: detect-changes
+    needs: [detect-changes, yaml-validation]
     if: needs.detect-changes.outputs.stacks != '[]'
     runs-on: ubuntu-latest
     strategy:
@@ -150,7 +170,7 @@ jobs:
   # names vary per changed stack/module and can't be pinned individually
   # as a required status check.
   ci-success:
-    needs: [scaffold-test, detect-changes, fmt-and-lint, validate-modules, validate-stacks]
+    needs: [yaml-validation, detect-changes, fmt-and-lint, validate-modules, validate-stacks, domain-roots]
     if: always()
     runs-on: ubuntu-latest
     steps:

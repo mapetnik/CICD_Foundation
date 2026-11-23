@@ -78,5 +78,5 @@ associated — typically every subnet except the gateway/firewall subnets
 themselves. Spoke VNets (workload stacks) do not enable the firewall
 locally; they peer to the hub and rely on this hub-side firewall plus their
 own route table pointing at `firewall_private_ip` (see
-`03-platform-connectivity`'s
+`stacks/network`'s
 outputs) for egress filtering.

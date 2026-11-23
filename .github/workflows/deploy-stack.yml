@@ -1,7 +1,7 @@
 name: Deploy Stack (reusable)
 
 # Shared plan -> apply engine called once per stack by deploy-tenant.yml
-# and deploy-environment.yml. See docs/ci-cd-guide.md's "Saved plan
+# for tenant deployments. See docs/ci-cd-guide.md's "Saved plan
 # artifacts" section for why this always re-plans at the start of the
 # run rather than reusing plan-stack.yml's PR-stage artifact, and why
 # plan/apply are two jobs in the SAME run instead of two separate runs.
@@ -10,7 +10,7 @@ on:
   workflow_call:
     inputs:
       stack_path:
-        description: "Path to the stack, e.g. stacks/03-platform-connectivity"
+        description: "Path to the stack, e.g. stacks/00-tenant-identity-sec"
         required: true
         type: string
       environment:

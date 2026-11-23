@@ -1,0 +1,191 @@
+name: Deploy greenfield domains
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "environments/**/*.yaml"
+      - "stacks/network/**"
+      - "stacks/avd/**"
+      - "stacks/w365/**"
+      - "stacks/platform-ops/**"
+      - "modules/core-logging-kv/**"
+      - "modules/core-governance/**"
+      - "modules/core-operations/**"
+      - "modules/ai-foundry-secure/**"
+      - "modules/isolated-hub/**"
+      - "modules/net-hub-boundary/**"
+      - "modules/domain-avd-*/**"
+      - "modules/mw-fslogix/**"
+      - "modules/domain-w365-policy/**"
+      - "modules/mw-w365/**"
+      - "scripts/domain-matrix.sh"
+      - "scripts/domain-state-moves.py"
+      - "scripts/validate-domain-config.sh"
+      - "scripts/verify-live-readiness.sh"
+      - "scripts/ci-requirements.txt"
+      - ".github/workflows/deploy-domains.yml"
+      - ".github/workflows/domain-execute.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "environments/**/*.yaml"
+      - "stacks/network/**"
+      - "stacks/avd/**"
+      - "stacks/w365/**"
+      - "stacks/platform-ops/**"
+      - "modules/core-logging-kv/**"
+      - "modules/core-governance/**"
+      - "modules/core-operations/**"
+      - "modules/ai-foundry-secure/**"
+      - "modules/isolated-hub/**"
+      - "modules/net-hub-boundary/**"
+      - "modules/domain-avd-*/**"
+      - "modules/mw-fslogix/**"
+      - "modules/domain-w365-policy/**"
+      - "modules/mw-w365/**"
+      - "scripts/domain-matrix.sh"
+      - "scripts/domain-state-moves.py"
+      - "scripts/validate-domain-config.sh"
+      - "scripts/verify-live-readiness.sh"
+      - "scripts/ci-requirements.txt"
+      - ".github/workflows/deploy-domains.yml"
+      - ".github/workflows/domain-execute.yml"
+  workflow_dispatch:
+    inputs:
+      domain:
+        description: Domain to deploy
+        type: choice
+        required: true
+        options: [network, avd, w365, platform-ops, all]
+      environment:
+        description: Environment to deploy
+        type: choice
+        required: true
+        options: [test, prod, all]
+      operation:
+        description: Plan or apply
+        type: choice
+        required: true
+        options: [plan, apply]
+        default: plan
+      resource_type:
+        description: Optional module type for an exceptional targeted operation
+        type: choice
+        required: true
+        default: all
+        options: [all, hubs, spokes, hostpools, appgroups, workspaces, policies]
+      target_key:
+        description: "Optional region.instance key, for example westeurope.pool-finance"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      tier1: ${{ steps.matrix.outputs.tier1 }}
+      tier2: ${{ steps.matrix.outputs.tier2 }}
+    steps:
+      - name: Reject untrusted fork plans
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "::error::Azure OIDC plans are not run on fork pull requests; use a trusted branch."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.5"
+          terraform_wrapper: false
+      - name: Hard-stop on unresolved live settings
+        run: bash scripts/verify-live-readiness.sh
+      - name: Validate YAML before Terraform
+        run: |
+          python -m pip install -r scripts/ci-requirements.txt
+          bash scripts/validate-domain-config.sh
+      - name: Require main for apply
+        if: inputs.operation == 'apply' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Apply is only permitted on main."
+          exit 1
+      - name: Validate targeted operation
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          DOMAIN: ${{ inputs.domain }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          RESOURCE_TYPE: ${{ inputs.resource_type }}
+          TARGET_KEY: ${{ inputs.target_key }}
+        run: |
+          if [[ "$RESOURCE_TYPE" == all && -z "$TARGET_KEY" ]]; then exit 0; fi
+          if [[ ! "$TARGET_KEY" =~ ^[a-z][a-z0-9]*\.[a-z][a-z0-9]*(-[a-z0-9]+)*$ || "$ENVIRONMENT" == all ]]; then
+            echo "::error::A target requires one environment and a region.instance key."
+            exit 1
+          fi
+          case "$DOMAIN/$RESOURCE_TYPE" in
+            network/hubs|network/spokes|avd/hostpools|avd/appgroups|avd/workspaces|w365/policies) ;;
+            *) echo "::error::Select a matching domain and resource type."; exit 1 ;;
+          esac
+      - id: matrix
+        env:
+          EVENT: ${{ github.event_name }}
+          PUSH_BASE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          TARGET_KEY: ${{ inputs.target_key }}
+          DOMAIN: ${{ inputs.domain }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          if [[ "$EVENT" == push ]]; then
+            matrix=$(bash scripts/domain-matrix.sh --base "$PUSH_BASE")
+          elif [[ "$EVENT" == pull_request ]]; then
+            matrix=$(bash scripts/domain-matrix.sh --base "$PR_BASE")
+          else
+            matrix=$(bash scripts/domain-matrix.sh --domain "$DOMAIN" --environment "$ENVIRONMENT")
+          fi
+          if [[ -n "$TARGET_KEY" && "$DOMAIN" != network ]]; then
+            matrix=$(jq -c '.tier1 = []' <<< "$matrix")
+          fi
+          echo "tier1=$(jq -c '.tier1' <<< "$matrix")" >> "$GITHUB_OUTPUT"
+          echo "tier2=$(jq -c '.tier2' <<< "$matrix")" >> "$GITHUB_OUTPUT"
+
+  apply-tier1:
+    needs: [discover]
+    if: needs.discover.outputs.tier1 != '[]'
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.discover.outputs.tier1) }}
+    uses: ./.github/workflows/domain-execute.yml
+    with:
+      domain: ${{ matrix.domain }}
+      environment: ${{ matrix.env }}
+      operation: ${{ github.event_name == 'push' && 'apply' || inputs.operation || 'plan' }}
+      resource_type: ${{ inputs.domain == matrix.domain && inputs.resource_type || 'all' }}
+      target_key: ${{ inputs.domain == matrix.domain && inputs.target_key || '' }}
+
+  apply-tier2:
+    needs: [discover, apply-tier1]
+    if: ${{ !cancelled() && needs.discover.result == 'success' && needs.discover.outputs.tier2 != '[]' && (needs.apply-tier1.result == 'success' || needs.apply-tier1.result == 'skipped') }}
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.discover.outputs.tier2) }}
+    uses: ./.github/workflows/domain-execute.yml
+    with:
+      domain: ${{ matrix.domain }}
+      environment: ${{ matrix.env }}
+      operation: ${{ github.event_name == 'push' && 'apply' || inputs.operation || 'plan' }}
+      resource_type: ${{ inputs.domain == matrix.domain && inputs.resource_type || 'all' }}
+      target_key: ${{ inputs.domain == matrix.domain && inputs.target_key || '' }}

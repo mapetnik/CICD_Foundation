@@ -10,7 +10,6 @@
 
 # Security-sensitive modules get an additional required review from the security team
 /modules/sec-conditional-access/        @your-org/platform-team @your-org/security-team
-/modules/gov-policy-guardrails/         @your-org/platform-team @your-org/security-team
 /modules/ep-intune-policies/            @your-org/platform-team @your-org/modern-workplace-team
 
 # CI/CD pipeline and linting/security configuration
@@ -27,14 +26,15 @@
 # just their puzzle piece without needing sign-off from unrelated teams.
 /stacks/00-tenant-identity-sec/         @your-org/security-team
 /stacks/01-tenant-intune-mgmt/          @your-org/modern-workplace-team
-/stacks/02-platform-core/               @your-org/platform-team
-/stacks/03-platform-connectivity/       @your-org/network-team
-/stacks/04-lz-modern-workplace-infra/   @your-org/modern-workplace-team
-/stacks/05-lz-data-and-ai/              @your-org/data-ai-team
+/stacks/network/                       @your-org/network-team
+/stacks/avd/                           @your-org/modern-workplace-team
+/stacks/w365/                          @your-org/modern-workplace-team
 
-# Single Source of Truth config — tenant.yaml touches identity/Intune settings,
-# test/prod.yaml touch subscription-scoped settings; both warrant platform review.
+# Single Source of Truth config — the tenant folder touches identity/Intune settings,
+# test and prod parameter folders touch subscription-scoped settings; both warrant platform review.
 /environments/                          @your-org/platform-team
 
 # Documentation
 /docs/                                  @your-org/platform-team
+
+/stacks/platform-ops/                  @your-org/platform-team

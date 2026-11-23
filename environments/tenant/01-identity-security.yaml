@@ -1,0 +1,14 @@
+# === TENANT IDENTITY SECURITY ===
+
+stacks:
+  tenant_identity_sec:
+    stack: "00-tenant-identity-sec"
+    enabled: true
+    break_glass_group_display_name: "sg-break-glass-emergency-access"
+    policy_state: "enabledForReportingButNotEnforced"
+    included_applications: ["All"]
+    enable_require_mfa: true
+    enable_require_compliant_device: true
+    break_glass_accounts:
+      - "admin-bg1@example.onmicrosoft.com"
+      - "admin-bg2@example.onmicrosoft.com"

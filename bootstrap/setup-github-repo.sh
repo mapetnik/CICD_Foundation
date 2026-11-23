@@ -11,7 +11,6 @@
 #     enforced on 'prod' only
 #   - Branch protection on the default branch, requiring the CI pipeline's
 #     aggregate status check ('ci-success') and a pull request before merge
-#   - The 'drift-detection' issue label used by .github/workflows/drift-detection.yml
 #
 # Usage:
 #   ./bootstrap/setup-github-repo.sh -o <github-org> -r <github-repo> \
@@ -79,9 +78,8 @@ for var_name in GITHUB_ORG GITHUB_REPO TENANT_CLIENT_ID TENANT_TENANT_ID \
 done
 
 if [[ ${#PROD_REVIEWERS[@]} -eq 0 ]]; then
-  echo "Warning: no -u <reviewer-username> given; 'prod' environment will be" >&2
-  echo "created WITHOUT required reviewers. Re-run with at least one -u, or" >&2
-  echo "add reviewers manually under Settings > Environments > prod." >&2
+  echo "Error: at least one production reviewer is required." >&2
+  exit 1
 fi
 
 REPO="${GITHUB_ORG}/${GITHUB_REPO}"
@@ -102,6 +100,7 @@ create_environment() {
   local env_name="$1"
   local require_reviewers="$2"
   local reviewers_json="[]"
+  local branch_policy='{"protected_branches": true, "custom_branch_policies": false}'
 
   echo "==> Creating/updating environment: ${env_name}"
 
@@ -113,16 +112,16 @@ create_environment() {
       reviewers_json=$(echo "${reviewers_json}" | jq --argjson id "${user_id}" '. + [{"type": "User", "id": $id}]')
     done
   fi
+  if [[ "${env_name}" == *-plan ]]; then
+    branch_policy="null"
+  fi
 
   gh api --method PUT "repos/${REPO}/environments/${env_name}" --input - <<EOF
 {
   "wait_timer": 0,
   "prevent_self_review": ${require_reviewers},
   "reviewers": ${reviewers_json},
-  "deployment_branch_policy": {
-    "protected_branches": true,
-    "custom_branch_policies": false
-  }
+  "deployment_branch_policy": ${branch_policy}
 }
 EOF
 }
@@ -132,6 +131,9 @@ EOF
 create_environment "tenant" "false"
 create_environment "test" "false"
 create_environment "prod" "true"
+create_environment "prod-apply" "true"
+create_environment "test-plan" "true"
+create_environment "prod-plan" "true"
 
 echo "==> Applying branch protection to '${DEFAULT_BRANCH}'"
 # Targets the 'ci-success' aggregate job in ci-pr.yml rather than the
@@ -146,7 +148,8 @@ gh api --method PUT "repos/${REPO}/branches/${DEFAULT_BRANCH}/protection" --inpu
   "enforce_admins": true,
   "required_pull_request_reviews": {
     "required_approving_review_count": 1,
-    "dismiss_stale_reviews": true
+    "dismiss_stale_reviews": true,
+    "require_code_owner_reviews": true
   },
   "restrictions": null,
   "required_linear_history": true,
@@ -155,11 +158,6 @@ gh api --method PUT "repos/${REPO}/branches/${DEFAULT_BRANCH}/protection" --inpu
 }
 EOF
 
-echo "==> Ensuring the 'drift-detection' label exists (used by drift-detection.yml)"
-gh label create "drift-detection" --repo "${REPO}" --color "B60205" \
-  --description "Opened by the nightly drift-detection workflow" 2>/dev/null \
-  || gh label edit "drift-detection" --repo "${REPO}" --color "B60205" \
-  --description "Opened by the nightly drift-detection workflow"
 
 cat <<EOF
 

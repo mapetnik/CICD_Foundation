@@ -1,0 +1,113 @@
+name: Execute greenfield domain
+
+on:
+  workflow_call:
+    inputs:
+      domain:
+        required: true
+        type: string
+      environment:
+        required: true
+        type: string
+      operation:
+        required: true
+        type: string
+      resource_type:
+        required: false
+        type: string
+        default: all
+      target_key:
+        required: false
+        type: string
+        default: ""
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'pull_request' && format('{0}-plan', inputs.environment) || inputs.environment == 'prod' && inputs.operation == 'apply' && 'prod-apply' || inputs.environment }}
+    concurrency:
+      group: greenfield-${{ inputs.environment }}-${{ inputs.domain }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.5
+          terraform_wrapper: false
+      - uses: ./.github/actions/login-environment
+        with:
+          environment: ${{ inputs.environment }}
+          client-id: ${{ vars[format('AZURE_{0}_CLIENT_ID', inputs.environment)] }}
+      - name: Generate backend config
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: bash scripts/generate-backend-config.sh "$ENVIRONMENT"
+      - name: Terraform init
+        working-directory: stacks/${{ inputs.domain }}
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          DOMAIN: ${{ inputs.domain }}
+        run: |
+          key="greenfield/$DOMAIN.tfstate"
+          if [[ "$ENVIRONMENT" != prod ]]; then key="greenfield/$ENVIRONMENT/$DOMAIN.tfstate"; fi
+          terraform init -input=false -backend-config="$GITHUB_WORKSPACE/environments/$ENVIRONMENT.backend.hcl" -backend-config="key=$key"
+      - name: Detect previous state addresses
+        if: inputs.domain != 'platform-ops'
+        working-directory: stacks/${{ inputs.domain }}
+        env:
+          DOMAIN: ${{ inputs.domain }}
+        run: |
+          set -o pipefail
+          terraform state pull | python "$GITHUB_WORKSPACE/scripts/domain-state-moves.py" "$DOMAIN"
+      - name: Terraform plan
+        id: plan
+        continue-on-error: true
+        working-directory: stacks/${{ inputs.domain }}
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          DOMAIN: ${{ inputs.domain }}
+          RESOURCE_TYPE: ${{ inputs.resource_type }}
+          TARGET_KEY: ${{ inputs.target_key }}
+        run: |
+          set -o pipefail
+          args=()
+          if [[ "$RESOURCE_TYPE" != all ]]; then
+            if [[ ! "$TARGET_KEY" =~ ^[a-z][a-z0-9]*\.[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]]; then
+              echo "Invalid target key" >&2
+              exit 1
+            fi
+            case "$DOMAIN/$RESOURCE_TYPE" in
+              network/hubs|network/spokes|avd/hostpools|avd/appgroups|avd/workspaces|w365/policies) address="module.$RESOURCE_TYPE[\"$TARGET_KEY\"]" ;;
+              *) echo "Invalid domain/resource type" >&2; exit 1 ;;
+            esac
+            args+=("-target=$address")
+          fi
+          terraform plan -no-color -input=false -var="environment=$ENVIRONMENT" "${args[@]}" -out=tfplan 2>&1 | tee "$RUNNER_TEMP/domain-plan.txt"
+      - name: Comment plan on pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        env:
+          DOMAIN: ${{ inputs.domain }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          PLAN_OUTCOME: ${{ steps.plan.outcome }}
+        with:
+          script: |
+            const fs = require('fs');
+            let plan = fs.readFileSync(`${process.env.RUNNER_TEMP}/domain-plan.txt`, 'utf8');
+            if (plan.length > 59000) plan = plan.slice(0, 59000) + '\n... truncated; see workflow logs ...';
+            const body = `#### Terraform plan: \`${process.env.ENVIRONMENT}/${process.env.DOMAIN}\` (${process.env.PLAN_OUTCOME})\n\n\`\`\`text\n${plan}\n\`\`\`\nAdvisory PR plan; the main-branch deployment re-plans before applying.`;
+            await github.rest.issues.createComment({owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body});
+      - name: Fail if plan failed
+        if: steps.plan.outcome == 'failure'
+        run: exit 1
+      - name: Terraform apply
+        if: inputs.operation == 'apply' && github.event_name != 'pull_request'
+        working-directory: stacks/${{ inputs.domain }}
+        run: terraform apply -input=false tfplan

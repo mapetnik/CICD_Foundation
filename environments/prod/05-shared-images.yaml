@@ -1,0 +1,9 @@
+# === SHARED COMPUTE GALLERY ===
+
+compute_gallery:
+  enabled: false
+  images:
+    office-worker:
+      definition_id: "__OFFICE_WORKER_IMAGE_DEFINITION_ID__"
+    heavy-dev:
+      definition_id: "__HEAVY_DEV_IMAGE_DEFINITION_ID__"
