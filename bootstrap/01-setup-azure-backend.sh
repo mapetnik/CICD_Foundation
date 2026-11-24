@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# setup-azure-backend.sh
+# 01-setup-azure-backend.sh
 #
 # One-time bootstrap script that creates the shared Azure Storage Account
 # used as the Terraform remote backend (state storage) for every stack
@@ -8,7 +8,7 @@
 # stack's `terraform init` is executed.
 #
 # Usage:
-#   ./bootstrap/setup-azure-backend.sh -g <resource-group> -l <location> -s <storage-account-name> -c <container-name>
+#   ./bootstrap/01-setup-azure-backend.sh -g <resource-group> -l <location> -s <storage-account-name> -c <container-name>
 #
 # Requires: az CLI logged in (az login) with resource provisioning rights and Storage Blob Data Contributor.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# setup-github-oidc.sh
+# 02-setup-github-oidc.sh
 #
 # One-time bootstrap script for ONE of this repository's three separate
 # Terraform CI/CD identities — see docs/security-and-permissions.md for
@@ -27,7 +27,7 @@
 # For test and prod, grants the CloudPC.ReadWrite.All Graph application role.
 #
 # Usage:
-#   ./bootstrap/setup-github-oidc.sh --target {tenant|test|prod} -o <github-org> -r <github-repo> \
+#   ./bootstrap/02-setup-github-oidc.sh --target {tenant|test|prod} -o <github-org> -r <github-repo> \
 #       [-a <app-display-name>] [-b <default-branch>] [-s <subscription-id>]
 #
 # Requires: az CLI logged in (az login) with:
@@ -234,7 +234,7 @@ AZURE_${VAR_PREFIX}_CLIENT_ID       = ${APP_ID}
 AZURE_${VAR_PREFIX}_TENANT_ID       = ${TENANT_ID}
 $( [[ "${TARGET}" != "tenant" ]] && echo "AZURE_${VAR_PREFIX}_SUBSCRIPTION_ID = ${SUBSCRIPTION_ID}" )
 
-(bootstrap/setup-github-repo.sh can set these automatically via the gh CLI.)
+(bootstrap/03-setup-github-repo.sh can set these automatically via the gh CLI.)
 EOF
 
 if [[ "${TARGET}" != "tenant" ]]; then

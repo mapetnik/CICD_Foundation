@@ -1,35 +1,35 @@
 #!/usr/bin/env bash
 #
-# bootstrap-all.sh
+# 00-bootstrap-all.sh
 #
 # Orchestrates the one-time bootstrap (see docs/deployment-guide.md) by
 # running the scripts in this folder in sequence, reading shared parameters
 # from the environment parameter files (via `yq`) instead of repeating them on the command
 # line:
 #
-#   1. setup-azure-backend.sh  — creates the TWO Terraform state backends
+#   1. 01-setup-azure-backend.sh  — creates the TWO Terraform state backends
 #                                 (shared: tenant+prod, and a separate one
 #                                 for test — see global.state_backend)
-#   2. setup-github-oidc.sh    — creates THREE separate Entra ID App
+#   2. 02-setup-github-oidc.sh    — creates THREE separate Entra ID App
 #                                 Registrations (tenant / test / prod),
 #                                 their OIDC federation, and (per-target)
 #                                 either Microsoft Graph application
 #                                 permissions (tenant) or a custom RBAC role
 #                                 assignment (test, prod) — see
 #                                 docs/security-and-permissions.md
-#   3. setup-github-repo.sh    — configures GitHub repo variables for all
+#   3. 03-setup-github-repo.sh    — configures GitHub repo variables for all
 #                                 three identities, the tenant/test/prod
 #                                 Environments, and branch protection
 #
 # Usage:
-#   ./bootstrap/bootstrap-all.sh [path-to-00-tenant-global.yaml]
+#   ./bootstrap/00-bootstrap-all.sh [path-to-00-tenant-global.yaml]
 #
 # Requires: az CLI (az login), GitHub CLI (gh auth login), and yq, all
 # already set up with sufficient privileges — see each script's own header
 # comment for the exact roles/permissions required.
 #
 # Re-running is safe: every step below is idempotent (az/gh resource
-# create-or-update), so bootstrap-all.sh can also be used to reconcile
+# create-or-update), so 00-bootstrap-all.sh can also be used to reconcile
 # drift in the bootstrap layer itself, not just for the very first run.
 
 set -euo pipefail
@@ -97,18 +97,18 @@ if [[ "${ENTRA_TENANT_ID,,}" != "${TENANT_ID,,}" ]]; then
 fi
 
 echo
-echo "==> Step 1/3: setup-azure-backend.sh (shared: tenant + prod)"
+echo "==> Step 1/3: 01-setup-azure-backend.sh (shared: tenant + prod)"
 az account set --subscription "${PROD_SUBSCRIPTION_ID}"
-"${SCRIPT_DIR}/setup-azure-backend.sh" \
+"${SCRIPT_DIR}/01-setup-azure-backend.sh" \
   -g "${SHARED_STATE_RG}" \
   -l "${SHARED_STATE_LOCATION}" \
   -s "${SHARED_STATE_ACCOUNT}" \
   -c "${SHARED_STATE_CONTAINER}"
 
 echo
-echo "==> Step 1/3: setup-azure-backend.sh (test)"
+echo "==> Step 1/3: 01-setup-azure-backend.sh (test)"
 az account set --subscription "${TEST_SUBSCRIPTION_ID}"
-"${SCRIPT_DIR}/setup-azure-backend.sh" \
+"${SCRIPT_DIR}/01-setup-azure-backend.sh" \
   -g "${TEST_STATE_RG}" \
   -l "${TEST_STATE_LOCATION}" \
   -s "${TEST_STATE_ACCOUNT}" \
@@ -116,8 +116,8 @@ az account set --subscription "${TEST_SUBSCRIPTION_ID}"
 az account set --subscription "${PROD_SUBSCRIPTION_ID}"
 
 echo
-echo "==> Step 2/3: setup-github-oidc.sh --target tenant"
-"${SCRIPT_DIR}/setup-github-oidc.sh" \
+echo "==> Step 2/3: 02-setup-github-oidc.sh --target tenant"
+"${SCRIPT_DIR}/02-setup-github-oidc.sh" \
   --target tenant \
   -o "${GITHUB_ORG}" \
   -r "${GITHUB_REPO}" \
@@ -125,8 +125,8 @@ echo "==> Step 2/3: setup-github-oidc.sh --target tenant"
   -b "${DEFAULT_BRANCH}"
 
 echo
-echo "==> Step 2/3: setup-github-oidc.sh --target test"
-"${SCRIPT_DIR}/setup-github-oidc.sh" \
+echo "==> Step 2/3: 02-setup-github-oidc.sh --target test"
+"${SCRIPT_DIR}/02-setup-github-oidc.sh" \
   --target test \
   -o "${GITHUB_ORG}" \
   -r "${GITHUB_REPO}" \
@@ -135,8 +135,8 @@ echo "==> Step 2/3: setup-github-oidc.sh --target test"
   -s "${TEST_SUBSCRIPTION_ID}"
 
 echo
-echo "==> Step 2/3: setup-github-oidc.sh --target prod"
-"${SCRIPT_DIR}/setup-github-oidc.sh" \
+echo "==> Step 2/3: 02-setup-github-oidc.sh --target prod"
+"${SCRIPT_DIR}/02-setup-github-oidc.sh" \
   --target prod \
   -o "${GITHUB_ORG}" \
   -r "${GITHUB_REPO}" \
@@ -144,7 +144,7 @@ echo "==> Step 2/3: setup-github-oidc.sh --target prod"
   -b "${DEFAULT_BRANCH}" \
   -s "${PROD_SUBSCRIPTION_ID}"
 
-# setup-github-oidc.sh prints human-readable summaries rather than
+# 02-setup-github-oidc.sh prints human-readable summaries rather than
 # machine-readable ones, so re-derive the IDs it just created/used instead of
 # scraping that output.
 TENANT_CLIENT_ID=$(az ad app list --display-name "${TENANT_APP_NAME}" --query "[0].appId" -o tsv)
@@ -165,14 +165,14 @@ for target in test prod; do
 done
 
 echo
-echo "==> Step 3/3: setup-github-repo.sh"
+echo "==> Step 3/3: 03-setup-github-repo.sh"
 REVIEWER_ARGS=()
 for reviewer in "${PROD_REVIEWERS[@]:-}"; do
   [[ -z "${reviewer}" ]] && continue
   REVIEWER_ARGS+=(-u "${reviewer}")
 done
 
-"${SCRIPT_DIR}/setup-github-repo.sh" \
+"${SCRIPT_DIR}/03-setup-github-repo.sh" \
   -o "${GITHUB_ORG}" \
   -r "${GITHUB_REPO}" \
   -b "${DEFAULT_BRANCH}" \
@@ -191,4 +191,5 @@ cat <<EOF
 ==> Bootstrap complete. Next steps:
     1. Verify the generated GitHub variables and environment protections.
     2. Open a pull request enabling instances in the environment domain files or stacks in environments/tenant/ — see docs/architecture-guide.md.
+    3. Run 04-setup-runner-rbac.sh separately when the runner role setup is authorized.
 EOF

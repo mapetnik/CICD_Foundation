@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# setup-github-repo.sh
+# 03-setup-github-repo.sh
 #
 # Configures GitHub repository settings that cannot be expressed as files in
 # this repo, for all THREE OIDC identities (tenant, test, prod — see
@@ -13,7 +13,7 @@
 #     aggregate status check ('ci-success') and a pull request before merge
 #
 # Usage:
-#   ./bootstrap/setup-github-repo.sh -o <github-org> -r <github-repo> \
+#   ./bootstrap/03-setup-github-repo.sh -o <github-org> -r <github-repo> \
 #       --tenant-client-id <id> --tenant-tenant-id <id> \
 #       --test-client-id <id> --test-tenant-id <id> --test-subscription-id <id> \
 #       --prod-client-id <id> --prod-tenant-id <id> --prod-subscription-id <id> \
