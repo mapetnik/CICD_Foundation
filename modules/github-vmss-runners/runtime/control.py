@@ -1,5 +1,7 @@
 """Reconcile durable GitHub receipts and bootstrap a single Azure runner."""
 
+from datetime import datetime, timezone
+
 from attestation import signed_imds_claims, verify_entra_token, verify_instance_claims
 from runner_lifecycle import ReconciliationRequired, issue_jit_config
 
@@ -35,29 +37,43 @@ def replay_outbox(receipts, queue):
         queue.wake(delivery)
 
 
-def scale_from_jobs(store, azure, github, limit):
-    if type(limit) is not int or not 1 <= limit <= 5:
-        raise ValueError("Expected a runner capacity limit between 1 and 5")
+def queued_minutes(job, now, first_seen=None):
+    created = job.get("created_at") or first_seen
+    if not created:
+        return 0
+    return max(0, (now - datetime.fromisoformat(created.replace("Z", "+00:00"))).total_seconds() / 60)
+
+
+def scale_from_jobs(store, azure, github, limit, queue_timeout=None):
+    if type(limit) is not int or not 1 <= limit <= 15:
+        raise ValueError("Expected a runner capacity limit between 1 and 15")
     with store.pool_lease() as current:
         pool = store.get_pool()
         if not pool.accepts_jobs:
             return
         capacity, instances = azure.snapshot()
-        if capacity != len(instances):
-            return  # An accepted scale operation has not converged yet.
-        for instance in instances:
-            store.reserve(instance, pool.generation)
+        converged = capacity == len(instances)
+        if converged:
+            for instance in instances:
+                store.reserve(instance, pool.generation)
         queued = 0
+        overdue = 0
+        now = datetime.now(timezone.utc)
         for row in store.jobs():
             if row["status"] in {"queued", "in_progress"}:
                 job = github.get_job(row["job_id"])
                 store.apply_job(job)
                 if job["status"] == "queued" and {"self-hosted", "linux", "azure-private"} <= set(job.get("labels", [])):
                     queued += 1
+                    if queue_timeout is not None and queued_minutes(job, now, row.get("queued_at")) >= queue_timeout:
+                        overdue += 1
         runner_ids = {row.runner_id for row in store.list_registrations() if row.instance in instances}
         busy = sum(row["status"] == "in_progress" and row["runner_id"] in runner_ids for row in store.jobs())
         desired = min(limit, busy + queued)
-        if desired > capacity:
+        if converged and desired > capacity:
             current()
             azure.scale_out(desired)
-        return {"active": busy, "queued": queued, "capacity": capacity}
+        snapshot = {"active": busy, "queued": queued, "capacity": capacity}
+        if queue_timeout is not None:
+            snapshot["overdue_jobs"] = overdue
+        return snapshot

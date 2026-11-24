@@ -123,15 +123,15 @@ run "pinned_gallery_publication" {
     }
   }
 
-  override_resource {
-    target = azurerm_shared_image_version.published["office-worker/1.0.2"]
+  override_data {
+    target = data.azurerm_shared_image_version.selected["westeurope.pool-finance"]
     values = {
       id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/images/providers/Microsoft.Compute/galleries/catalog/images/windows/versions/1.0.2"
     }
   }
 
   assert {
-    condition     = local.hostpool_settings["westeurope.pool-finance"].registration_token_expiration == "2027-02-17T00:00:00Z" && azurerm_shared_image_version.published["office-worker/1.0.2"].name == "1.0.2" && azurerm_shared_image_version.published["office-worker/1.0.2"].exclude_from_latest
+    condition     = local.hostpool_settings["westeurope.pool-finance"].registration_token_expiration == "2027-02-17T00:00:00Z" && data.azurerm_shared_image_version.selected["westeurope.pool-finance"].name == "1.0.2" && length(azurerm_shared_image_version.published) == 0
     error_message = "The host pool must use the shared YAML expiration and the exact Gallery version."
   }
 }
@@ -142,7 +142,7 @@ run "loads_split_environment" {
     environment = "test"
   }
   assert {
-    condition     = local.config.global.environment == "test" && can(local.config.network.hubs.westeurope) && can(local.config.avd.hostpools.westeurope) && can(local.config.w365.provisioning_policies.westeurope) && can(local.config.avd.defaults.registration_token_expiration)
-    error_message = "The default loader must merge global and all three domain parameter files."
+    condition     = local.config.global.environment == "test" && can(local.config.avd.hostpools.westeurope) && can(local.config.compute_gallery.images) && can(local.config.avd.defaults.registration_token_expiration)
+    error_message = "The default loader must merge global, AVD and the shared image catalog."
   }
 }

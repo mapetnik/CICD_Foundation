@@ -1,0 +1,13 @@
+global:
+  environment: test
+  company_code: fixture
+  subscription_id: 00000000-0000-0000-0000-000000000001
+  tenant_id: 00000000-0000-0000-0000-000000000002
+w365:
+  provisioning_policies:
+    westeurope:
+      policy-hybrid:
+        enabled: true
+        image_id: fixture-image
+        join_type: hybrid_ad
+        external_network_connection_id: 00000000-0000-0000-0000-000000000003

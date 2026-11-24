@@ -39,16 +39,16 @@ source "./scripts/verify-live-readiness.sh" test
         )
 
     def test_disabled_placeholders_are_ignored(self):
-        self.write("test/03-w365.yaml", "w365: {enabled: false, image_id: __UNUSED__}")
+        self.write("test/05-w365.yaml", "w365: {enabled: false, image_id: __UNUSED__}")
         result = self.run_check()
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_active_placeholder_reports_source_and_field(self):
         self.write("test/00-global.yaml", "global: {subscription_id: __SUBSCRIPTION_ID__}")
-        self.write("test/03-w365.yaml", "w365: {policy: {enabled: true, image_id: __IMAGE_ID__}}")
+        self.write("test/05-w365.yaml", "w365: {policy: {enabled: true, image_id: __IMAGE_ID__}}")
         result = self.run_check()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("environments/test/03-w365.yaml: w365.policy.image_id = __IMAGE_ID__", result.stderr)
+        self.assertIn("environments/test/05-w365.yaml: w365.policy.image_id = __IMAGE_ID__", result.stderr)
         self.assertIn("environments/test/00-global.yaml: global.subscription_id = __SUBSCRIPTION_ID__", result.stderr)
 
     def test_rejects_unsupported_terraform_version(self):
@@ -66,19 +66,19 @@ class DriftWorkflowTest(unittest.TestCase):
                 summary = (Path(temp) / "summary").as_posix()
                 result = subprocess.run(
                     [BASH, "-c", 'terraform() { return "$MOCK_EXIT"; }\n' + check],
-                    env=dict(os.environ, MOCK_EXIT=str(code), STACK="stacks/network", SCOPE="test", GITHUB_STEP_SUMMARY=summary),
+                    env=dict(os.environ, MOCK_EXIT=str(code), STACK="stacks/02-network", SCOPE="test", GITHUB_STEP_SUMMARY=summary),
                     text=True, capture_output=True,
                 )
                 self.assertEqual(result.returncode, 1 if code == 1 else 0)
                 self.assertIn(expected, result.stdout)
-                self.assertIn("test / stacks/network", Path(summary).read_text(encoding="utf-8"))
+                self.assertIn("test / stacks/02-network", Path(summary).read_text(encoding="utf-8"))
 
 class BackendBootstrapTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        for name in ("scripts/bootstrap-azure-backend.sh", "bootstrap/setup-azure-backend.sh"):
+        for name in ("scripts/bootstrap-azure-backend.sh", "bootstrap/01-setup-azure-backend.sh"):
             target = self.root / name
             target.parent.mkdir(exist_ok=True)
             shutil.copy(ROOT / name, target)
@@ -135,4 +135,9 @@ class DeploymentGateTest(unittest.TestCase):
         self.assertLess(check, matrix)
         self.assertFalse(steps[check].get("continue-on-error", False))
         self.assertIn("discover", jobs["apply-tier1"]["needs"])
-        self.assertIn("discover", jobs["apply-tier2"]["needs"])
+        sequence = ("tenant-foundation", "apply-tier1", "apply-platform-ops", "apply-avd", "apply-w365")
+        for previous, current in zip(sequence, sequence[1:]):
+            self.assertIn("discover", jobs[current]["needs"])
+            self.assertIn(previous, jobs[current]["needs"])
+        tenant = yaml.safe_load((ROOT / ".github/workflows/deploy-tenant.yml").read_text(encoding="utf-8"))["jobs"]
+        self.assertIn("deploy-identity", tenant["deploy-intune"]["needs"])

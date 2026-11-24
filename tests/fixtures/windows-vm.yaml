@@ -1,0 +1,21 @@
+enabled: true
+role: domain_controller
+os_type: windows
+vm_size: Standard_B2s
+private_ip_allocation: Static
+private_ip_address: "10.40.5.4"
+os_disk_type: StandardSSD_LRS
+trusted_launch_enabled: true
+encryption_at_host_enabled: true
+admin_username: vmadmin
+admin_password_secret_uri: "https://fixture-vault.vault.azure.net/secrets/admin/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+admin_password_vault_id: "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/fixture/providers/Microsoft.KeyVault/vaults/fixture-vault"
+data_disks:
+  - lun: 0
+    disk_size_gb: 32
+    storage_account_type: StandardSSD_LRS
+    caching: None
+auto_shutdown: {enabled: true, time: "1900", time_zone: "W. Europe Standard Time"}
+ad_ds_config:
+  domain_name: fixture.test
+  safe_mode_admin_password_secret_uri: "https://fixture-vault.vault.azure.net/secrets/dsrm/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"

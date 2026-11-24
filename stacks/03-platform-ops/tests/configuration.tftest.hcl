@@ -50,3 +50,16 @@ run "subscription_budget_defaults_work_without_platform_addons" {
     error_message = "A subscription budget must not provision optional platform infrastructure."
   }
 }
+
+run "platform_ops_owns_shared_image_publication" {
+  command = plan
+
+  variables {
+    config_path = "../../tests/fixtures/platform-shared-images.yaml"
+  }
+
+  assert {
+    condition     = azurerm_shared_image_version.published["office-worker/1.0.2"].name == "1.0.2" && azurerm_shared_image_version.published["office-worker/1.0.2"].exclude_from_latest
+    error_message = "Platform Ops must own the shared Gallery publication."
+  }
+}

@@ -1,4 +1,5 @@
 locals {
+  hybrid_identity     = try(yamldecode(file("${path.module}/../../environments/tenant/01-identity-security.yaml")).stacks.tenant_identity_sec.identity.hybrid_identity, {})
   tenant              = yamldecode(file("${path.module}/../../environments/tenant/00-tenant-global.yaml")).tenant
   naming              = local.tenant.naming_standards
   region_codes        = local.naming.region_short_codes

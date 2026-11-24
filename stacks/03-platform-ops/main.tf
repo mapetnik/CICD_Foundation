@@ -31,7 +31,7 @@ variable "config_path" {
 locals {
   environment_dir = "${path.module}/../../environments/${var.environment}"
   config = merge(concat([
-    for name in sort(tolist(fileset(local.environment_dir, "*.yaml"))) :
+    for name in ["00-global.yaml", "02-platform-ops.yaml", "03-shared-images.yaml"] :
     yamldecode(file("${local.environment_dir}/${name}")) if var.config_path == null
   ], [for config_path in var.config_path[*] : yamldecode(file(config_path))])...)
   tenant     = yamldecode(file("${path.module}/../../environments/tenant/00-tenant-global.yaml")).tenant
@@ -68,7 +68,7 @@ resource "terraform_data" "validate" {
       error_message = "Platform operations DCRs and Sentinel require logging.enabled."
     }
     precondition {
-      condition     = !local.ai || try(local.settings.ai.private_endpoint_subnet_id != null && local.settings.ai.virtual_network_id != null, false)
+      condition     = !local.ai || (local.ai_subnet_id != null && local.ai_vnet_id != null)
       error_message = "AI requires existing private endpoint subnet and virtual network IDs."
     }
   }
@@ -127,7 +127,12 @@ module "ai" {
   location                   = local.location
   openai_sku_name            = try(local.settings.ai.openai_sku_name, "S0")
   search_sku                 = try(local.settings.ai.search_sku, "standard")
-  private_endpoint_subnet_id = try(local.settings.ai.private_endpoint_subnet_id, null)
-  virtual_network_id         = try(local.settings.ai.virtual_network_id, null)
+  private_endpoint_subnet_id = local.ai_subnet_id
+  virtual_network_id         = local.ai_vnet_id
+  custom_subdomain_name      = try(local.settings.ai.custom_subdomain_name, null)
+  search_enabled             = try(local.settings.ai.search_enabled, true)
+  deployments                = try(local.settings.ai.deployments, {})
+  openai_user_principal_ids  = try(local.settings.ai.rbac_assignments.principal_ids, [])
+  depends_on                 = [terraform_data.validate, terraform_data.ai_guard]
   tags                       = local.tags
 }

@@ -15,6 +15,12 @@ on:
 permissions:
   contents: read
 
+env:
+  RUNNER_ACTION: ${{ inputs.action }}
+  RUNNER_SCOPE: ${{ inputs.scope }}
+  RUNNER_ADMIN_AUDIT_TABLE_URL: ${{ vars.RUNNER_ADMIN_AUDIT_TABLE_URL }}
+  RUNNER_ADMIN_AUDIT_INGESTION_URL: ${{ vars.RUNNER_ADMIN_AUDIT_INGESTION_URL }}
+
 jobs:
   administer:
     if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.action != 'destroy' && inputs.action != 'initialize'
@@ -39,7 +45,8 @@ jobs:
           RUNNER_ACTION: ${{ inputs.action }}
           RUNNER_CONTROL_URL: ${{ vars.RUNNER_CONTROL_URL }}
           RUNNER_CONTROL_AUDIENCE: ${{ vars.RUNNER_CONTROL_AUDIENCE }}
-        run: bash scripts/runner-admin.sh "$RUNNER_ACTION"
+          RUNNER_AUDIT_ENVIRONMENT: ${{ format('{0}-runner-admin', inputs.scope) }}
+        run: bash scripts/with-runner-admin-audit.sh bash scripts/runner-admin.sh "$RUNNER_ACTION"
 
   initialize:
     if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.action == 'initialize'
@@ -80,7 +87,8 @@ jobs:
           ARM_SUBSCRIPTION_ID: ${{ vars.RUNNER_ADMIN_SUBSCRIPTION_ID }}
           ARM_USE_OIDC: "true"
           ARM_USE_CLI: "false"
-        run: bash scripts/runner-initialize.sh
+          RUNNER_AUDIT_ENVIRONMENT: ${{ format('{0}-runner-initialize', inputs.scope) }}
+        run: bash scripts/with-runner-admin-audit.sh bash scripts/runner-initialize.sh
 
   destroy:
     if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.action == 'destroy'
@@ -127,4 +135,5 @@ jobs:
           ARM_SUBSCRIPTION_ID: ${{ vars.RUNNER_ADMIN_SUBSCRIPTION_ID }}
           ARM_USE_OIDC: "true"
           ARM_USE_CLI: "false"
-        run: bash scripts/runner-destroy.sh
+          RUNNER_AUDIT_ENVIRONMENT: ${{ format('{0}-runner-destroy', inputs.scope) }}
+        run: bash scripts/with-runner-admin-audit.sh bash scripts/runner-destroy.sh

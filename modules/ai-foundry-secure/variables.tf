@@ -40,3 +40,29 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "custom_subdomain_name" {
+  type    = string
+  default = null
+}
+
+variable "search_enabled" {
+  type    = bool
+  default = true
+}
+
+variable "openai_user_principal_ids" {
+  type    = set(string)
+  default = []
+}
+
+variable "deployments" {
+  type = map(object({
+    enabled         = bool
+    model_version   = string
+    sku_name        = string
+    capacity        = number
+    rai_policy_name = string
+  }))
+  default = {}
+}

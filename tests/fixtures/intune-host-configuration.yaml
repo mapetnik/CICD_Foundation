@@ -1,0 +1,27 @@
+stacks:
+  tenant_intune_mgmt:
+    enabled: true
+    enabled_templates: []
+    w365_update_ring_deferral_days: 14
+    host_configuration:
+      enabled: true
+      trusted_launch_enabled: true
+      encryption_at_host_enabled: true
+      credential_guard_enabled: true
+      bitlocker_cipher: XTS-AES-256
+      profiles:
+        host-security:
+          enabled: true
+          profile_id: 00000000-0000-0000-0000-000000000001
+          assignment_group_ids: [00000000-0000-0000-0000-000000000002]
+          exclusion_group_ids: [00000000-0000-0000-0000-000000000003]
+        windows-session:
+          enabled: true
+          profile_name: Cloud PC 26H2 - Session
+          baseline_version: "26H2"
+          feature_update_target_version: "26H2"
+          existing_profile_id: null
+          graph_settings:
+            - settingInstance:
+                settingDefinitionId: fixture-session-setting
+          assignment_group_ids: [00000000-0000-0000-0000-000000000002]

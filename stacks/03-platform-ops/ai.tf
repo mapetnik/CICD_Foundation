@@ -1,0 +1,39 @@
+locals {
+  ai_settings           = try(local.settings.ai, {})
+  ai_subnet_reference   = try(local.ai_settings.private_endpoint_subnet_ref, null)
+  ai_uses_network_state = local.ai_subnet_reference != null
+  ai_parts              = split(".", coalesce(local.ai_subnet_reference, "unset"))
+  ai_network_key        = try("spokes.${local.location}.${local.ai_parts[0]}", null)
+  ai_networks = try(merge(
+    try(data.terraform_remote_state.runner_network[0].outputs.external_runner_spokes, {}),
+    data.terraform_remote_state.runner_network[0].outputs.networks
+  ), {})
+  ai_network   = try(local.ai_networks[local.ai_network_key], null)
+  ai_subnet_id = local.ai_uses_network_state ? try(local.ai_network.subnet_ids[local.ai_parts[1]], null) : try(local.ai_settings.private_endpoint_subnet_id, null)
+  ai_vnet_id   = local.ai_uses_network_state ? try(local.ai_network.virtual_network_id, null) : try(local.ai_settings.virtual_network_id, null)
+}
+
+resource "terraform_data" "ai_guard" {
+  count = local.ai ? 1 : 0
+  lifecycle {
+    precondition {
+      condition     = try(local.ai_settings.public_network_access_enabled, false) == false && try(local.ai_settings.local_auth_enabled, false) == false
+      error_message = "Enterprise AI requires private network access and Microsoft Entra authentication."
+    }
+    precondition {
+      condition     = !local.ai_uses_network_state || length(local.ai_parts) == 2
+      error_message = "Set the AI endpoint subnet reference to spoke.subnet in the primary region."
+    }
+    precondition {
+      condition = try(local.ai_settings.rbac_assignments.role, "Cognitive Services OpenAI User") == "Cognitive Services OpenAI User" && alltrue([
+        for principal in try(local.ai_settings.rbac_assignments.principal_ids, []) :
+        can(regex("(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", principal))
+      ])
+      error_message = "Specify Entra object IDs for the Cognitive Services OpenAI User role."
+    }
+    precondition {
+      condition     = !try(local.ai_settings.search_enabled, true) || contains(["basic", "standard", "standard2", "standard3", "storage_optimized_l1", "storage_optimized_l2"], try(local.ai_settings.search_sku, "standard"))
+      error_message = "Select a Search tier supporting private endpoints."
+    }
+  }
+}

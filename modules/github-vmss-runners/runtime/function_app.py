@@ -83,6 +83,7 @@ def webhook(request: func.HttpRequest) -> func.HttpResponse:
             int(os.environ["RUNNER_INSTALLATION_ID"]),
             receipts,
             queue,
+            secondary_secret=os.environ.get("RUNNER_WEBHOOK_SECONDARY_SECRET", "").encode("utf-8"),
         )
     except AzureError:
         logging.warning(json.dumps({
@@ -107,7 +108,7 @@ def clients():
         os.environ["RUNNER_GITHUB_ORG"], os.environ["RUNNER_GITHUB_REPOSITORY"],
         os.environ["RUNNER_GROUP_ID"], InstallationToken(
             os.environ["RUNNER_GITHUB_APP_ID"], os.environ["RUNNER_INSTALLATION_ID"],
-            os.environ["RUNNER_GITHUB_APP_KEY"],
+            os.environ["RUNNER_GITHUB_APP_KEY"], os.environ.get("RUNNER_GITHUB_APP_SECONDARY_KEY"),
         ),
     )
     settings = SimpleNamespace(
@@ -241,7 +242,8 @@ def consume_receipt(message: func.QueueMessage):
         start = datetime.fromisoformat(job["started_at"].replace("Z", "+00:00"))
         end = datetime.fromisoformat(job["completed_at"].replace("Z", "+00:00"))
         emit("job_completed", job_id=job["id"], duration_seconds=max(0, (end - start).total_seconds()))
-    snapshot = scale_from_jobs(store, azure, github, int(os.environ["RUNNER_MAX_INSTANCES"]))
+    snapshot = scale_from_jobs(store, azure, github, int(os.environ["RUNNER_MAX_INSTANCES"]),
+                                   int(os.environ.get("RUNNER_JOB_QUEUE_TIMEOUT_MINUTES", "15")))
     if snapshot is not None:
         emit("pool_snapshot", **snapshot)
 
@@ -254,7 +256,8 @@ def reconcile_pool(timer: func.TimerRequest):
     store, azure, github, _, _, queue = clients()
     if role == "control":
         replay_outbox(store, queue)
-        snapshot = scale_from_jobs(store, azure, github, int(os.environ["RUNNER_MAX_INSTANCES"]))
+        snapshot = scale_from_jobs(store, azure, github, int(os.environ["RUNNER_MAX_INSTANCES"]),
+                                   int(os.environ.get("RUNNER_JOB_QUEUE_TIMEOUT_MINUTES", "15")))
         if snapshot is not None:
             emit("pool_snapshot", **snapshot)
     else:

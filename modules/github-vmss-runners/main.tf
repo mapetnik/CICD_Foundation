@@ -19,15 +19,17 @@ variable "pool" {
 
 variable "functions" {
   type = object({
-    subnet_id           = string
-    endpoint_subnet_id  = string
-    storage_dns_zones   = map(string)
-    webhook_secret_uri  = string
-    repository_id       = number
-    installation_id     = number
-    workspace_id        = optional(string)
-    diagnostics_enabled = optional(bool, false)
-    control_settings    = optional(map(string), {})
+    subnet_id                        = string
+    endpoint_subnet_id               = string
+    storage_dns_zones                = map(string)
+    webhook_secret_uri               = string
+    webhook_secondary_secret_uri     = optional(string)
+    secondary_signing_key_secret_uri = optional(string)
+    repository_id                    = number
+    installation_id                  = number
+    workspace_id                     = optional(string)
+    diagnostics_enabled              = optional(bool, false)
+    control_settings                 = optional(map(string), {})
   })
   default = null
 }

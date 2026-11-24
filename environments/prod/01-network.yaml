@@ -1,44 +1,301 @@
 # === PROD - TIER 1 - NETWORK ===
 
 network:
+
+  # ----------------------------------------------------------------------------
+  # --- 1. RUNNER & ENTERPRISE EGRESS PROFILE (FQDN Allowlists & Private DNS) ---
+  # ----------------------------------------------------------------------------
+  runner_egress_profiles:
+    enterprise:
+      firewall_policy_id: null # Runner firewall policy | Options: inherited policy or ARM policy ID
+      https:
+        github: [github.com, api.github.com, "*.actions.githubusercontent.com", codeload.github.com, results-receiver.actions.githubusercontent.com, "*.blob.core.windows.net", objects.githubusercontent.com, objects-origin.githubusercontent.com, github-releases.githubusercontent.com, github-registry-files.githubusercontent.com] # GitHub service destinations | Options: required HTTPS FQDNs and suffixes
+        azure: [login.microsoftonline.com, management.azure.com] # Azure service destinations | Options: required Entra and ARM HTTPS FQDNs
+        terraform: [registry.terraform.io, releases.hashicorp.com] # Terraform download destinations | Options: approved registry and release HTTPS FQDNs
+      private_dns: [privatelink.vaultcore.azure.net, privatelink.blob.core.windows.net, privatelink.queue.core.windows.net, privatelink.table.core.windows.net, privatelink.azurewebsites.net, "privatelink.openai.azure.com", "privatelink.cognitiveservices.azure.com", "privatelink.search.windows.net"] # Private service DNS suffixes | Options: configured private DNS zones
+  # === Hub identity VMs ===
+
+  # ----------------------------------------------------------------------------
+  # --- 2. HUB VIRTUAL NETWORKS (Connectivity, Firewall, NAT, NVA, VPN & DCs) ---
+  # ----------------------------------------------------------------------------
   hubs:
     westeurope:
       hub-1:
-        enabled: false
-        delete_lock: false
-        address_space: ["10.40.0.0/16"]
+        enabled: false # Resource switch | Options: false, true
+        delete_lock: false # CanNotDelete resource lock | Options: false, true
+        address_space: ["10.40.0.0/16"] # VNet address space | Options: non-overlapping CIDRs
+        firewall:
+          enabled: false # Resource switch | Options: false, true
+          sku_tier: Standard # Firewall tier | Options: Basic, Standard, Premium
+          subnet_prefix: "10.40.2.0/26" # Reserved service subnet | Options: non-overlapping IPv4 CIDR
+          management_subnet_prefix: "10.40.2.64/26" # AzureFirewallManagementSubnet | Options: non-overlapping IPv4 /26 or larger
+          egress_fqdn_allowlist:
+            github:
+              source_cidrs: ["10.42.1.0/24"] # Bounded workload sources | Options: approved CIDRs
+              fqdns: [github.com, api.github.com, "*.actions.githubusercontent.com"] # HTTPS destinations | Options: explicit FQDNs or approved suffix wildcards
+          tls_inspection:
+            enabled: false # Resource switch | Options: false, true
+            key_vault_certificate_secret_id: null # TLS CA certificate | Options: null or Key Vault certificate secret ARM ID
+            identity_id: null # Firewall policy identity | Options: null or user-assigned identity ARM ID
+        nat_gateway:
+          enabled: false # Resource switch | Options: false, true
+          idle_timeout_minutes: 10 # NAT idle timeout in minutes | Options: 4?120
+          public_ip_count: 1 # NAT Standard public IPs | Options: 1?16
+          subnet_keys: ["we-prod-snet-shared"] # Route or NAT associations | Options: existing keys in this network
+        nva:
+          enabled: false # Resource switch | Options: false, true
+          vendor: fortigate # NVA image vendor | Options: fortigate, paloalto, opnsense, custom
+          subnet_name: "we-prod-snet-nva" # Appliance subnet | Options: Azure subnet name
+          subnet_prefix: "10.40.3.0/27" # Reserved service subnet | Options: non-overlapping IPv4 CIDR
+          private_ip_address: "10.40.3.4" # NVA primary NIC IP | Options: usable static IP in its appliance subnet
+          ha_enabled: false # NVA HA load balancer | Options: false, true
+          health_probe_port: 8008 # NVA TCP health endpoint | Options: 1?65535
+          vm_size: Standard_D2s_v5 # Azure VM size | Options: supported regional SKUs
+          enable_ip_forwarding: true # NVA NIC forwarding | Options: true for transit
+          admin_username: appliance # NVA local administrator | Options: supported Linux account name
+          ssh_public_key: "__NVA_SSH_PUBLIC_KEY__" # NVA authentication | Options: approved OpenSSH public key
+          source_cidrs: ["10.42.1.0/24"] # Bounded workload sources | Options: approved CIDRs
+          marketplace_image:
+            publisher: "__NVA_PUBLISHER__" # Marketplace publisher | Options: publisher for the chosen NVA
+            offer: "__NVA_OFFER__" # Marketplace offer | Options: offer for the chosen NVA
+            sku: "__NVA_SKU__" # Marketplace SKU | Options: SKU for the chosen NVA
+            version: latest # Marketplace image version | Options: latest or pinned version
+          marketplace_plan:
+            publisher: "__NVA_PUBLISHER__" # Marketplace publisher | Options: publisher for the chosen NVA
+            product: "__NVA_OFFER__" # Marketplace plan product | Options: product matching the chosen offer
+            name: "__NVA_SKU__" # Resource or Marketplace plan name | Options: name valid for this field
+        vpn_gateway:
+          enabled: false # Resource switch | Options: false, true
+          type: Vpn # Gateway type | Options: Vpn
+          vpn_type: RouteBased # VPN gateway routing | Options: RouteBased
+          sku: VpnGw1AZ # Route-based VPN tier | Options: Basic, VpnGw1, VpnGw1AZ, VpnGw2AZ
+          subnet_prefix: "10.40.4.0/27" # Reserved service subnet | Options: non-overlapping IPv4 CIDR
+          active_active: false # Dual VPN gateway instances | Options: false, true
+          enable_bgp: false # VPN route exchange | Options: false, true
+
+        # ----------------------------------------------------------------------------
+        # --- USER DEFINED ROUTES (Deklarative Route Tables) ---
+        # ----------------------------------------------------------------------------
+        route_tables:
+          udr-workload:
+            enabled: false # Create custom route table | Options: false, true
+            disable_bgp_route_propagation: false # Learned route propagation | Options: false, true
+            subnet_keys: [we-prod-snet-shared] # Subnet associations | Options: local subnet keys, one table per key
+            routes:
+              - name: documentation-prefix # Example route | Options: unique name
+                address_prefix: "198.51.100.0/24" # Documentation prefix | Options: CIDR or supported service tag
+                next_hop_type: None # Drop this prefix | Options: VirtualAppliance, VnetLocal, VirtualNetworkGateway, Internet, None
+                next_hop_in_ip_address: null # Appliance IP | Options: valid IP for VirtualAppliance only
         subnets:
-          shared:
-            address_prefixes: ["10.40.1.0/24"]
+          we-prod-snet-identity:
+            address_prefixes: ["10.40.5.0/27"] # Identity subnet | Options: non-overlapping hub CIDR
+          we-prod-snet-shared:
+            address_prefixes: ["10.40.1.0/24"] # Subnet address range | Options: CIDRs contained in the VNet
     northeurope:
       hub-1:
-        enabled: false
-        delete_lock: false
-        address_space: ["10.50.0.0/16"]
-        subnets:
-          shared:
-            address_prefixes: ["10.50.1.0/24"]
+        enabled: false # Resource switch | Options: false, true
+        delete_lock: false # CanNotDelete resource lock | Options: false, true
+        address_space: ["10.50.0.0/16"] # VNet address space | Options: non-overlapping CIDRs
+        firewall:
+          enabled: false # Resource switch | Options: false, true
+          sku_tier: Standard # Firewall tier | Options: Basic, Standard, Premium
+          subnet_prefix: "10.50.2.0/26" # Reserved service subnet | Options: non-overlapping IPv4 CIDR
+          management_subnet_prefix: "10.50.2.64/26" # AzureFirewallManagementSubnet | Options: non-overlapping IPv4 /26 or larger
+          egress_fqdn_allowlist:
+            github:
+              source_cidrs: ["10.52.1.0/24"] # Bounded workload sources | Options: approved CIDRs
+              fqdns: [github.com, api.github.com, "*.actions.githubusercontent.com"] # HTTPS destinations | Options: explicit FQDNs or approved suffix wildcards
+          tls_inspection:
+            enabled: false # Resource switch | Options: false, true
+            key_vault_certificate_secret_id: null # TLS CA certificate | Options: null or Key Vault certificate secret ARM ID
+            identity_id: null # Firewall policy identity | Options: null or user-assigned identity ARM ID
+        nat_gateway:
+          enabled: false # Resource switch | Options: false, true
+          idle_timeout_minutes: 10 # NAT idle timeout in minutes | Options: 4?120
+          public_ip_count: 1 # NAT Standard public IPs | Options: 1?16
+          subnet_keys: ["ne-prod-snet-shared"] # Route or NAT associations | Options: existing keys in this network
+        nva:
+          enabled: false # Resource switch | Options: false, true
+          vendor: fortigate # NVA image vendor | Options: fortigate, paloalto, opnsense, custom
+          subnet_name: "ne-prod-snet-nva" # Appliance subnet | Options: Azure subnet name
+          subnet_prefix: "10.50.3.0/27" # Reserved service subnet | Options: non-overlapping IPv4 CIDR
+          private_ip_address: "10.50.3.4" # NVA primary NIC IP | Options: usable static IP in its appliance subnet
+          ha_enabled: false # NVA HA load balancer | Options: false, true
+          health_probe_port: 8008 # NVA TCP health endpoint | Options: 1?65535
+          vm_size: Standard_D2s_v5 # Azure VM size | Options: supported regional SKUs
+          enable_ip_forwarding: true # NVA NIC forwarding | Options: true for transit
+          admin_username: appliance # NVA local administrator | Options: supported Linux account name
+          ssh_public_key: "__NVA_SSH_PUBLIC_KEY__" # NVA authentication | Options: approved OpenSSH public key
+          source_cidrs: ["10.52.1.0/24"] # Bounded workload sources | Options: approved CIDRs
+          marketplace_image:
+            publisher: "__NVA_PUBLISHER__" # Marketplace publisher | Options: publisher for the chosen NVA
+            offer: "__NVA_OFFER__" # Marketplace offer | Options: offer for the chosen NVA
+            sku: "__NVA_SKU__" # Marketplace SKU | Options: SKU for the chosen NVA
+            version: latest # Marketplace image version | Options: latest or pinned version
+          marketplace_plan:
+            publisher: "__NVA_PUBLISHER__" # Marketplace publisher | Options: publisher for the chosen NVA
+            product: "__NVA_OFFER__" # Marketplace plan product | Options: product matching the chosen offer
+            name: "__NVA_SKU__" # Resource or Marketplace plan name | Options: name valid for this field
+        vpn_gateway:
+          enabled: false # Resource switch | Options: false, true
+          type: Vpn # Gateway type | Options: Vpn
+          vpn_type: RouteBased # VPN gateway routing | Options: RouteBased
+          sku: VpnGw1AZ # Route-based VPN tier | Options: Basic, VpnGw1, VpnGw1AZ, VpnGw2AZ
+          subnet_prefix: "10.50.4.0/27" # Reserved service subnet | Options: non-overlapping IPv4 CIDR
+          active_active: false # Dual VPN gateway instances | Options: false, true
+          enable_bgp: false # VPN route exchange | Options: false, true
 
+        # ----------------------------------------------------------------------------
+        # --- USER DEFINED ROUTES (Deklarative Route Tables) ---
+        # ----------------------------------------------------------------------------
+        route_tables:
+          udr-workload:
+            enabled: false # Create custom route table | Options: false, true
+            disable_bgp_route_propagation: false # Learned route propagation | Options: false, true
+            subnet_keys: [ne-prod-snet-shared] # Subnet associations | Options: local subnet keys, one table per key
+            routes:
+              - name: documentation-prefix # Example route | Options: unique name
+                address_prefix: "198.51.100.0/24" # Documentation prefix | Options: CIDR or supported service tag
+                next_hop_type: None # Drop this prefix | Options: VirtualAppliance, VnetLocal, VirtualNetworkGateway, Internet, None
+                next_hop_in_ip_address: null # Appliance IP | Options: valid IP for VirtualAppliance only
+        subnets:
+          ne-prod-snet-shared:
+            address_prefixes: ["10.50.1.0/24"] # Subnet address range | Options: CIDRs contained in the VNet
+
+
+  # ----------------------------------------------------------------------------
+  # --- 3. SPOKE VIRTUAL NETWORKS (Workload, Private Endpoints & UDR Routing) ---
+  # ----------------------------------------------------------------------------
   spokes:
     westeurope:
       spoke-1:
-        enabled: false
+        enabled: false # Resource switch | Options: false, true
         hub_ref: hub-1 # Or use northeurope.hub-1 for an explicit region.
-        route_via_firewall: false
-        address_space: ["10.42.0.0/16"]
+        egress_mode: none # Spoke egress | Options: none, nat_gateway, azure_firewall, nva
+        egress_subnet_keys: ["we-prod-snet-workload"] # Appliance egress associations | Options: existing workload subnet keys
+        route_via_firewall: false # Legacy hub-appliance route | Options: false, true
+        address_space: ["10.42.0.0/16"] # VNet address space | Options: non-overlapping CIDRs
+
+        # ----------------------------------------------------------------------------
+        # --- USER DEFINED ROUTES (Deklarative Route Tables) ---
+        # ----------------------------------------------------------------------------
+        route_tables:
+          udr-workload:
+            enabled: false # Create custom route table | Options: false, true
+            disable_bgp_route_propagation: false # Learned route propagation | Options: false, true
+            subnet_keys: [we-prod-snet-workload] # Subnet associations | Options: local subnet keys, one table per key
+            routes:
+              - name: documentation-prefix # Example route | Options: unique name
+                address_prefix: "198.51.100.0/24" # Documentation prefix | Options: CIDR or supported service tag
+                next_hop_type: None # Drop this prefix | Options: VirtualAppliance, VnetLocal, VirtualNetworkGateway, Internet, None
+                next_hop_in_ip_address: null # Appliance IP | Options: valid IP for VirtualAppliance only
         subnets:
-          workload:
-            address_prefixes: ["10.42.1.0/24"]
-          storage_pe:
-            address_prefixes: ["10.42.2.0/24"]
+          we-prod-snet-workload:
+            address_prefixes: ["10.42.1.0/24"] # Subnet address range | Options: CIDRs contained in the VNet
+          we-prod-snet-endpoints: # AI private endpoints | Options: subnet key
+            address_prefixes: ["10.42.3.0/27"] # Endpoint range | Options: unused CIDR within the spoke
+          we-prod-snet-storage-pe:
+            address_prefixes: ["10.42.2.0/24"] # Subnet address range | Options: CIDRs contained in the VNet
     northeurope:
       spoke-1:
-        enabled: false
+        enabled: false # Resource switch | Options: false, true
         hub_ref: hub-1 # Or use northeurope.hub-1 for an explicit region.
-        route_via_firewall: false
-        address_space: ["10.52.0.0/16"]
+        egress_mode: none # Spoke egress | Options: none, nat_gateway, azure_firewall, nva
+        egress_subnet_keys: ["ne-prod-snet-workload"] # Appliance egress associations | Options: existing workload subnet keys
+        route_via_firewall: false # Legacy hub-appliance route | Options: false, true
+        address_space: ["10.52.0.0/16"] # VNet address space | Options: non-overlapping CIDRs
+
+        # ----------------------------------------------------------------------------
+        # --- USER DEFINED ROUTES (Deklarative Route Tables) ---
+        # ----------------------------------------------------------------------------
+        route_tables:
+          udr-workload:
+            enabled: false # Create custom route table | Options: false, true
+            disable_bgp_route_propagation: false # Learned route propagation | Options: false, true
+            subnet_keys: [ne-prod-snet-workload] # Subnet associations | Options: local subnet keys, one table per key
+            routes:
+              - name: documentation-prefix # Example route | Options: unique name
+                address_prefix: "198.51.100.0/24" # Documentation prefix | Options: CIDR or supported service tag
+                next_hop_type: None # Drop this prefix | Options: VirtualAppliance, VnetLocal, VirtualNetworkGateway, Internet, None
+                next_hop_in_ip_address: null # Appliance IP | Options: valid IP for VirtualAppliance only
         subnets:
-          workload:
-            address_prefixes: ["10.52.1.0/24"]
-          storage_pe:
-            address_prefixes: ["10.52.2.0/24"]
+          ne-prod-snet-workload:
+            address_prefixes: ["10.52.1.0/24"] # Subnet address range | Options: CIDRs contained in the VNet
+          ne-prod-snet-storage-pe:
+            address_prefixes: ["10.52.2.0/24"] # Subnet address range | Options: CIDRs contained in the VNet
+
+  # ----------------------------------------------------------------------------
+  # --- 4. USER DEFINED ROUTES (Deklarative Route Tables) ---
+  # ----------------------------------------------------------------------------
+  # Edit route_tables inside the hub or spoke that owns the target subnets.
+
+  # ----------------------------------------------------------------------------
+  # --- 5. VIRTUAL MACHINES & DOMAIN CONTROLLERS (Hub Identity) ---
+  # ----------------------------------------------------------------------------
+  virtual_machines:
+    dc-01:
+      enabled: false # Deploy Windows VM | Options: false, true
+      hub_ref: westeurope.hub-1 # Managed hub | Options: region.hub-name
+      subnet_key: we-prod-snet-identity # Identity subnet | Options: local hub subnet key
+      role: domain_controller # Windows role | Options: domain_controller, windows_server
+      zone: "1" # Availability zone | Options: null, "1", "2", "3"
+      os_type: windows # Guest OS | Options: windows
+      vm_size: Standard_B2s # Cost-oriented size | Options: Standard_B2s, Standard_D2s_v5, Standard_D4s_v5
+      private_ip_allocation: Static # NIC assignment | Options: Static, Dynamic (member servers)
+      private_ip_address: "10.40.5.4" # NIC address | Options: usable private subnet IP
+      os_disk_type: StandardSSD_LRS # OS disk | Options: StandardSSD_LRS, Premium_LRS
+      image:
+        publisher: MicrosoftWindowsServer # Marketplace publisher | Options: approved publisher
+        offer: WindowsServer # Marketplace offer | Options: approved Windows Server offer
+        sku: 2022-datacenter-g2 # Gen2 image | Options: approved Gen2 Windows Server SKU
+        version: latest # Image version | Options: latest or reviewed pinned version
+      data_disks:
+        - lun: 0 # AD DS disk LUN | Options: 0 for DC baseline
+          disk_size_gb: 32 # Capacity in GiB | Options: 32 or larger for DC
+          storage_account_type: StandardSSD_LRS # Data disk SKU | Options: StandardSSD_LRS, Premium_LRS
+          caching: None # AD DS data-disk caching | Options: None for DC
+      trusted_launch_enabled: true # Secure Boot and vTPM | Options: true, false (member servers)
+      encryption_at_host_enabled: true # Host encryption | Options: true, false (member servers)
+      admin_username: vmadmin # Local setup account | Options: supported Windows user name
+      admin_password_secret_uri: "__VM_ADMIN_PASSWORD_SECRET_URI__" # Administrator credential | Options: versioned Key Vault secret URI
+      admin_password_vault_id: "__VM_ADMIN_PASSWORD_VAULT_ID__" # Administrator vault | Options: matching Key Vault ARM ID
+      auto_shutdown:
+        enabled: false # Daily deallocation | Options: false, true
+        time: "1900" # Local shutdown | Options: HHmm
+        time_zone: "W. Europe Standard Time" # Shutdown zone | Options: Windows timezone IDs
+      ad_ds_config:
+        domain_name: "__AD_DOMAIN_NAME__" # AD DS domain | Options: approved DNS domain
+        safe_mode_admin_password_secret_uri: "__AD_DSRM_PASSWORD_SECRET_URI__" # DSRM credential | Options: versioned Key Vault secret URI
+    dc-02:
+      enabled: false # Deploy Windows VM | Options: false, true
+      hub_ref: westeurope.hub-1 # Managed hub | Options: region.hub-name
+      subnet_key: we-prod-snet-identity # Identity subnet | Options: local hub subnet key
+      role: domain_controller # Windows role | Options: domain_controller, windows_server
+      zone: "2" # Availability zone | Options: null, "1", "2", "3"
+      os_type: windows # Guest OS | Options: windows
+      vm_size: Standard_B2s # Cost-oriented size | Options: Standard_B2s, Standard_D2s_v5, Standard_D4s_v5
+      private_ip_allocation: Static # NIC assignment | Options: Static, Dynamic (member servers)
+      private_ip_address: "10.40.5.5" # NIC address | Options: usable private subnet IP
+      os_disk_type: StandardSSD_LRS # OS disk | Options: StandardSSD_LRS, Premium_LRS
+      image:
+        publisher: MicrosoftWindowsServer # Marketplace publisher | Options: approved publisher
+        offer: WindowsServer # Marketplace offer | Options: approved Windows Server offer
+        sku: 2022-datacenter-g2 # Gen2 image | Options: approved Gen2 Windows Server SKU
+        version: latest # Image version | Options: latest or reviewed pinned version
+      data_disks:
+        - lun: 0 # AD DS disk LUN | Options: 0 for DC baseline
+          disk_size_gb: 32 # Capacity in GiB | Options: 32 or larger for DC
+          storage_account_type: StandardSSD_LRS # Data disk SKU | Options: StandardSSD_LRS, Premium_LRS
+          caching: None # AD DS data-disk caching | Options: None for DC
+      trusted_launch_enabled: true # Secure Boot and vTPM | Options: true, false (member servers)
+      encryption_at_host_enabled: true # Host encryption | Options: true, false (member servers)
+      admin_username: vmadmin # Local setup account | Options: supported Windows user name
+      admin_password_secret_uri: "__VM_ADMIN_PASSWORD_SECRET_URI__" # Administrator credential | Options: versioned Key Vault secret URI
+      admin_password_vault_id: "__VM_ADMIN_PASSWORD_VAULT_ID__" # Administrator vault | Options: matching Key Vault ARM ID
+      auto_shutdown:
+        enabled: false # Daily deallocation | Options: false, true
+        time: "1900" # Local shutdown | Options: HHmm
+        time_zone: "W. Europe Standard Time" # Shutdown zone | Options: Windows timezone IDs
+      ad_ds_config:
+        domain_name: "__AD_DOMAIN_NAME__" # AD DS domain | Options: approved DNS domain
+        safe_mode_admin_password_secret_uri: "__AD_DSRM_PASSWORD_SECRET_URI__" # DSRM credential | Options: versioned Key Vault secret URI

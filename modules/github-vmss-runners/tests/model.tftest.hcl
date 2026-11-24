@@ -50,9 +50,11 @@ run "flex_exposes_only_webhook_ingress" {
         table = "/subscriptions/${jsondecode(file("../../tests/fixtures/module-identities.json")).runner_subscription}/resourceGroups/rg-network/providers/Microsoft.Network/privateDnsZones/privatelink.table.core.windows.net"
         sites = "/subscriptions/${jsondecode(file("../../tests/fixtures/module-identities.json")).runner_subscription}/resourceGroups/rg-network/providers/Microsoft.Network/privateDnsZones/privatelink.azurewebsites.net"
       }
-      webhook_secret_uri = jsondecode(file("../../tests/fixtures/module-identities.json")).runner_webhook_uri
-      repository_id      = 1
-      installation_id    = 2
+      webhook_secret_uri               = jsondecode(file("../../tests/fixtures/module-identities.json")).runner_webhook_uri
+      webhook_secondary_secret_uri     = "${jsondecode(file("../../tests/fixtures/module-identities.json")).runner_webhook_uri}-secondary"
+      secondary_signing_key_secret_uri = "${jsondecode(file("../../tests/fixtures/module-identities.json")).runner_webhook_uri}-signing"
+      repository_id                    = 1
+      installation_id                  = 2
     }
   }
 
@@ -62,6 +64,10 @@ run "flex_exposes_only_webhook_ingress" {
       !azurerm_function_app_flex_consumption.runner["control"].public_network_access_enabled &&
       !azurerm_function_app_flex_consumption.runner["reaper"].public_network_access_enabled &&
       !azurerm_storage_account.runner[0].public_network_access_enabled &&
+      strcontains(azurerm_function_app_flex_consumption.runner["ingress"].app_settings["RUNNER_WEBHOOK_SECONDARY_SECRET"], "-secondary") &&
+      !contains(keys(azurerm_function_app_flex_consumption.runner["control"].app_settings), "RUNNER_WEBHOOK_SECONDARY_SECRET") &&
+      !contains(keys(azurerm_function_app_flex_consumption.runner["ingress"].app_settings), "RUNNER_GITHUB_APP_SECONDARY_KEY") &&
+      strcontains(azurerm_function_app_flex_consumption.runner["reaper"].app_settings["RUNNER_GITHUB_APP_SECONDARY_KEY"], "-signing") &&
       length(azurerm_private_endpoint.control) == 1 &&
       length(azurerm_private_endpoint.reaper) == 1 &&
       toset(keys(output.deployment_targets.apps)) == toset(["ingress", "control", "reaper"]) &&

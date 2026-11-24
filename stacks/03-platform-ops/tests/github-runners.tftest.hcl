@@ -102,7 +102,10 @@ run "suspended_runner_retains_monitoring" {
   assert {
     condition = (
       length(azurerm_application_insights_workbook.github_runners) == 1 &&
-      length(azurerm_monitor_scheduled_query_rules_alert_v2.github_runners) == 2 &&
+      length(azurerm_monitor_scheduled_query_rules_alert_v2.github_runners) == 3 &&
+      local.runner_operations.max_instances == 5 &&
+      local.runner_operations.max_image_age_days == 30 &&
+      contains(keys(azurerm_monitor_scheduled_query_rules_alert_v2.github_runners), "queue-timeout") &&
       azurerm_application_insights_workbook.github_runners[0].tags.workload == "github-vmss-runners" &&
       azurerm_resource_group.github_runners[0].location == "westeurope" &&
       azurerm_resource_group.github_runners[0].tags.cost_center == "ci" &&

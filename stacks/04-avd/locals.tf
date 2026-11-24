@@ -12,7 +12,7 @@ locals {
 
   environment_dir = "${path.module}/../../environments/${var.environment}"
   config = merge(concat([
-    for file_name in sort(tolist(fileset(local.environment_dir, "*.yaml"))) :
+    for file_name in ["00-global.yaml", "04-avd.yaml", "03-shared-images.yaml"] :
     yamldecode(file("${local.environment_dir}/${file_name}")) if var.config_path == null
   ], [for config_path in var.config_path[*] : yamldecode(file(config_path))])...)
   instances = flatten([

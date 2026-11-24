@@ -29,9 +29,9 @@ module "fslogix" {
   location                      = each.value.region
   storage_enabled               = true
   storage_account_name          = try(each.value.settings.fslogix.account_name, "${local.prefixes.storage}${local.region_codes[each.value.region]}${substr(sha256("${local.config.global.subscription_id}/${var.environment}/${each.key}"), 0, 12)}")
-  account_tier                  = "Premium"
-  account_kind                  = "FileStorage"
-  account_replication_type      = try(each.value.settings.fslogix.replication_type, "LRS")
+  account_tier                  = try(split("_", each.value.settings.fslogix.storage_sku)[0], "Premium")
+  account_kind                  = try(startswith(each.value.settings.fslogix.storage_sku, "Standard_") ? "StorageV2" : "FileStorage", "FileStorage")
+  account_replication_type      = try(split("_", each.value.settings.fslogix.storage_sku)[1], each.value.settings.fslogix.replication_type, "LRS")
   share_name                    = try(each.value.settings.fslogix.share_name, "profiles")
   share_quota_gb                = try(each.value.settings.fslogix.quota_gb, each.value.settings.fslogix.share_quota_gb, 1024)
   network_access_restricted     = false

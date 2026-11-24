@@ -1,0 +1,13 @@
+{
+  "Name": "CICD Foundation Runner Admin Audit Writer",
+  "IsCustom": true,
+  "Description": "Insert and read runner administration audit events at the dedicated table scope.",
+  "Actions": [],
+  "NotActions": [],
+  "DataActions": [
+    "Microsoft.Storage/storageAccounts/tableServices/tables/entities/add/action",
+    "Microsoft.Storage/storageAccounts/tableServices/tables/entities/read"
+  ],
+  "NotDataActions": [],
+  "AssignableScopes": ["/subscriptions/__SUBSCRIPTION_ID__"]
+}

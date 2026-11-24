@@ -79,7 +79,8 @@ jobs:
           set -euo pipefail
           backend_args=(-backend-config="$GITHUB_WORKSPACE/environments/$SCOPE.backend.hcl")
           if [[ "$SCOPE" != tenant ]]; then
-            domain="${STACK#stacks/}"
+            root="${STACK#stacks/}"
+            domain="${root#*-}"
             key="greenfield/$domain.tfstate"
             if [[ "$SCOPE" == test ]]; then key="greenfield/test/$domain.tfstate"; fi
             backend_args+=("-backend-config=key=$key")

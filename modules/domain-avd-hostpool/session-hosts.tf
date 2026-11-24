@@ -19,21 +19,24 @@ resource "azurerm_network_interface" "session_host" {
 }
 
 resource "azurerm_windows_virtual_machine" "session_host" {
-  count                 = var.settings.session_hosts.count
-  name                  = "sh${var.region_code}${substr(sha256("${var.company}/${var.environment}/${var.region}/${var.name}"), 0, 6)}${format("%02d", count.index)}"
-  resource_group_name   = var.resource_group_name
-  location              = var.region
-  size                  = var.settings.session_hosts.vm_size
-  admin_username        = var.settings.session_hosts.admin_username
-  admin_password        = random_password.session_host_admin[count.index].result
-  network_interface_ids = [azurerm_network_interface.session_host[count.index].id]
-  source_image_id       = try(var.settings.image_source.type == "gallery" ? var.settings.image_source.id : null, null)
-  tags                  = var.tags
+  count                      = var.settings.session_hosts.count
+  name                       = "sh${var.region_code}${substr(sha256("${var.company}/${var.environment}/${var.region}/${var.name}"), 0, 6)}${format("%02d", count.index)}"
+  resource_group_name        = var.resource_group_name
+  location                   = var.region
+  size                       = var.settings.session_hosts.vm_size
+  admin_username             = var.settings.session_hosts.admin_username
+  admin_password             = random_password.session_host_admin[count.index].result
+  network_interface_ids      = [azurerm_network_interface.session_host[count.index].id]
+  source_image_id            = try(var.settings.image_source.type == "gallery" ? var.settings.image_source.id : null, null)
+  secure_boot_enabled        = var.settings.session_hosts.trusted_launch_enabled
+  vtpm_enabled               = var.settings.session_hosts.trusted_launch_enabled
+  encryption_at_host_enabled = var.settings.session_hosts.encryption_at_host_enabled
+  tags                       = var.tags
 
   identity { type = "SystemAssigned" }
   os_disk {
     caching              = "ReadWrite"
-    storage_account_type = "Premium_LRS"
+    storage_account_type = var.settings.session_hosts.os_disk_type
   }
   dynamic "source_image_reference" {
     for_each = try(var.settings.image_source.type == "marketplace", false) ? [var.settings.image_source] : []
@@ -64,7 +67,7 @@ data "azurerm_key_vault_secret" "domain_join" {
 }
 
 resource "azurerm_virtual_machine_extension" "domain_join" {
-  count                      = var.settings.session_hosts.join_type == "active_directory" ? var.settings.session_hosts.count : 0
+  count                      = contains(["active_directory", "hybrid_ad"], var.settings.session_hosts.join_type) ? var.settings.session_hosts.count : 0
   name                       = "JsonADDomainExtension"
   virtual_machine_id         = azurerm_windows_virtual_machine.session_host[count.index].id
   publisher                  = "Microsoft.Compute"
@@ -79,7 +82,14 @@ resource "azurerm_virtual_machine_extension" "domain_join" {
     Restart = "true"
     Options = "3"
   })
-  protected_settings = jsonencode({ Password = data.azurerm_key_vault_secret.domain_join[0].value })
+  protected_settings = var.settings.session_hosts.join_type == "active_directory" ? jsonencode({ Password = data.azurerm_key_vault_secret.domain_join[0].value }) : null
+  dynamic "protected_settings_from_key_vault" {
+    for_each = var.settings.session_hosts.join_type == "hybrid_ad" ? [var.settings.session_hosts.active_directory] : []
+    content {
+      secret_url      = protected_settings_from_key_vault.value.secret_uri
+      source_vault_id = protected_settings_from_key_vault.value.vault_id
+    }
+  }
 }
 
 resource "azurerm_virtual_machine_extension" "register" {
@@ -109,7 +119,7 @@ resource "azurerm_role_assignment" "session_host_login" {
   }
 
   scope                = azurerm_windows_virtual_machine.session_host[each.value.host].id
-  role_definition_name = "Virtual Machine User Login"
+  role_definition_name = var.settings.session_hosts.vm_login_role
   principal_id         = each.value.group
   principal_type       = "Group"
 }

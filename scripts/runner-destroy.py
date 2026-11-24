@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "modules/github-vmss-runners/runtime"))
 
-from administration import authorize_destroy, execute_destroy
+from administration import authorize_destroy, execute_destroy, plan_digest
 from runner_lifecycle import DrainObservation, drain_confirmed
 
 SETTINGS = {
@@ -102,7 +102,7 @@ def main(plan):
     scope = os.environ["RUNNER_SCOPE"]
     if scope not in {"test", "prod"}:
         raise ValueError("Invalid runner environment")
-    config = ROOT / f"environments/{scope}/04-platform-ops.yaml"
+    config = ROOT / f"environments/{scope}/02-platform-ops.yaml"
     checked(["yq", "-e", ".platform_ops.github_vmss_runners.enabled == false", str(config)])
     signed_in = az("account", "show")
     if signed_in["user"]["name"].lower() != os.environ["ARM_CLIENT_ID"].lower():
@@ -139,7 +139,7 @@ def main(plan):
     installation = InstallationToken(os.environ["RUNNER_GITHUB_APP_ID"], os.environ["RUNNER_INSTALLATION_ID"], key)
     github = GithubRunnerAPI(os.environ["RUNNER_GITHUB_ORG"], os.environ["RUNNER_GITHUB_REPOSITORY"],
                              os.environ["RUNNER_GROUP_ID"], installation)
-    terraform = ["terraform", f"-chdir={ROOT / 'stacks/platform-ops'}"]
+    terraform = ["terraform", f"-chdir={ROOT / 'stacks/03-platform-ops'}"]
 
     def group_absent():
         return checked(["az", "group", "exists", "--name", group.rsplit("/", 1)[1],
@@ -188,6 +188,9 @@ def main(plan):
         return group_absent() and github.group_runner_count() == 0
 
     with plan.open("rb") as saved:
+        if audit_path := os.environ.get("RUNNER_AUDIT_PLAN_FILE"):
+            Path(audit_path).write_text(plan_digest(saved), encoding="ascii")
+            checked([sys.executable, str(ROOT / "scripts/runner-admin-audit.py"), "plan", "validated"])
         authorize_destroy(store, observe, saved)
         execute_destroy(store, observe, saved, apply, verify)
 

@@ -218,10 +218,18 @@ class RuntimeStore(PoolStore):
         )
 
     def apply_job(self, job):
-        self.table.upsert_entity({
-            "PartitionKey": self.pool_name, "RowKey": f"job-{job['id']}",
+        row_key = f"job-{job['id']}"
+        fields = {
+            "PartitionKey": self.pool_name, "RowKey": row_key,
             "job_id": job["id"], "status": job["status"], "runner_id": job.get("runner_id") or 0,
-        })
+        }
+        if job["status"] == "queued":
+            try:
+                previous = self.table.get_entity(self.pool_name, row_key)
+            except ResourceNotFoundError:
+                previous = {}
+            fields["queued_at"] = job.get("created_at") or previous.get("queued_at") or datetime.now(timezone.utc).isoformat()
+        self.table.upsert_entity(fields)
 
     def confirm_logs(self, instance):
         self._new("logs-" + instance.vm_id, flushed=True)

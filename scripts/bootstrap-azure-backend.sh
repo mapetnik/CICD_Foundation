@@ -75,4 +75,4 @@ if [[ "${active_tenant,,}" != "${configured_tenant,,}" ]]; then
   exit 1
 fi
 
-bash "$root/bootstrap/setup-azure-backend.sh" -g "$group" -l "$location" -s "$account" -c "$container"
+bash "$root/bootstrap/01-setup-azure-backend.sh" -g "$group" -l "$location" -s "$account" -c "$container"

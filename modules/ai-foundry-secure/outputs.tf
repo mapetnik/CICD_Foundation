@@ -10,10 +10,10 @@ output "openai_endpoint" {
 
 output "search_service_id" {
   description = "Resource ID of the Azure AI Search service."
-  value       = azurerm_search_service.this.id
+  value       = try(azurerm_search_service.this[0].id, null)
 }
 
 output "search_service_name" {
   description = "Name of the Azure AI Search service."
-  value       = azurerm_search_service.this.name
+  value       = try(azurerm_search_service.this[0].name, null)
 }

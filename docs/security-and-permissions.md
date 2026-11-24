@@ -1,5 +1,7 @@
 # Identity and permissions
 
+Keep the tenant and subscription OIDC identities scoped to their existing roots. Platform Ops requires Gallery write access only for enabled publications it owns. AVD requires access to read the deployed versions. [Foundation root and state mapping](deployment-guide.md#foundation-deployment-order)
+
 Terraform authenticates with three GitHub Actions federated identities. The tenant identity handles Entra and Intune. Each subscription identity receives the custom role in [azure-custom-role.json](../bootstrap/azure-custom-role.json) within its subscription. State access is granted separately with Storage Blob Data Contributor scoped to the corresponding container.
 
 The subscription role grants read access to role assignments and role definitions. Use a separately authorized administrator for role assignment changes, management lock changes, and resource-group deletion. Include inherited grants and group membership when reviewing effective operator access. Pre-register resource providers with subscription administrators when required.
@@ -23,3 +25,99 @@ The test and production apps use Microsoft Graph `CloudPC.ReadWrite.All` for Win
 Use required reviewers for production apply and for PR plan environments that can assume deployment identities. Restrict apply environments to trusted branches and protect main. Treat Terraform state and saved plans as sensitive, including session host registration tokens and generated credentials. Confirm emergency access and report-only policy behavior before enabling Conditional Access enforcement.
 
 See the [deployment runbook](deployment-guide.md) for exact bootstrap commands and operating procedures.
+
+## Runner Admin audit
+
+Set `RUNNER_ADMIN_AUDIT_TABLE_URL` and `RUNNER_ADMIN_AUDIT_INGESTION_URL` in each
+runner administration Environment. Use a dedicated table outside the pool
+resource group and a dedicated Log Analytics DCR stream. Assign
+`bootstrap/runner-admin-audit-role.json` at that table's exact scope to each
+admin job identity. Assign Monitoring Metrics Publisher at the audit DCR.
+Check inherited grants so these writers have insert/read only on the audit
+table. Set up immutable archival of the Log Analytics evidence if retention
+or compliance requirements mandate it. [Azure Storage data actions](https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage)
+
+The DCR stream schema is all strings except `TimeGenerated` (datetime).
+Include `EventId`, `Actor`, `TriggeringActor`, `Environment`, `Scope`, `Action`,
+`TargetState`, `PlanHash`, `Phase`, `Outcome` and `WorkflowRun`. Authorized
+actions append a begin record and an outcome record. Initialize and destroy
+also record the exact validated plan hash before proceeding. An empty hash
+indicates a stage without a saved plan. Use EventId to deduplicate ingestion
+retries. GitHub approval and workflow history retain attempts that stop before
+the job obtains Azure credentials.
+
+## GitHub App and webhook rotation
+
+1. Add a GitHub App private key while the current key is still valid. Store it
+   as a versioned secret in Key Vault and set `github.secondary_signing_key_secret_uri`.
+   Grant the Control and Reaper identities Secrets User on the exact new
+   secret if the pool is already provisioned. The primary key is attempted
+   first. Installation-token exchange retries with the secondary on a 401
+   or an invalid primary PEM. Update any separate Initialize and Destroy
+   App key references before revocation.
+2. For webhook rotation, create a versioned secondary HMAC secret and set
+   `github.webhook_secondary_secret_uri`. Grant Ingress access to that
+   secret, deploy the dual configuration and confirm that both references
+   resolve. Change the GitHub App webhook secret and verify a signed
+   delivery reaches the same durable receipt path. Watch for 401 responses
+   and confirm redelivery is idempotent.
+3. Promote the new values to primary and keep the old versions as secondary
+   through the observation window. Verify fresh installation tokens,
+   webhook receipts and private runner jobs. Roll back to the old primary
+   while it remains valid if verification fails. After the observation
+   window, remove the old references and revoke the old credentials and
+   scoped grants. Record the change without logging the credential material.
+
+## Egress controls
+
+Only Azure Firewall mode uses the GitHub and Azure FQDN policy comparison.
+NAT provides source translation. Vendor NVA policy, routing, guest IP
+forwarding, SNAT to the appliance NIC and HA health handling are deployment
+acceptance checks. Verify image compatibility, Marketplace terms, routing
+symmetry and the appliance policy before directing workload traffic to it.
+`none` provisions no dedicated egress appliance and leaves connectivity
+subject to the surrounding network.
+
+Use a scoped identity grant for Firewall Premium certificate access and
+Azure Firewall policy reads. Review TLS inspection exceptions and runner
+trust stores before enabling per-rule TLS termination.
+[AzureRM Firewall Policy](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/firewall_policy)
+
+## Q1 baseline governance for Cloud PC policy steering
+
+Keep changes to persona groups, licenses, images and tenant profile
+assignments in the same approved rollout record. Maintain mutually
+exclusive memberships continuously and rerun readiness after changing
+memberships. Cloud PC exclusions are a validation gate. Apply exclusions
+to source membership before assigning the group. Intune Settings Catalog
+assignments use Graph's explicit exclusion targets. Inventory unmanaged
+and legacy policies before changing any assignment list.
+[Microsoft Graph Intune assignment targets](https://learn.microsoft.com/en-us/graph/utcm-intune-resources)
+
+An admin must approve `GroupMember.Read.All` for the W365 deployment
+identity to read transitive membership. The existing `CloudPC.ReadWrite.All`
+role still governs Cloud PC writes. The tenant identity uses its Intune
+configuration permissions to assign approved profiles. Keep the identities
+separate. Record host posture evidence and the reviewed licensing tier before
+production expansion. Disable or remove existing assignments only through
+the separately approved offboarding process.
+
+## Hybrid-ID-Berechtigungen und Cloud Kerberos Trust
+
+Delegate the AVD domain-join account to the target OU. Give the account only
+the permissions needed to create or reuse the intended computer objects.
+For the new hybrid path, store a versioned Key Vault secret containing the
+VM extension protected-settings JSON with its `Password` property. Set
+`domain_join_vault_id` and `domain_join_secret_uri` to the same vault.
+Configure the Azure VM deployment access to that vault and test the
+network path and secret delivery on a pilot. The Terraform hybrid path
+stores the reference, while the older `active_directory` path retains its
+existing behavior.
+
+Windows 365 uses the approved ANC and its own supported credential
+configuration. Configure Windows Hello for Business Cloud Kerberos Trust
+separately and verify that pilot users receive an on-premises TGT. Configure
+Azure Files SMB authentication and share/file permissions independently.
+Cloud Kerberos Trust and Azure Files Entra Kerberos have distinct setup and
+validation requirements. Pilot acceptance includes hybrid registration,
+SSO and successful FSLogix profile attach.

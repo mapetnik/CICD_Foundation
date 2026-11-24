@@ -41,11 +41,17 @@ variable "settings" {
         domain_name        = string
         user               = string
         ou_path            = optional(string, "")
-        password_secret_id = string
+        password_secret_id = optional(string)
+        secret_uri         = optional(string)
+        vault_id           = optional(string)
       }))
-      vm_size         = optional(string, "Standard_D4s_v5")
-      admin_username  = optional(string, "avdadmin")
-      dsc_modules_url = optional(string, "https://wvdportalstorageblob.blob.core.windows.net/galleryartifacts/Configuration_1.0.02990.431.zip")
+      vm_size                    = optional(string, "Standard_D4s_v5")
+      os_disk_type               = optional(string, "Premium_LRS")
+      trusted_launch_enabled     = optional(bool)
+      encryption_at_host_enabled = optional(bool)
+      vm_login_role              = optional(string, "Virtual Machine User Login")
+      admin_username             = optional(string, "avdadmin")
+      dsc_modules_url            = optional(string, "https://wvdportalstorageblob.blob.core.windows.net/galleryartifacts/Configuration_1.0.02990.431.zip")
     }), {})
     image_source = optional(object({
       type      = string
@@ -63,7 +69,14 @@ variable "settings" {
       floor(var.settings.session_hosts.count) == var.settings.session_hosts.count &&
       try(length(trimspace(var.settings.session_hosts.subnet_id)) > 0, false) &&
       (var.settings.session_hosts.join_type == "entra_id" ||
-      (var.settings.session_hosts.join_type == "active_directory" && var.settings.session_hosts.active_directory != null)) &&
+        (var.settings.session_hosts.join_type == "active_directory" && try(var.settings.session_hosts.active_directory.password_secret_id != null, false)) ||
+        (var.settings.session_hosts.join_type == "hybrid_ad" && try(
+          can(regex("^[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+$", var.settings.session_hosts.active_directory.domain_name)) &&
+          startswith(var.settings.session_hosts.active_directory.ou_path, "OU=") &&
+          can(regex("(?i)^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft.KeyVault/vaults/[^/]+$", var.settings.session_hosts.active_directory.vault_id)) &&
+          can(regex("^https://[a-zA-Z0-9-]+[.]vault[.]azure[.]net/secrets/[a-zA-Z0-9-]+/[a-fA-F0-9]{32}$", var.settings.session_hosts.active_directory.secret_uri)) &&
+      lower(split("/", var.settings.session_hosts.active_directory.secret_uri)[2]) == "${lower(reverse(split("/", var.settings.session_hosts.active_directory.vault_id))[0])}.vault.azure.net", false))) &&
+      contains(["Virtual Machine User Login", "Virtual Machine Administrator Login"], var.settings.session_hosts.vm_login_role) &&
       try(var.settings.image_source.type == "gallery" ? length(trimspace(var.settings.image_source.id)) > 0 :
         var.settings.image_source.type == "marketplace" && alltrue([
           for v in [var.settings.image_source.publisher, var.settings.image_source.offer, var.settings.image_source.sku, var.settings.image_source.version] :

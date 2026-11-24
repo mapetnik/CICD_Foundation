@@ -23,6 +23,7 @@ locals {
   }
   runner_alerts = {
     lifecycle-errors = "| where event endswith '_failed' or event == 'drain_timeout'"
+    queue-timeout    = "| where event == 'pool_snapshot' and toint(runner.overdue_jobs) > 0"
     orphaned         = "| where event == 'orphan_detected'"
   }
 }

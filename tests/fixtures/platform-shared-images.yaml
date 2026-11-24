@@ -1,0 +1,27 @@
+global:
+  environment: test
+  company_code: example
+  tenant_id: "00000000-0000-0000-0000-000000000000"
+  subscription_id: "00000000-0000-0000-0000-000000000000"
+  tags: {}
+  location: westeurope
+platform_ops:
+  enabled: true
+  logging:
+    enabled: true
+  governance:
+    defender_for_cloud:
+      enabled: true
+      plans:
+        VirtualMachines: Standard
+compute_gallery:
+  enabled: true
+  images:
+    office-worker:
+      definition_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/images/providers/Microsoft.Compute/galleries/catalog/images/windows"
+      versions:
+        "1.0.2":
+          enabled: true
+          location: westeurope
+          managed_image_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/images/providers/Microsoft.Compute/images/golden"
+          exclude_from_latest: true

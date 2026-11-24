@@ -8,11 +8,13 @@ from dataclasses import dataclass, replace
 
 
 def valid_signature(secret: bytes, body: bytes, signature: str) -> bool:
+    if not secret or secret.startswith(b"@Microsoft.KeyVault("):
+        return False
     expected = "sha256=" + hmac.new(secret, body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected.encode("ascii"), signature.encode("utf-8"))
 
 
-def receive_webhook(secret, headers, body, repository_id, installation_id, receipts, queue):
+def receive_webhook(secret, headers, body, repository_id, installation_id, receipts, queue, *, secondary_secret=b""):
     """Acknowledge only after durable receipt creation and a queue wakeup.
 
     Receipts remain available for the periodic reconciliation pass if queue
@@ -20,7 +22,10 @@ def receive_webhook(secret, headers, body, repository_id, installation_id, recei
     """
     if len(body) > 1024 * 1024:
         return 413
-    if not valid_signature(secret, body, headers.get("X-Hub-Signature-256", "")):
+    signature = headers.get("X-Hub-Signature-256", "")
+    primary_matches = valid_signature(secret, body, signature)
+    secondary_matches = bool(secondary_secret) and valid_signature(secondary_secret, body, signature)
+    if not (primary_matches or secondary_matches):
         return 401
     if headers.get("X-GitHub-Event") != "workflow_job":
         return 204

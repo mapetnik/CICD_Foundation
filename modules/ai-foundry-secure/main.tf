@@ -11,17 +11,20 @@ resource "azurerm_cognitive_account" "openai" {
   kind                = "OpenAI"
   sku_name            = var.openai_sku_name
 
-  custom_subdomain_name         = "${var.name_prefix}-openai"
+  custom_subdomain_name         = coalesce(var.custom_subdomain_name, "${var.name_prefix}-openai")
+  local_auth_enabled            = false
   public_network_access_enabled = false
 
   tags = var.tags
 }
 
 resource "azurerm_search_service" "this" {
-  name                = "${var.name_prefix}-search"
-  resource_group_name = var.resource_group_name
-  location            = var.location
-  sku                 = var.search_sku
+  count                        = var.search_enabled ? 1 : 0
+  name                         = "${var.name_prefix}-search"
+  resource_group_name          = var.resource_group_name
+  location                     = var.location
+  sku                          = var.search_sku
+  local_authentication_enabled = false
 
   public_network_access_enabled = false
 
@@ -36,6 +39,7 @@ resource "azurerm_private_dns_zone" "openai" {
 }
 
 resource "azurerm_private_dns_zone" "search" {
+  count               = var.search_enabled ? 1 : 0
   name                = "privatelink.search.windows.net"
   resource_group_name = var.resource_group_name
 
@@ -52,9 +56,10 @@ resource "azurerm_private_dns_zone_virtual_network_link" "openai" {
 }
 
 resource "azurerm_private_dns_zone_virtual_network_link" "search" {
+  count                 = var.search_enabled ? 1 : 0
   name                  = "${var.name_prefix}-search-link"
   resource_group_name   = var.resource_group_name
-  private_dns_zone_name = azurerm_private_dns_zone.search.name
+  private_dns_zone_name = azurerm_private_dns_zone.search[0].name
   virtual_network_id    = var.virtual_network_id
 
   tags = var.tags
@@ -82,6 +87,7 @@ resource "azurerm_private_endpoint" "openai" {
 }
 
 resource "azurerm_private_endpoint" "search" {
+  count               = var.search_enabled ? 1 : 0
   name                = "${var.name_prefix}-search-pe"
   resource_group_name = var.resource_group_name
   location            = var.location
@@ -89,15 +95,61 @@ resource "azurerm_private_endpoint" "search" {
 
   private_service_connection {
     name                           = "${var.name_prefix}-search-psc"
-    private_connection_resource_id = azurerm_search_service.this.id
+    private_connection_resource_id = azurerm_search_service.this[0].id
     subresource_names              = ["searchService"]
     is_manual_connection           = false
   }
 
   private_dns_zone_group {
     name                 = "search-dns-zone-group"
-    private_dns_zone_ids = [azurerm_private_dns_zone.search.id]
+    private_dns_zone_ids = [azurerm_private_dns_zone.search[0].id]
   }
 
   tags = var.tags
+}
+
+moved {
+  from = azurerm_search_service.this
+  to   = azurerm_search_service.this[0]
+}
+
+moved {
+  from = azurerm_private_dns_zone.search
+  to   = azurerm_private_dns_zone.search[0]
+}
+
+moved {
+  from = azurerm_private_dns_zone_virtual_network_link.search
+  to   = azurerm_private_dns_zone_virtual_network_link.search[0]
+}
+
+moved {
+  from = azurerm_private_endpoint.search
+  to   = azurerm_private_endpoint.search[0]
+}
+
+resource "azurerm_cognitive_deployment" "model" {
+  for_each = { for name, settings in var.deployments : name => settings if settings.enabled }
+
+  name                 = each.key
+  cognitive_account_id = azurerm_cognitive_account.openai.id
+  rai_policy_name      = each.value.rai_policy_name
+
+  model {
+    format  = "OpenAI"
+    name    = each.key
+    version = each.value.model_version
+  }
+  sku {
+    name     = each.value.sku_name
+    capacity = each.value.capacity
+  }
+}
+
+resource "azurerm_role_assignment" "openai_user" {
+  for_each = var.openai_user_principal_ids
+
+  scope                = azurerm_cognitive_account.openai.id
+  role_definition_name = "Cognitive Services OpenAI User"
+  principal_id         = each.key
 }

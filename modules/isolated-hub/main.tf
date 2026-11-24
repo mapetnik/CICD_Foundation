@@ -66,8 +66,52 @@ variable "config" {
   })
 }
 
+variable "egress" {
+  type    = any
+  default = null
+}
+
+module "egress" {
+  source               = "../domain-network-egress"
+  count                = var.egress == null ? 0 : 1
+  egress               = var.egress
+  name                 = module.network.virtual_network_name
+  virtual_network_name = module.network.virtual_network_name
+  location             = var.region
+  resource_group_name  = var.resource_group_name
+  subnet_ids           = module.network.subnet_ids
+  tags                 = var.tags
+}
+
+output "egress_next_hop_ip" {
+  value = var.egress == null ? module.network.firewall_private_ip : module.egress[0].egress_next_hop_ip
+}
+
+output "firewall_id" {
+  value = var.egress == null ? module.network.firewall_id : module.egress[0].firewall_id
+}
+
+output "nva_id" {
+  value = try(module.egress[0].nva_id, null)
+}
+
 variable "tags" {
   type = map(string)
+}
+
+variable "route_tables" {
+  type    = any
+  default = {}
+}
+
+module "udr" {
+  source              = "../domain-network-udr"
+  name                = module.network.virtual_network_name
+  resource_group_name = var.resource_group_name
+  location            = var.region
+  subnet_ids          = module.network.subnet_ids
+  route_tables        = var.route_tables
+  tags                = var.tags
 }
 
 module "network" {
@@ -79,7 +123,7 @@ module "network" {
   address_space                  = var.config.address_space
   subnets                        = var.config.subnets
   dns_servers                    = var.config.dns_servers
-  enable_firewall                = var.config.enable_firewall
+  enable_firewall                = var.egress == null && var.config.enable_firewall
   firewall_subnet_address_prefix = var.config.firewall_subnet_address_prefix
   firewall_sku_tier              = var.config.firewall_sku_tier
   firewall_policy_id             = var.config.firewall_policy_id

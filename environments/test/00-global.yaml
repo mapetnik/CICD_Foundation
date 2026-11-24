@@ -1,26 +1,51 @@
 # === TEST - GLOBAL METADATA AND BACKEND ===
 
-global:
-  environment: "test"
-  tenant_id: "__TENANT_ID__"
-  subscription_id: "__SUBSCRIPTION_ID__"
-  company_code: "__COMPANY_CODE__"
-  location: "__PRIMARY_LOCATION__"
-  tags:
-    environment: "test"
-    cost_center: "__COST_CENTER__"
-    owner: "__OWNER_EMAIL__"
-  contacts:
-    budget_alert_emails: ["__BUDGET_ALERT_EMAIL__"]
-  state_backend:
-    resource_group_name: "__STATE_RG_NAME__"
-    storage_account_name: "__STATE_STORAGE_ACCOUNT__"
-    container_name: "__STATE_CONTAINER_NAME__"
-  bootstrap:
-    oidc_app_display_name: gh-oidc-cicd-foundation-test
 
+# ----------------------------------------------------------------------------
+# --- 1. ENVIRONMENT IDENTITY & REGION ---
+# ----------------------------------------------------------------------------
+global:
+  environment: "test" # Configuration scope | Options: tenant, test, prod
+  tenant_id: "__TENANT_ID__" # Directory identifier | Options: Microsoft Entra tenant UUID
+  subscription_id: "__TEST_SUBSCRIPTION_ID__" # Deployment scope | Options: target Azure subscription UUID
+  company_code: "__COMPANY_CODE__" # Organization prefix | Options: approved company code
+  location: westeurope # Primary region | Options: westeurope, northeurope, germanywestcentral
+
+  # ----------------------------------------------------------------------------
+  # --- 2. RUNNER OPERATIONS ---
+  # ----------------------------------------------------------------------------
+  runner_defaults:
+    max_instances: 5 # Runner capacity ceiling | Options: test 1?5, prod 1?15
+    job_queue_timeout_minutes: 15 # Runner queue alert in minutes | Options: 1?1440
+    max_image_age_days: 30 # Maximum image age in days | Options: 1?365
+    log_retention_days: 30 # Logs retention in days | Options: 30?730
+
+  # ----------------------------------------------------------------------------
+  # --- 3. TAGS & CONTACTS ---
+  # ----------------------------------------------------------------------------
+  tags:
+    environment: "test" # Configuration scope | Options: tenant, test, prod
+    cost_center: "__COST_CENTER__" # Billing allocation | Options: approved cost-center code
+    owner: "__OWNER_EMAIL__" # Operational contact | Options: monitored owner mailbox
+  contacts:
+    budget_alert_emails: ["__BUDGET_ALERT_EMAIL__"] # Budget recipients | Options: list of monitored mailboxes
+
+  # ----------------------------------------------------------------------------
+  # --- 4. TERRAFORM BACKEND & BOOTSTRAP ---
+  # ----------------------------------------------------------------------------
+  state_backend:
+    resource_group_name: "__STATE_RG_NAME__" # State resource group | Options: existing backend resource group name
+    storage_account_name: "__STATE_STORAGE_ACCOUNT__" # State storage | Options: existing storage account name
+    container_name: "__STATE_CONTAINER_NAME__" # State blob container | Options: existing container name
+  bootstrap:
+    oidc_app_display_name: gh-oidc-cicd-foundation-test # Federated application | Options: registered application display name
+
+
+  # ----------------------------------------------------------------------------
+  # --- 5. SUBSCRIPTION BUDGETS ---
+  # ----------------------------------------------------------------------------
   platform_management:
     budgets:
-      enabled: false
-      amount: 500
-      thresholds: [80, 100]
+      enabled: false # Resource switch | Options: false, true
+      amount: 500 # Budget amount | Options: positive amount in billing currency
+      thresholds: [80, 100] # Budget alert thresholds | Options: unique percentages

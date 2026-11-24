@@ -1,42 +1,54 @@
 # === TENANT GOVERNANCE AND NAMING ===
 
+
+# ----------------------------------------------------------------------------
+# --- 1. TENANT IDENTITY & NAMING ---
+# ----------------------------------------------------------------------------
 tenant:
-  tenant_id: &tenant_id "__TENANT_ID__"
-  company_code: &company_code "__COMPANY_CODE__"
+  tenant_id: &tenant_id "__TENANT_ID__" # Directory identifier | Options: Microsoft Entra tenant UUID
+  company_code: &company_code "__COMPANY_CODE__" # Organization prefix | Options: approved company code
   global_tags:
-    managed_by: terraform
-    governance_tier: enterprise
+    managed_by: terraform # Management tag | Options: terraform
+    governance_tier: enterprise # Governance classification | Options: organization-defined tier
   naming_standards:
     region_short_codes:
-      westeurope: weu
-      northeurope: neu
-      germanywestcentral: gwc
-      eastus: eus
-      uksouth: uks
+      westeurope: weu # Existing resource naming code | Options: keep for existing Terraform addresses
+      northeurope: neu # Existing resource naming code | Options: keep for existing Terraform addresses
+      germanywestcentral: gwc # Existing resource naming code | Options: keep for existing Terraform addresses
+      eastus: eus # Existing Azure region code | Options: eus
+      uksouth: uks # Existing Azure region code | Options: uks
+    subnet_region_short_codes:
+      westeurope: we # CAF subnet code | Options: we
+      northeurope: ne # CAF subnet code | Options: ne
+      germanywestcentral: gwc # CAF subnet code | Options: gwc
     prefixes:
-      resource_group: rg
-      hub: hub
-      spoke: spk
-      avd: avd
-      w365: w365
-      storage: st
-      key_vault: kv
+      resource_group: rg # Resource group prefix | Options: approved CAF resource prefix
+      hub: hub # Hub network prefix | Options: approved naming prefix
+      spoke: spk # Spoke network prefix | Options: approved naming prefix
+      avd: avd # AVD resource prefix | Options: approved naming prefix
+      w365: w365 # Windows 365 policy prefix | Options: approved naming prefix
+      storage: st # Storage prefix | Options: lowercase alphanumeric naming prefix
+      key_vault: kv # Key Vault prefix | Options: approved naming prefix
 
 # === TENANT METADATA AND BACKEND ===
 
+
+# ----------------------------------------------------------------------------
+# --- 2. TENANT ROOT SETTINGS & BOOTSTRAP ---
+# ----------------------------------------------------------------------------
 global:
-  environment: "tenant"
-  tenant_id: *tenant_id
-  company_code: *company_code
-  country_code: "__COUNTRY_CODE__"
+  environment: "tenant" # Configuration scope | Options: tenant, test, prod
+  tenant_id: *tenant_id # Directory identifier | Options: Microsoft Entra tenant UUID
+  company_code: *company_code # Organization prefix | Options: approved company code
+  country_code: "__COUNTRY_CODE__" # Tenant geography | Options: ISO 3166-1 alpha-2 country code
   tags:
-    cost_center: "__COST_CENTER__"
-    owner: "__OWNER_EMAIL__"
+    cost_center: "__COST_CENTER__" # Billing allocation | Options: approved cost-center code
+    owner: "__OWNER_EMAIL__" # Operational contact | Options: monitored owner mailbox
   bootstrap:
-    oidc_app_display_name: "gh-oidc-cicd-foundation-tenant"
+    oidc_app_display_name: "gh-oidc-cicd-foundation-tenant" # Federated application | Options: registered application display name
     github:
-      org: "__GITHUB_ORG__"
-      repo: "__GITHUB_REPO__"
-      default_branch: "main"
+      org: "__GITHUB_ORG__" # Repository owner | Options: GitHub organization login
+      repo: "__GITHUB_REPO__" # Repository slug | Options: GitHub repository name
+      default_branch: "main" # Protected deploy branch | Options: configured default branch name
       prod_reviewers:
         - "__PROD_REVIEWER_USERNAME__"

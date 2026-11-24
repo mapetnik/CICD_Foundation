@@ -127,7 +127,7 @@ def main(plan, bundle):
     operator = str(UUID(settings["operator_object_id"]))
     os.environ["RUNNER_OPERATOR_OBJECT_ID"] = operator
     config = json.loads(checked(["yq", "-o=json", ".platform_ops.github_vmss_runners",
-                                f"environments/{scope}/04-platform-ops.yaml"]))
+                                f"environments/{scope}/02-platform-ops.yaml"]))
     global_config = json.loads(checked(["yq", "-o=json", ".global", f"environments/{scope}/00-global.yaml"]))
     if (config["enabled"] is not True or str(UUID(global_config["subscription_id"])) != subscription
             or str(UUID(global_config["tenant_id"])) != account["tenantId"].lower()):
@@ -165,8 +165,12 @@ def main(plan, bundle):
     if not re.fullmatch(r"/subscriptions/[0-9a-f-]+/resourceGroups/[^/]+/providers/Microsoft.KeyVault/vaults/[a-z0-9-]+",
                         secrets["vault_id"], re.IGNORECASE):
         raise ValueError("Expected a Key Vault scope")
-    for key, url in ((runtime["RUNNER_GITHUB_APP_KEY"], secrets["app_key_uri"]),
-                     (None, config["github"]["webhook_secret_uri"])):
+    secondary_key_uri = config["github"].get("secondary_signing_key_secret_uri")
+    secondary_webhook_uri = config["github"].get("webhook_secondary_secret_uri")
+    references = [(runtime["RUNNER_GITHUB_APP_KEY"], secrets["app_key_uri"]),
+                  (None, config["github"]["webhook_secret_uri"])]
+    references.extend((None, uri) for uri in (secondary_key_uri, secondary_webhook_uri) if uri)
+    for key, url in references:
         vault_host = re.escape(secrets["vault_id"].rsplit("/", 1)[-1]) + r"\.vault\.azure\.net"
         if ((key is not None and key != f"@Microsoft.KeyVault(SecretUri={url})")
                 or not re.fullmatch(rf"https://{vault_host}/secrets/[a-zA-Z0-9-]+(?:/[a-zA-Z0-9]+)?", url)):
@@ -191,7 +195,7 @@ def main(plan, bundle):
     lease.get_blob_properties()
     if github.group_runner_count():
         raise RuntimeError("The GitHub runner group must be empty before provisioning")
-    terraform = ["terraform", "-chdir=stacks/platform-ops"]
+    terraform = ["terraform", "-chdir=stacks/03-platform-ops"]
     targets = {}
     roles = settings["compute_role_ids"]
     plan_digest = None
@@ -217,6 +221,9 @@ def main(plan, bundle):
         plan_digest = sha256(saved.read_bytes()).hexdigest()
         model = json.loads(checked([*terraform, "show", "-json", str(saved)]))
         validate_plan(model, group)
+        if audit_path := os.environ.get("RUNNER_AUDIT_PLAN_FILE"):
+            Path(audit_path).write_text(plan_digest, encoding="ascii")
+            checked([sys.executable, str(SCRIPTS / "runner-admin-audit.py"), "plan", "validated"])
         scale_set = next(item["change"]["after"]["name"] for item in model["resource_changes"]
                          if item["type"] == "azurerm_linux_virtual_machine_scale_set"
                          and guard["runner_address"](item["address"]))
@@ -248,6 +255,10 @@ def main(plan, bundle):
                 grant_role(targets["storage_id"], object_id, role_id)
             external_roles = [("Key Vault Secrets User", secrets["vault_id"] + "/secrets/" +
                                (config["github"]["webhook_secret_uri"] if role == "ingress" else secrets["app_key_uri"]).split("/")[4])]
+            secondary_uri = secondary_webhook_uri if role == "ingress" else secondary_key_uri
+            if secondary_uri:
+                external_roles.append(("Key Vault Secrets User", secrets["vault_id"] + "/secrets/" +
+                                       secondary_uri.split("/")[4]))
             if role != "ingress":
                 grant_role(targets["vmss_id"], object_id, str(UUID(roles[role])))
                 external_roles += [("Storage Table Data Contributor", settings["journal_table_id"]),

@@ -117,6 +117,10 @@ resource "azurerm_function_app_flex_consumption" "runner" {
     "AzureWebJobs.reconcile_pool.Disabled"  = each.key == "ingress" ? "true" : "false"
     }, each.key == "ingress" ? {
     RUNNER_WEBHOOK_SECRET = "@Microsoft.KeyVault(SecretUri=${var.functions.webhook_secret_uri})"
+    } : {}, each.key == "ingress" && var.functions.webhook_secondary_secret_uri != null ? {
+    RUNNER_WEBHOOK_SECONDARY_SECRET = "@Microsoft.KeyVault(SecretUri=${var.functions.webhook_secondary_secret_uri})"
+    } : {}, each.key != "ingress" && var.functions.secondary_signing_key_secret_uri != null ? {
+    RUNNER_GITHUB_APP_SECONDARY_KEY = "@Microsoft.KeyVault(SecretUri=${var.functions.secondary_signing_key_secret_uri})"
   } : {})
 
   site_config {}

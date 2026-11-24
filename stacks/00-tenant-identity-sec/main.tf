@@ -13,7 +13,23 @@ locals {
   config = merge(merge(local.fragments...), {
     stacks = merge([for fragment in local.fragments : try(fragment.stacks, {})]...)
   })
-  is_enabled = try(local.config.stacks.tenant_identity_sec.enabled, true)
+  is_enabled      = try(local.config.stacks.tenant_identity_sec.enabled, true)
+  hybrid_identity = try(local.config.stacks.tenant_identity_sec.identity.hybrid_identity, {})
+}
+
+resource "terraform_data" "hybrid_identity_contract" {
+  count = try(local.hybrid_identity.enabled, false) ? 1 : 0
+  lifecycle {
+    precondition {
+      condition = try(
+        contains(["entra_connect_sync", "cloud_sync"], local.hybrid_identity.mode) &&
+        can(regex("^[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+$", local.hybrid_identity.ad_domain_name)) &&
+        startswith(local.hybrid_identity.default_ou_path, "OU=") &&
+        can(regex("^https://[a-zA-Z0-9-]+[.]vault[.]azure[.]net/secrets/[a-zA-Z0-9-]+/[a-fA-F0-9]{32}$", local.hybrid_identity.domain_join_secret_uri)), false
+      )
+      error_message = "Hybrid identity requires an explicit synchronization mode, AD domain, OU and versioned Key Vault reference."
+    }
+  }
 }
 
 data "azuread_group" "break_glass" {

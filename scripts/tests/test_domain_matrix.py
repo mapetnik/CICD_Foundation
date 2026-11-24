@@ -46,11 +46,11 @@ class DomainMatrixTest(unittest.TestCase):
         folder = self.root / "environments" / environment
         folder.mkdir(exist_ok=True)
         config = self.config if config is None else config
-        for index, section in enumerate(("global", "network", "avd", "w365", "platform-ops")):
+        for index, section in ((0, "global"), (1, "network"), (2, "platform-ops"), (4, "avd"), (5, "w365")):
             (folder / f"{index:02}-{section}.yaml").write_text(
                 yaml.safe_dump({section.replace("-", "_"): config.get(section, {"enabled": False})}), encoding="utf-8"
             )
-        (folder / "05-shared-images.yaml").write_text(
+        (folder / "03-shared-images.yaml").write_text(
             yaml.safe_dump({"compute_gallery": config.get("compute_gallery", {"enabled": False})}),
             encoding="utf-8",
         )
@@ -95,7 +95,7 @@ class DomainMatrixTest(unittest.TestCase):
             "tier1": [("test", "network")], "tier2": [("test", "w365")]
         })
         self.assertEqual(self.matrix("--domain", "all", "--environment", "prod"), {
-            "tier1": [("prod", "network")], "tier2": [("prod", "avd"), ("prod", "w365"), ("prod", "platform-ops")]
+            "tier1": [("prod", "network")], "tier2": [("prod", "platform-ops"), ("prod", "avd"), ("prod", "w365")]
         })
 
     def test_removed_instance_and_w365_change_select_only_their_domains(self):
@@ -113,7 +113,7 @@ class DomainMatrixTest(unittest.TestCase):
         })
 
     def test_test_environment_change_is_isolated(self):
-        test_config = self.root / "environments" / "test" / "03-w365.yaml"
+        test_config = self.root / "environments" / "test" / "05-w365.yaml"
         data = yaml.safe_load(test_config.read_text(encoding="utf-8"))
         data["w365"] = {"eastus": {"policy": {"enabled": True}}}
         test_config.write_text(yaml.safe_dump(data), encoding="utf-8")
@@ -149,11 +149,14 @@ class DomainMatrixTest(unittest.TestCase):
         })
 
     def test_enabled_matrix_includes_shared_images_without_a_host_pool(self):
-        test = self.root / "environments" / "test" / "05-shared-images.yaml"
+        test = self.root / "environments" / "test" / "03-shared-images.yaml"
         test.write_text("compute_gallery: {enabled: true}\n", encoding="utf-8")
         self.commit("enable shared gallery")
+        self.assertEqual(self.matrix("--base", self.base), {
+            "tier1": [], "tier2": [("test", "platform-ops")]
+        })
         self.assertEqual(self.matrix("--enabled"), {
-            "tier1": [], "tier2": [("test", "avd"), ("prod", "avd")]
+            "tier1": [], "tier2": [("test", "platform-ops"), ("prod", "avd")]
         })
 
     def test_budget_changes_route_platform_ops_through_enable_and_disable(self):

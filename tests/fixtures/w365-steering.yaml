@@ -1,0 +1,42 @@
+global:
+  environment: test
+  company_code: fixture
+  subscription_id: 00000000-0000-0000-0000-000000000001
+  tenant_id: 00000000-0000-0000-0000-000000000002
+w365:
+  policy_steering:
+    enabled: true
+  host_configuration:
+    enabled: true
+    trusted_launch_enabled: true
+    encryption_at_host_enabled: true
+    credential_guard_enabled: true
+    language_pack: en-US
+  provisioning_policies:
+    westeurope:
+      policy-standard:
+        enabled: true
+        persona: standard
+        image_id: standard-image
+        assignment_group_ids: [00000000-0000-0000-0000-000000000003]
+      policy-privileged:
+        enabled: true
+        persona: privileged
+        image_id: privileged-image
+        assignment_group_ids: [00000000-0000-0000-0000-000000000004]
+  user_settings_policies:
+    westeurope:
+      usersetting-standard:
+        enabled: true
+        display_name: Standard
+        local_admin_enabled: false
+        self_service_enabled: true
+        restore_point_frequency_hours: 12
+        assignment_group_ids: [00000000-0000-0000-0000-000000000003]
+      usersetting-privileged:
+        enabled: true
+        display_name: Privileged
+        local_admin_enabled: true
+        self_service_enabled: true
+        restore_point_frequency_hours: 6
+        assignment_group_ids: [00000000-0000-0000-0000-000000000004]

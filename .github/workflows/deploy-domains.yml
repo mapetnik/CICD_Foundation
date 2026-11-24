@@ -5,38 +5,19 @@ on:
     branches: [main]
     paths:
       - "environments/**/*.yaml"
-      - "stacks/network/**"
-      - "stacks/avd/**"
-      - "stacks/w365/**"
-      - "stacks/platform-ops/**"
-      - "modules/core-logging-kv/**"
-      - "modules/core-governance/**"
-      - "modules/core-operations/**"
-      - "modules/github-vmss-runners/**"
-      - "modules/ai-foundry-secure/**"
-      - "modules/isolated-hub/**"
-      - "modules/net-hub-boundary/**"
-      - "modules/domain-avd-*/**"
-      - "modules/mw-fslogix/**"
-      - "modules/domain-w365-policy/**"
-      - "modules/mw-w365/**"
-      - "scripts/domain-matrix.sh"
-      - "scripts/resolve-domain-runners.sh"
-      - "scripts/runner-topology.jq"
-      - "scripts/domain-state-moves.py"
-      - "scripts/validate-domain-config.sh"
-      - "scripts/verify-live-readiness.sh"
-      - "scripts/ci-requirements.txt"
-      - ".github/workflows/deploy-domains.yml"
+      - "stacks/**"
+      - "modules/**"
+      - "scripts/**"
+      - ".github/workflows/deploy-*.yml"
       - ".github/workflows/domain-execute.yml"
   pull_request:
     branches: [main]
     paths:
       - "environments/**/*.yaml"
-      - "stacks/network/**"
-      - "stacks/avd/**"
-      - "stacks/w365/**"
-      - "stacks/platform-ops/**"
+      - "stacks/02-network/**"
+      - "stacks/04-avd/**"
+      - "stacks/05-w365/**"
+      - "stacks/03-platform-ops/**"
       - "modules/core-logging-kv/**"
       - "modules/core-governance/**"
       - "modules/core-operations/**"
@@ -44,6 +25,8 @@ on:
       - "modules/ai-foundry-secure/**"
       - "modules/isolated-hub/**"
       - "modules/net-hub-boundary/**"
+      - "modules/domain-network-*/**"
+      - "modules/virtual-machine/**"
       - "modules/domain-avd-*/**"
       - "modules/mw-fslogix/**"
       - "modules/domain-w365-policy/**"
@@ -53,6 +36,8 @@ on:
       - "scripts/runner-topology.jq"
       - "scripts/domain-state-moves.py"
       - "scripts/validate-domain-config.sh"
+      - "scripts/validate-network-egress.py"
+      - "scripts/validate-cloud-pc-steering.py"
       - "scripts/verify-live-readiness.sh"
       - "scripts/ci-requirements.txt"
       - ".github/workflows/deploy-domains.yml"
@@ -94,8 +79,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tier1: ${{ steps.matrix.outputs.tier1 }}
-      tier2: ${{ steps.matrix.outputs.tier2 }}
-      after_image: ${{ steps.matrix.outputs.after_image }}
+      platform_ops: ${{ steps.matrix.outputs.platform_ops }}
+      avd: ${{ steps.matrix.outputs.avd }}
+      w365: ${{ steps.matrix.outputs.w365 }}
     steps:
       - name: Reject untrusted fork plans
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
@@ -109,12 +95,14 @@ jobs:
         with:
           terraform_version: "1.9.5"
           terraform_wrapper: false
+      - name: Install configuration validation tools
+        run: python -m pip install -r scripts/ci-requirements.txt
       - name: Hard-stop on unresolved live settings
+        env:
+          RUNNER_READINESS_CONFIG_ONLY: "true"
         run: bash scripts/verify-live-readiness.sh
       - name: Validate YAML before Terraform
-        run: |
-          python -m pip install -r scripts/ci-requirements.txt
-          bash scripts/validate-domain-config.sh
+        run: bash scripts/validate-domain-config.sh
       - name: Require main for apply
         if: inputs.operation == 'apply' && github.ref != 'refs/heads/main'
         run: |
@@ -159,12 +147,23 @@ jobs:
           runners=$(bash scripts/resolve-domain-runners.sh)
           matrix=$(jq -c --argjson runners "$runners" 'map_values(map(. + {runner: $runners[.env]}))' <<< "$matrix")
           echo "tier1=$(jq -c '.tier1' <<< "$matrix")" >> "$GITHUB_OUTPUT"
-          echo "tier2=$(jq -c '.tier2 | map(select(.after_image != true))' <<< "$matrix")" >> "$GITHUB_OUTPUT"
-          echo "after_image=$(jq -c '.tier2 | map(select(.after_image == true))' <<< "$matrix")" >> "$GITHUB_OUTPUT"
+          for domain in platform-ops avd w365; do
+            selected=$(jq -c --arg domain "$domain" '.tier2 | map(select(.domain == $domain))' <<< "$matrix")
+            echo "${domain//-/_}=$selected" >> "$GITHUB_OUTPUT"
+          done
+
+  tenant-foundation:
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-tenant.yml
+    with:
+      base: ${{ github.event.before }}
 
   apply-tier1:
-    needs: [discover]
-    if: needs.discover.outputs.tier1 != '[]'
+    needs: [discover, tenant-foundation]
+    if: ${{ !cancelled() && needs.discover.result == 'success' && needs.discover.outputs.tier1 != '[]' && (needs.tenant-foundation.result == 'success' || needs.tenant-foundation.result == 'skipped') }}
     permissions:
       contents: read
       id-token: write
@@ -182,9 +181,9 @@ jobs:
       resource_type: ${{ inputs.domain == matrix.domain && inputs.resource_type || 'all' }}
       target_key: ${{ inputs.domain == matrix.domain && inputs.target_key || '' }}
 
-  apply-tier2:
-    needs: [discover, apply-tier1]
-    if: ${{ !cancelled() && needs.discover.result == 'success' && needs.discover.outputs.tier2 != '[]' && (needs.apply-tier1.result == 'success' || needs.apply-tier1.result == 'skipped') }}
+  apply-platform-ops:
+    needs: [discover, tenant-foundation, apply-tier1]
+    if: ${{ !cancelled() && needs.discover.result == 'success' && needs.discover.outputs.platform_ops != '[]' && (needs.tenant-foundation.result == 'success' || needs.tenant-foundation.result == 'skipped') && (needs.apply-tier1.result == 'success' || needs.apply-tier1.result == 'skipped') }}
     permissions:
       contents: read
       id-token: write
@@ -192,7 +191,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.discover.outputs.tier2) }}
+        include: ${{ fromJSON(needs.discover.outputs.platform_ops) }}
     uses: ./.github/workflows/domain-execute.yml
     with:
       domain: ${{ matrix.domain }}
@@ -202,9 +201,9 @@ jobs:
       resource_type: ${{ inputs.domain == matrix.domain && inputs.resource_type || 'all' }}
       target_key: ${{ inputs.domain == matrix.domain && inputs.target_key || '' }}
 
-  apply-runner-image-consumers:
-    needs: [discover, apply-tier1, apply-tier2]
-    if: ${{ !cancelled() && needs.discover.result == 'success' && needs.discover.outputs.after_image != '[]' && needs.apply-tier2.result == 'success' }}
+  apply-avd:
+    needs: [discover, tenant-foundation, apply-tier1, apply-platform-ops]
+    if: ${{ !cancelled() && needs.discover.result == 'success' && needs.discover.outputs.avd != '[]' && (needs.tenant-foundation.result == 'success' || needs.tenant-foundation.result == 'skipped') && (needs.apply-tier1.result == 'success' || needs.apply-tier1.result == 'skipped') && (needs.apply-platform-ops.result == 'success' || needs.apply-platform-ops.result == 'skipped') }}
     permissions:
       contents: read
       id-token: write
@@ -212,10 +211,32 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.discover.outputs.after_image) }}
+        include: ${{ fromJSON(needs.discover.outputs.avd) }}
     uses: ./.github/workflows/domain-execute.yml
     with:
       domain: ${{ matrix.domain }}
       environment: ${{ matrix.env }}
       runner: ${{ toJSON(matrix.runner) }}
       operation: ${{ github.event_name == 'push' && 'apply' || inputs.operation || 'plan' }}
+      resource_type: ${{ inputs.domain == matrix.domain && inputs.resource_type || 'all' }}
+      target_key: ${{ inputs.domain == matrix.domain && inputs.target_key || '' }}
+
+  apply-w365:
+    needs: [discover, tenant-foundation, apply-tier1, apply-platform-ops, apply-avd]
+    if: ${{ !cancelled() && needs.discover.result == 'success' && needs.discover.outputs.w365 != '[]' && (needs.tenant-foundation.result == 'success' || needs.tenant-foundation.result == 'skipped') && (needs.apply-tier1.result == 'success' || needs.apply-tier1.result == 'skipped') && (needs.apply-platform-ops.result == 'success' || needs.apply-platform-ops.result == 'skipped') && (needs.apply-avd.result == 'success' || needs.apply-avd.result == 'skipped') }}
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.discover.outputs.w365) }}
+    uses: ./.github/workflows/domain-execute.yml
+    with:
+      domain: ${{ matrix.domain }}
+      environment: ${{ matrix.env }}
+      runner: ${{ toJSON(matrix.runner) }}
+      operation: ${{ github.event_name == 'push' && 'apply' || inputs.operation || 'plan' }}
+      resource_type: ${{ inputs.domain == matrix.domain && inputs.resource_type || 'all' }}
+      target_key: ${{ inputs.domain == matrix.domain && inputs.target_key || '' }}

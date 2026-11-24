@@ -26,9 +26,9 @@
 # just their puzzle piece without needing sign-off from unrelated teams.
 /stacks/00-tenant-identity-sec/         @your-org/security-team
 /stacks/01-tenant-intune-mgmt/          @your-org/modern-workplace-team
-/stacks/network/                       @your-org/network-team
-/stacks/avd/                           @your-org/modern-workplace-team
-/stacks/w365/                          @your-org/modern-workplace-team
+/stacks/02-network/                       @your-org/network-team
+/stacks/04-avd/                           @your-org/modern-workplace-team
+/stacks/05-w365/                          @your-org/modern-workplace-team
 
 # Single Source of Truth config — the tenant folder touches identity/Intune settings,
 # test and prod parameter folders touch subscription-scoped settings; both warrant platform review.
@@ -37,4 +37,4 @@
 # Documentation
 /docs/                                  @your-org/platform-team
 
-/stacks/platform-ops/                  @your-org/platform-team
+/stacks/03-platform-ops/                  @your-org/platform-team

@@ -61,20 +61,32 @@ class GithubRunnerAPI:
 
 
 class InstallationToken:
-    def __init__(self, app_id, installation_id, key):
+    def __init__(self, app_id, installation_id, key, secondary_key=None):
         self.app_id = int(app_id)
         self.installation_id = int(installation_id)
         self.key = key
+        self.secondary_key = secondary_key
         self.http = build_opener(NoRedirects())
 
-    def app_jwt(self):
+    def app_jwt(self, key=None):
         import jwt
         now = int(time.time())
         return jwt.encode({"iss": str(self.app_id), "iat": now - 30, "exp": now + 480},
-                          self.key, algorithm="RS256")
+                          self.key if key is None else key, algorithm="RS256")
 
     def __call__(self):
-        token = self.app_jwt()
+        from jwt.exceptions import InvalidKeyError
+
+        try:
+            return self._exchange(self.app_jwt())
+        except (HTTPError, InvalidKeyError) as error:
+            if not self.secondary_key or (isinstance(error, HTTPError) and error.code != 401):
+                raise
+            if isinstance(error, HTTPError):
+                error.close()
+        return self._exchange(self.app_jwt(self.secondary_key))
+
+    def _exchange(self, token):
         request = Request(
             f"https://api.github.com/app/installations/{self.installation_id}/access_tokens",
             data=b"{}", method="POST", headers={

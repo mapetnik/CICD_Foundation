@@ -1,0 +1,32 @@
+global:
+  environment: test
+  company_code: example
+  tenant_id: "00000000-0000-0000-0000-000000000000"
+  subscription_id: "00000000-0000-0000-0000-000000000000"
+  tags: {}
+  location: westeurope
+
+  state_backend:
+    resource_group_name: rg-fixture-state
+    storage_account_name: stfixturestate
+    container_name: tfstate
+platform_ops:
+  enabled: true
+  ai:
+    enabled: true
+    public_network_access_enabled: false
+    local_auth_enabled: false
+    private_endpoint_subnet_ref: spoke-1.we-test-snet-endpoints
+    custom_subdomain_name: test-openai-core
+    search_enabled: true
+    search_sku: basic
+    deployments:
+      gpt-4o-mini:
+        enabled: true
+        model_version: "2024-07-18"
+        sku_name: GlobalStandard
+        capacity: 10
+        rai_policy_name: Microsoft.DefaultV2
+    rbac_assignments:
+      role: Cognitive Services OpenAI User
+      principal_ids: []

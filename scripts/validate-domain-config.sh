@@ -4,6 +4,8 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 python -X utf8 -c 'from yamllint.cli import run; run()' -d '{rules: {key-duplicates: enable, indentation: {spaces: 2, indent-sequences: true}}}' environments/{tenant,test,prod}/*.yaml
+python scripts/validate-cloud-pc-steering.py
+python -X utf8 scripts/validate-environment-templates.py
 
 yq -o=json '.' environments/tenant/00-tenant-global.yaml | jq -e '
   keys == ["global", "tenant"] and (.global.environment == "tenant") and
@@ -23,12 +25,13 @@ for entry in 01-identity-security:tenant_identity_sec 02-intune-endpoints:tenant
   ' >/dev/null || { echo "ERROR: invalid tenant stack in $config" >&2; exit 1; }
 done
 for env in test prod; do
+  python scripts/validate-network-egress.py "environments/$env/01-network.yaml"
   files=("environments/$env/"*.yaml)
   if [[ "${#files[@]}" != 6 ]]; then
     echo "ERROR: expected six YAML parameter files in environments/$env" >&2
     exit 1
   fi
-  for entry in 00-global:global 01-network:network 02-avd:avd 03-w365:w365 04-platform-ops:platform_ops 05-shared-images:compute_gallery; do
+  for entry in 00-global:global 01-network:network 02-platform-ops:platform_ops 03-shared-images:compute_gallery 04-avd:avd 05-w365:w365; do
     config="environments/$env/${entry%%:*}.yaml"
     yq -o=json 'explode(.)' "$config" | jq -e --arg key "${entry#*:}" '
       type == "object" and keys == [$key] and (.[$key] | type == "object") and
@@ -40,25 +43,34 @@ for env in test prod; do
   yq -o=json 'explode(.)' "${files[@]}" | jq -se --arg env "$env" '
     add |
     def object_or_empty: if . == null then {} else . end;
-    def valid_runner:
+    def kv_secret: type == "string" and test("^https://[a-z0-9-]+[.]vault[.]azure[.]net/secrets/[A-Za-z0-9-]+(/[A-Za-z0-9]+)?$");
+    def positive_integer($min; $max): type == "number" and floor == . and . >= $min and . <= $max;
+    def valid_operations:
+      (.max_instances | positive_integer(1; (if $env == "test" then 5 else 15 end))) and
+      (.job_queue_timeout_minutes | positive_integer(1; 1440)) and
+      (.max_image_age_days | positive_integer(1; 365)) and
+      (.log_retention_days | positive_integer(30; 730));
+    def valid_runner($defaults; $profiles):
       if . == null then true
       elif type != "object" or (.enabled | type != "boolean")
         or (.suspend_compute | type != "boolean") then false
       elif (keys - ["enabled", "suspend_compute", "vm_size", "os_disk_placement", "image_key",
         "image_version", "network", "github", "max_instances", "drain_timeout_minutes",
-        "monitoring", "runtime_app_settings"] | length) > 0 then false
+        "monitoring", "runtime_app_settings", "job_queue_timeout_minutes", "max_image_age_days", "log_retention_days"] | length) > 0 then false
+      elif (($defaults + .) | valid_operations | not) then false
+      elif (all(.github.secondary_signing_key_secret_uri, .github.webhook_secondary_secret_uri; . == null or kv_secret) | not) then false
       elif .enabled == false then true
       else
         .vm_size == "Standard_D4ds_v5" and .os_disk_placement == "ResourceDisk" and
         (all(.network.runner_subnet_ref, .network.functions_subnet_ref, .network.private_endpoint_subnet_ref;
           type == "string" and test("^spokes\\.[a-z0-9]+\\.[a-z0-9-]+\\.[a-z0-9_-]+$"))) and
         (.network.private_dns_zone_ref | type == "string" and length > 0) and
+        (.network.egress_profile_ref as $name | ($name | type == "string") and ($profiles[$name] | type == "object")) and
         (.github | all(.repository_id, .installation_id; type == "number" and . > 0 and floor == .)) and
         (.github.webhook_secret_uri | type == "string" and test("^https://[^/]+/secrets/[^/]+(/[^/]+)?$")) and
         (.image_key | type == "string" and length > 0) and
         (.image_version | type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) and
-        (.max_instances | type == "number" and . >= 1 and . <= 5 and floor == .)
-        and (.drain_timeout_minutes | type == "number" and . > 0 and floor == .)
+        (.drain_timeout_minutes | type == "number" and . > 0 and floor == .)
         and (.runtime_app_settings |
           all(.RUNNER_ADMIN_STATE_TABLE_URL, .RUNNER_POOL_LEASE_URL, .RUNNER_GITHUB_ORG, .RUNNER_GITHUB_REPOSITORY,
               .RUNNER_GROUP_ID, .RUNNER_GITHUB_APP_ID, .RUNNER_TENANT_ID, .RUNNER_CONTROL_AUDIENCE,
@@ -85,6 +97,7 @@ for env in test prod; do
       end;
     .global.contacts.budget_alert_emails as $contacts |
     (.global | .environment == $env and
+      (.runner_defaults | valid_operations) and
       (.location | type == "string" and test("^([a-z][a-z0-9]*|__[A-Z][A-Z0-9_]*__)$")) and
       (.contacts.budget_alert_emails | type == "array" and length > 0 and all(.[]; type == "string" and length > 0)) and
       (.state_backend | type == "object" and
@@ -102,7 +115,8 @@ for env in test prod; do
             (.key == "github-runner-ubuntu" and .value.enabled == false) or
             (.value.definition_id | type == "string" and test("^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft[.]Compute/galleries/[^/]+/images/[^/]+$"; "i")))))) and
     (.platform_ops | .enabled | type == "boolean") and
-    (.platform_ops.github_vmss_runners | valid_runner) and
+    (.global.runner_defaults as $defaults | .network.runner_egress_profiles as $profiles |
+      .platform_ops.github_vmss_runners | valid_runner($defaults; $profiles)) and
     (if .platform_ops.github_vmss_runners.enabled == true then
       .platform_ops.enabled == true and .platform_ops.logging.enabled == true and
       .compute_gallery.enabled == true and

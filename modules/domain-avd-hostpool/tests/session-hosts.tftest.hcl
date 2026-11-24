@@ -89,3 +89,47 @@ run "active_directory_session_host" {
     error_message = "AD-joined session hosts must run the domain join extension and pin the Marketplace version."
   }
 }
+
+run "hybrid_session_host_uses_versioned_key_vault_reference" {
+  command = plan
+  variables {
+    settings = {
+      type                          = "Pooled"
+      friendly_name                 = "Hybrid"
+      registration_token_expiration = "2027-02-17T00:00:00Z"
+      session_hosts = {
+        count                      = 1
+        subnet_id                  = "/subscriptions/${jsondecode(file("../../tests/fixtures/module-identities.json")).subscription}/resourceGroups/test/providers/Microsoft.Network/virtualNetworks/vnet/subnets/hosts"
+        join_type                  = "hybrid_ad"
+        vm_size                    = "Standard_B2s"
+        os_disk_type               = "StandardSSD_LRS"
+        trusted_launch_enabled     = true
+        encryption_at_host_enabled = true
+        active_directory = {
+          domain_name = jsondecode(file("../../tests/fixtures/module-identities.json")).join_domain
+          user        = "join@${jsondecode(file("../../tests/fixtures/module-identities.json")).join_domain}"
+          ou_path     = "OU=AVD,DC=fixture,DC=test"
+          vault_id    = "/subscriptions/${jsondecode(file("../../tests/fixtures/module-identities.json")).subscription}/resourceGroups/test/providers/Microsoft.KeyVault/vaults/domain-secrets"
+          secret_uri  = "https://domain-secrets.vault.azure.net/secrets/join/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+      image_source = {
+        type      = "marketplace"
+        publisher = "MicrosoftWindowsDesktop"
+        offer     = "windows-11"
+        sku       = "win11-24h2-avd"
+        version   = "1.0.2"
+      }
+    }
+  }
+  assert {
+    condition = (length(data.azurerm_key_vault_secret.domain_join) == 0 &&
+      length(azurerm_virtual_machine_extension.entra_join) == 0 &&
+      one(azurerm_virtual_machine_extension.domain_join[0].protected_settings_from_key_vault).secret_url == var.settings.session_hosts.active_directory.secret_uri &&
+      azurerm_windows_virtual_machine.session_host[0].secure_boot_enabled &&
+      azurerm_windows_virtual_machine.session_host[0].vtpm_enabled &&
+      azurerm_windows_virtual_machine.session_host[0].encryption_at_host_enabled &&
+    azurerm_windows_virtual_machine.session_host[0].os_disk[0].storage_account_type == "StandardSSD_LRS")
+    error_message = "Hybrid join must use the Key Vault reference without reading secret contents and preserve host security."
+  }
+}

@@ -1,7 +1,11 @@
 locals {
+  hybrid_identity = try(yamldecode(file("${path.module}/../../environments/tenant/01-identity-security.yaml")).stacks.tenant_identity_sec.identity.hybrid_identity, {})
+  session_host_counts = {
+    for key, pool in local.hostpools : key => try(pool.settings.session_hosts.enabled, true) ? try(pool.settings.session_hosts.count, 0) : 0
+  }
   session_host_refs = {
     for key, pool in local.hostpools : key => try(pool.settings.session_hosts.subnet_ref, null)
-    if try(pool.settings.session_hosts.count, 0) > 0 && try(pool.settings.session_hosts.subnet_ref, null) != null
+    if local.session_host_counts[key] > 0 && try(pool.settings.session_hosts.subnet_ref, null) != null
   }
   endpoint_refs = {
     for key, pool in local.fslogix_pools : key => try(pool.settings.fslogix.private_endpoint_subnet_ref, "")
@@ -27,12 +31,21 @@ locals {
   hostpool_settings = {
     for key, pool in local.hostpools : key => merge(try(local.config.avd.defaults, {}), pool.settings, {
       session_hosts = merge(try(pool.settings.session_hosts, {}), {
+        count     = local.session_host_counts[key]
         subnet_id = try(local.subnet_ids["host/${key}"], pool.settings.session_hosts.subnet_id, null)
         login_group_ids = toset(flatten([
           for group_key, group in local.appgroups : try(group.settings.assigned_group_ids, [])
           if local.hostpool_refs[group_key] == key
         ]))
-      })
+        }, try(pool.settings.session_hosts.join_type, "entra_id") == "hybrid_ad" && local.session_host_counts[key] > 0 ? {
+        active_directory = {
+          domain_name = try(local.hybrid_identity.ad_domain_name, null)
+          user        = try(local.hybrid_identity.domain_join_user, null)
+          ou_path     = try(local.hybrid_identity.default_ou_path, null)
+          secret_uri  = try(local.hybrid_identity.domain_join_secret_uri, null)
+          vault_id    = try(local.hybrid_identity.domain_join_vault_id, null)
+        }
+      } : {})
       image_source = contains(keys(local.image_sources), key) ? merge(local.image_sources[key], {
         id = try(
           azurerm_shared_image_version.published[local.gallery_sources[key].publication_key].id,

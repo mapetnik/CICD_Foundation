@@ -1,5 +1,6 @@
 locals {
   github_runners         = try(local.settings.github_vmss_runners, null)
+  runner_operations      = merge({ max_instances = 5, job_queue_timeout_minutes = 15, max_image_age_days = 30, log_retention_days = 30 }, try(local.config.global.runner_defaults, {}), local.github_runners == null ? {} : { for key, value in local.github_runners : key => value if contains(["max_instances", "job_queue_timeout_minutes", "max_image_age_days", "log_retention_days"], key) })
   github_runners_enabled = try(local.github_runners.enabled == true, false)
   runner_network_backend = try(local.config.global.state_backend, {})
   runner_subnet_parts    = split(".", try(local.github_runners.network.runner_subnet_ref, ""))
@@ -17,7 +18,7 @@ locals {
 }
 
 data "terraform_remote_state" "runner_network" {
-  count   = local.github_runners_enabled ? 1 : 0
+  count   = local.github_runners_enabled || (local.ai && local.ai_uses_network_state) ? 1 : 0
   backend = "azurerm"
   config = {
     resource_group_name  = local.runner_network_backend.resource_group_name
@@ -45,6 +46,23 @@ resource "azurerm_resource_group" "github_runners" {
       error_message = "Use subnet references of the form spokes.region.spoke.subnet for the runner, Functions, and private endpoints."
     }
     precondition {
+      condition = alltrue([
+        for key, maximum in {
+          max_instances             = var.environment == "test" ? 5 : 15
+          job_queue_timeout_minutes = 1440
+          max_image_age_days        = 365
+          log_retention_days        = 730
+          } : try(floor(local.runner_operations[key]) == local.runner_operations[key] &&
+          local.runner_operations[key] >= (key == "log_retention_days" ? 30 : 1) &&
+        local.runner_operations[key] <= maximum, false)
+      ])
+      error_message = "Runner operational thresholds are invalid for the target environment."
+    }
+    precondition {
+      condition     = try(lower(local.github_runners.monitoring.workspace_id) == lower(module.logging[0].log_analytics_workspace_id), true)
+      error_message = "The retention readiness workspace must match the Function diagnostic workspace."
+    }
+    precondition {
       condition = try(
         local.runner_dns_ref != null && local.settings.subscription_budget.enabled == true &&
         length(local.budget_contacts) > 0 &&
@@ -66,23 +84,26 @@ module "github_vmss_runners" {
     name            = "vmss-${local.suffix}-github"
     location        = local.location
     resource_group  = azurerm_resource_group.github_runners[0].name
-    source_image_id = "${local.config.compute_gallery.images[local.github_runners.image_key].definition_id}/versions/${local.github_runners.image_version}"
+    source_image_id = try(azurerm_shared_image_version.published["${local.github_runners.image_key}/${local.github_runners.image_version}"].id, "${local.config.compute_gallery.images[local.github_runners.image_key].definition_id}/versions/${local.github_runners.image_version}")
     subnet_id       = local.runner_networks[join(".", slice(local.runner_subnet_parts, 0, 3))].subnet_ids[local.runner_subnet_parts[3]]
     tags            = local.runner_tags
   }
 
   functions = {
-    subnet_id           = local.runner_networks[join(".", slice(local.functions_subnet_parts, 0, 3))].subnet_ids[local.functions_subnet_parts[3]]
-    endpoint_subnet_id  = local.runner_networks[join(".", slice(local.endpoints_subnet_parts, 0, 3))].subnet_ids[local.endpoints_subnet_parts[3]]
-    storage_dns_zones   = data.terraform_remote_state.runner_network[0].outputs.private_dns_zones[local.runner_dns_ref]
-    webhook_secret_uri  = local.github_runners.github.webhook_secret_uri
-    repository_id       = local.github_runners.github.repository_id
-    installation_id     = local.github_runners.github.installation_id
-    workspace_id        = try(module.logging[0].log_analytics_workspace_id, null)
-    diagnostics_enabled = true
+    subnet_id                        = local.runner_networks[join(".", slice(local.functions_subnet_parts, 0, 3))].subnet_ids[local.functions_subnet_parts[3]]
+    endpoint_subnet_id               = local.runner_networks[join(".", slice(local.endpoints_subnet_parts, 0, 3))].subnet_ids[local.endpoints_subnet_parts[3]]
+    storage_dns_zones                = data.terraform_remote_state.runner_network[0].outputs.private_dns_zones[local.runner_dns_ref]
+    webhook_secret_uri               = local.github_runners.github.webhook_secret_uri
+    webhook_secondary_secret_uri     = try(local.github_runners.github.webhook_secondary_secret_uri, null)
+    secondary_signing_key_secret_uri = try(local.github_runners.github.secondary_signing_key_secret_uri, null)
+    repository_id                    = local.github_runners.github.repository_id
+    installation_id                  = local.github_runners.github.installation_id
+    workspace_id                     = try(module.logging[0].log_analytics_workspace_id, null)
+    diagnostics_enabled              = true
     control_settings = merge(try(local.github_runners.runtime_app_settings, {}), {
-      RUNNER_MAX_INSTANCES         = tostring(try(local.github_runners.max_instances, 5))
-      RUNNER_DRAIN_TIMEOUT_MINUTES = tostring(try(local.github_runners.drain_timeout_minutes, 60))
+      RUNNER_MAX_INSTANCES             = tostring(local.runner_operations.max_instances)
+      RUNNER_JOB_QUEUE_TIMEOUT_MINUTES = tostring(local.runner_operations.job_queue_timeout_minutes)
+      RUNNER_DRAIN_TIMEOUT_MINUTES     = tostring(try(local.github_runners.drain_timeout_minutes, 60))
     })
   }
 }

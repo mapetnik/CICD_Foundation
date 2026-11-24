@@ -38,6 +38,13 @@ provider "azurerm" {
 resource "terraform_data" "validate" {
   lifecycle {
     precondition {
+      condition = alltrue([for key, pool in local.hostpools :
+        local.session_host_counts[key] == 0 || try(pool.settings.session_hosts.join_type, "entra_id") != "hybrid_ad" ||
+        try(local.hybrid_identity.enabled && contains(["entra_connect_sync", "cloud_sync"], local.hybrid_identity.mode), false)
+      ])
+      error_message = "Hybrid session hosts require the enabled tenant identity contract."
+    }
+    precondition {
       condition     = try(local.config.avd, null) == null || can(keys(local.config.avd))
       error_message = "avd must be a mapping."
     }

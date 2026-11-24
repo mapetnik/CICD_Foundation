@@ -5,7 +5,7 @@
 | `ci-pr.yml` | YAML preflight, matrix tests, formatting, lint, validation and mocked Terraform tests |
 | `deploy-domains.yml` | Domain discovery, advisory PR plans, main-branch applies and targeted dispatch |
 | `domain-execute.yml` | Environment-gated OIDC, backend setup, Terraform plan and saved-plan apply |
-| `deploy-tenant.yml`, `deploy-stack.yml` | Independent tenant stack deployment |
+| `deploy-tenant.yml`, `deploy-stack.yml` | Ordered tenant deployment called by the foundation workflow |
 | `plan-stack.yml` | Advisory previews for numbered tenant stacks |
 | `drift-detection.yml` | Scheduled read-only drift plans for enabled tenant, test, and prod stacks |
 | `security-scan.yml` | Repository security checks |

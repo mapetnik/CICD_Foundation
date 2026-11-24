@@ -9,10 +9,10 @@ resource-group deletion. Existing W365/FSLogix role assignments and network
 lock creation or removal require the separately authorized administrator path.
 For an already bootstrapped subscription, the administrator can update the
 existing role definition without creating a new GitHub application using
-`bash bootstrap/setup-github-oidc.sh --target test -s <subscription-id> --harden-role-only`.
+`bash bootstrap/02-setup-github-oidc.sh --target test -s <subscription-id> --harden-role-only`.
 Verify inherited RBAC separately. Provision the runner runtime role definitions
 and assign the Control and Reaper roles at the VMSS scope using
-`bash bootstrap/setup-runner-rbac.sh <vmss-id> <control-object-id> <reaper-object-id>`.
+`bash bootstrap/04-setup-runner-rbac.sh <vmss-id> <control-object-id> <reaper-object-id>`.
 That command creates the Destroy role definition without granting it.
 
 ## Authorized first provisioning
@@ -39,7 +39,7 @@ That command creates the Destroy role definition without granting it.
    Apply the separately documented subnet, DNS and Gallery grants at their
    owning scopes where necessary.
 4. Prepare the runtime Compute role IDs with
-   `bash bootstrap/setup-runner-rbac.sh --definitions-only "$RUNNER_VMSS_ID"`.
+   `bash bootstrap/04-setup-runner-rbac.sh --definitions-only "$RUNNER_VMSS_ID"`.
    Use the full planned VMSS resource ID. Delegate assignment writes using
    Azure RBAC conditions for those role IDs and the required built-in data
    roles, restricted to service principals and narrowly scoped targets. Use
@@ -192,7 +192,7 @@ network:
       resource_group_name: rg-shared-dns
 ```
 
-In `04-platform-ops.yaml` set `github_vmss_runners.network.private_dns_zone_ref:
+In `02-platform-ops.yaml` set `github_vmss_runners.network.private_dns_zone_ref:
 runner`. The Network stack publishes the four canonical zone IDs for
 `blob`, `queue`, `table` and `sites`. Platform Ops consumes its outputs
 through the existing Network state. A connectivity hub and DNS can live
@@ -214,7 +214,7 @@ instance-minutes by the hourly rate divided by 60. It uses actual ARM
 inventory samples and excludes gaps longer than five minutes. Compare
 the estimate with Azure Cost Management during the canary.
 
-`bash bootstrap/setup-runner-rbac.sh --describe-topology test` reports
+`bash bootstrap/04-setup-runner-rbac.sh --describe-topology test` reports
 Cross-Subscription targets before role provisioning. Use `Private DNS
 Zone Contributor` on remote zones and `Reader` on the referenced Gallery
 image definition or version. Publish cross-subscription Gallery versions
@@ -226,3 +226,29 @@ Runner VMs deny all inbound connections at the NIC NSG. Guest initialization
 masks the SSH service and socket. The VMSS model contains only public key
 material required by AzureRM. Terraform neither creates nor stores a private
 key for runner login.
+
+## Operational hardening checks
+
+- Select `network.egress_profile_ref` in runner configuration. In the matching
+  `network.runner_egress_profiles` entry set `firewall_policy_id` and
+  `rule_collection_group`. Configure HTTPS application rules with the runner
+  subnet CIDR as source and the declared FQDNs as destinations. For external
+  spokes also set `firewall_id` so readiness can check the live subnet route.
+  Keep private Key Vault, Storage and Function DNS on private endpoint paths.
+  Azure Blob public FQDNs in the GitHub category cover GitHub-hosted artifacts.
+  Check effective policies, inherited rules, DNS CNAMEs and representative
+  connectivity from the canary subnet. [GitHub runner communication](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#communication)
+- Set `monitoring.workspace_id`, `monitoring.diagnostics_table` and
+  `monitoring.admin_audit_table`. The workspace owner sets the chosen
+  `log_retention_days` on the diagnosis and audit tables and on
+  `FunctionAppLogs`. Readiness verifies table retention without updating the
+  shared workspace. Compare the DCR destinations with those tables during
+  the Canary.
+- Verify the Gallery version publication date and replace a stale pin before
+  activation. Queue a disposable job long enough to cross
+  `job_queue_timeout_minutes` and verify the alert and subsequent recovery.
+  [Azure Compute Gallery version metadata](https://learn.microsoft.com/en-us/rest/api/compute/gallery-image-versions/get?view=rest-compute-2025-04-01)
+- Exercise the [key rotation procedure](security-and-permissions.md#github-app-and-webhook-rotation)
+  while the test pool is active. Compare each authorized admin operation's
+  external audit rows and Log Analytics events by EventId. For initialize and
+  destroy match the plan event hashes to the authorized saved plans.

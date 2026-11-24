@@ -17,10 +17,10 @@ locals {
   # and stacks/03-platform-connectivity/main.tf for the same pattern
   # applied to Azure resources.
   environment_dir = "${path.module}/../../environments/${var.environment}"
-  fragments = [
+  fragments = concat([
     for name in sort(tolist(fileset(local.environment_dir, "*.yaml"))) :
-    yamldecode(file("${local.environment_dir}/${name}"))
-  ]
+    yamldecode(file("${local.environment_dir}/${name}")) if var.config_path == null
+  ], [for config_path in var.config_path[*] : yamldecode(file(config_path))])
   config = merge(merge(local.fragments...), {
     stacks = merge([for fragment in local.fragments : try(fragment.stacks, {})]...)
   })

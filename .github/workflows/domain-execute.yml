@@ -56,8 +56,25 @@ jobs:
         env:
           ENVIRONMENT: ${{ inputs.environment }}
         run: bash scripts/generate-backend-config.sh "$ENVIRONMENT"
+      - name: Verify Cloud PC group membership before apply
+        if: inputs.domain == 'w365' && inputs.operation == 'apply' && github.event_name != 'pull_request'
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          python -m pip install -r scripts/ci-requirements.txt
+          python scripts/validate-cloud-pc-steering.py --live-scope "$ENVIRONMENT"
+      - name: Verify enabled Platform Ops runner dependencies
+        if: inputs.domain == 'platform-ops'
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          set -euo pipefail
+          if yq -e '.platform_ops.github_vmss_runners.enabled == true' "environments/$ENVIRONMENT/02-platform-ops.yaml" >/dev/null; then
+            python -m pip install -r scripts/ci-requirements.txt
+            bash scripts/verify-live-readiness.sh "$ENVIRONMENT"
+          fi
       - name: Terraform init
-        working-directory: stacks/${{ inputs.domain }}
+        working-directory: ${{ fromJSON('{"network":"stacks/02-network","platform-ops":"stacks/03-platform-ops","avd":"stacks/04-avd","w365":"stacks/05-w365"}')[inputs.domain] }}
         env:
           ENVIRONMENT: ${{ inputs.environment }}
           DOMAIN: ${{ inputs.domain }}
@@ -67,7 +84,7 @@ jobs:
           terraform init -input=false -backend-config="$GITHUB_WORKSPACE/environments/$ENVIRONMENT.backend.hcl" -backend-config="key=$key"
       - name: Detect previous state addresses
         if: inputs.domain != 'platform-ops'
-        working-directory: stacks/${{ inputs.domain }}
+        working-directory: ${{ fromJSON('{"network":"stacks/02-network","platform-ops":"stacks/03-platform-ops","avd":"stacks/04-avd","w365":"stacks/05-w365"}')[inputs.domain] }}
         env:
           DOMAIN: ${{ inputs.domain }}
         run: |
@@ -76,7 +93,7 @@ jobs:
       - name: Terraform plan
         id: plan
         continue-on-error: true
-        working-directory: stacks/${{ inputs.domain }}
+        working-directory: ${{ fromJSON('{"network":"stacks/02-network","platform-ops":"stacks/03-platform-ops","avd":"stacks/04-avd","w365":"stacks/05-w365"}')[inputs.domain] }}
         env:
           ENVIRONMENT: ${{ inputs.environment }}
           DOMAIN: ${{ inputs.domain }}
@@ -116,7 +133,7 @@ jobs:
         run: exit 1
       - name: Terraform apply
         if: inputs.operation == 'apply' && github.event_name != 'pull_request'
-        working-directory: stacks/${{ inputs.domain }}
+        working-directory: ${{ fromJSON('{"network":"stacks/02-network","platform-ops":"stacks/03-platform-ops","avd":"stacks/04-avd","w365":"stacks/05-w365"}')[inputs.domain] }}
         run: |
           set -o pipefail
           terraform show -json tfplan | python "$GITHUB_WORKSPACE/scripts/guard-runner-plan.py"

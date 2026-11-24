@@ -1,5 +1,7 @@
 # Platform architecture
 
+Platform Ops owns shared Gallery publications and the associated configuration. AVD resolves versions from the Gallery. Prod includes disabled domain controllers in zones 1 and 2 with separate static addresses. [Foundation deployment order](deployment-guide.md#foundation-deployment-order)
+
 Each subscription environment has four Terraform roots and independent state for Network, AVD, Windows 365, and optional Platform Operations. The tenant roots own Conditional Access and Intune. For the bootstrap, backend keys, and deployment sequence, see the [deployment runbook](deployment-guide.md).
 
 | Root | Responsibilities |
@@ -16,3 +18,52 @@ The YAML region key drives regional ARM placement and the naming short code. Eac
 Network outputs expose subnet IDs for AVD FSLogix through environment-specific remote state. Keep the network state available and remove dependent endpoints before retiring subnets. Windows 365 can use an existing Azure network connection referenced in its Graph policy configuration.
 
 Independent roots keep Terraform plans and state bounded by environment and domain. Regional keys isolate identically named instances within each state. The runbook describes same-region and explicitly qualified cross-region references.
+
+### Optional hub network services
+
+The hub owns four independently selectable services. Azure Firewall applies
+HTTPS FQDN policy and optional Premium TLS inspection. NAT Gateway provides
+outbound SNAT for selected subnets. An NVA provides vendor-managed transit
+and can use an internal load balancer for HA. A route-based VPN gateway
+provides S2S and optional certificate-based P2S connectivity. These services
+stay within the Network Terraform root.
+
+Azure Firewall requires `AzureFirewallSubnet` of /26 or larger. Basic also
+requires `AzureFirewallManagementSubnet` of /26 or larger. VPN requires
+`GatewaySubnet` of /27 or larger in this repository. NAT uses existing
+workload subnets. An NVA uses a dedicated IPv4 subnet of /28 or larger.
+All four services default to disabled and allocate no resources. Once enabled,
+gateway hours, public IPs, data processing, NVA compute and any Marketplace
+licences can contribute to charges.
+[Firewall design and subnet requirements](https://learn.microsoft.com/en-us/azure/networking/design-guide/azure-firewall)
+[VPN gateway SKUs](https://learn.microsoft.com/en-us/azure/vpn-gateway/about-gateway-skus)
+
+## Cloud PC policy steering and host baseline
+
+| Persona | Provisioning policy per region | User settings per region |
+| --- | --- | --- |
+| Standard | `policy-standard`, SSO, Autopatch, standard license group, local admin disabled | `usersetting-standard`, self-service reset and restore, 12-hour snapshots |
+| Privileged | `policy-privileged`, SSO, dedicated image and license tier, explicitly authorized local admin | `usersetting-privileged`, self-service reset and restore, 6-hour snapshots |
+
+Test and production define both personas in West Europe and North Europe.
+Each user belongs to at most one provisioning policy and one user-settings
+policy in the shared tenant. The two policies must agree on persona, region
+and environment. Target groups are mutually exclusive by membership,
+including nested Entra groups. The tenant Intune state owns assignments of
+the named Settings Catalog profiles and existing overrides. Each W365 state owns its regional Cloud PC
+policies. Existing policy instances and outputs retain their addresses.
+
+## Hub-Identity-, Domain-Controller- & UDR-Design
+
+The Network root owns optional route tables and private Windows VMs. UDRs
+attach to local subnet keys and coexist with the existing network model.
+Each subnet has one route-table owner, including appliance routing.
+
+The `dc-01` templates reserve private IPs in the West Europe identity
+subnets of test and prod. The module provisions a Gen2 Windows Server host
+with a static NIC, Trusted Launch, host encryption and an uncached LUN 0
+for NTDS and SYSVOL. VM creation and AD DS promotion are separate change
+steps. The AD domain and DSRM reference describe the promotion inputs.
+Test shutdown is enabled in the dormant template. Leave shutdown disabled
+for production domain controllers and verify DNS and replication resiliency
+before enabling an identity workload.

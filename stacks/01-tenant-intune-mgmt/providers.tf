@@ -2,6 +2,10 @@ terraform {
   required_version = ">= 1.6.0"
 
   required_providers {
+    msgraph = {
+      source  = "microsoft/msgraph"
+      version = "~> 0.6.0"
+    }
     null = {
       source  = "hashicorp/null"
       version = "~> 3.2"
@@ -11,6 +15,10 @@ terraform {
       version = "~> 2.5"
     }
   }
+}
+
+provider "msgraph" {
+  use_oidc = true
 }
 
 # This project has no azurerm_* resources — Intune configuration lives

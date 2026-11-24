@@ -1,12 +1,11 @@
 name: CD - Deploy Tenant
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "stacks/**"
-      - "modules/**"
-      - "environments/tenant/*.yaml"
+  workflow_call:
+    inputs:
+      base:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -15,7 +14,8 @@ jobs:
   detect-changes:
     runs-on: ubuntu-latest
     outputs:
-      tenant: ${{ steps.detect.outputs.tenant }}
+      identity: ${{ steps.roots.outputs.identity }}
+      intune: ${{ steps.roots.outputs.intune }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,26 +23,43 @@ jobs:
       - id: detect
         uses: ./.github/actions/resolve-matrices
         with:
-          base: ${{ github.event.before }}
+          base: ${{ inputs.base }}
           environments: tenant
+      - id: roots
+        env:
+          TENANT_MATRIX: ${{ steps.detect.outputs.tenant }}
+        run: |
+          identity=$(jq -c 'map(select(.stack == "stacks/00-tenant-identity-sec")) | first // {}' <<< "$TENANT_MATRIX")
+          intune=$(jq -c 'map(select(.stack == "stacks/01-tenant-intune-mgmt")) | first // {}' <<< "$TENANT_MATRIX")
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+          echo "intune=$intune" >> "$GITHUB_OUTPUT"
       - name: Validate parameter files
         run: bash scripts/validate-domain-config.sh
 
-  deploy:
+  deploy-identity:
     needs: detect-changes
-    if: needs.detect-changes.outputs.tenant != '[]'
+    if: needs.detect-changes.outputs.identity != '{}'
     permissions:
       id-token: write
       contents: read
-    strategy:
-      max-parallel: 1
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.detect-changes.outputs.tenant) }}
     uses: ./.github/workflows/deploy-stack.yml
     with:
-      stack_path: ${{ matrix.stack }}
+      stack_path: stacks/00-tenant-identity-sec
       environment: tenant
       target: tenant
       gh_environment: tenant
-      validation_script: ${{ matrix.validation_script }}
+      validation_script: ${{ fromJSON(needs.detect-changes.outputs.identity).validation_script }}
+
+  deploy-intune:
+    needs: [detect-changes, deploy-identity]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.deploy-identity.result == 'success' || needs.deploy-identity.result == 'skipped') && needs.detect-changes.outputs.intune != '{}' }}
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/deploy-stack.yml
+    with:
+      stack_path: stacks/01-tenant-intune-mgmt
+      environment: tenant
+      target: tenant
+      gh_environment: tenant
+      validation_script: ${{ fromJSON(needs.detect-changes.outputs.intune).validation_script }}

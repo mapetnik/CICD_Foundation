@@ -11,6 +11,15 @@ variable "body" {
   type = any
 }
 
+variable "policy_kind" {
+  type    = string
+  default = "provisioningPolicies"
+  validation {
+    condition     = contains(["provisioningPolicies", "userSettings"], var.policy_kind)
+    error_message = "Select provisioningPolicies or userSettings."
+  }
+}
+
 variable "assignment_group_ids" {
   type    = set(string)
   default = []
@@ -22,7 +31,7 @@ variable "assignment_group_ids" {
 }
 
 resource "msgraph_resource" "policy" {
-  url  = "deviceManagement/virtualEndpoint/provisioningPolicies"
+  url  = "deviceManagement/virtualEndpoint/${var.policy_kind}"
   body = var.body
 }
 

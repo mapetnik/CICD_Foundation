@@ -8,14 +8,13 @@ for tool in git yq jq; do
 done
 
 declare -A selected
-declare -A runner_image_dependencies
 select_domain() {
   selected["$1/$2"]=true
 }
 select_runner_network() {
   local env="$1"
-  if git show "HEAD:environments/$env/04-platform-ops.yaml" 2>/dev/null |
-    yq -o=json '.' | jq -e '.platform_ops.github_vmss_runners | .enabled == true and .network.private_dns_zone_ref != null' >/dev/null; then
+  if git show "HEAD:environments/$env/02-platform-ops.yaml" 2>/dev/null |
+    yq -o=json '.' | jq -e '(.platform_ops.github_vmss_runners | .enabled == true and .network.private_dns_zone_ref != null) or (.platform_ops | .enabled == true and .ai.enabled == true and .ai.private_endpoint_subnet_ref != null)' >/dev/null; then
     select_domain "$env" network
   fi
 }
@@ -32,7 +31,7 @@ select_all() {
 select_enabled() {
   local env="$1" entry config
   select_runner_network "$env"
-  for entry in 01-network:network 02-avd:avd 03-w365:w365 04-platform-ops:platform-ops; do
+  for entry in 01-network:network 04-avd:avd 05-w365:w365 02-platform-ops:platform-ops; do
     config="environments/$env/${entry%%:*}.yaml"
     if git show "HEAD:$config" | yq -o=json 'explode(.)' | jq -e '
       if has("platform_ops") then .platform_ops.enabled == true
@@ -44,26 +43,11 @@ select_enabled() {
   if git show "HEAD:$config" | yq -o=json '.' | jq -e '.global.platform_management.budgets.enabled == true' >/dev/null; then
     select_domain "$env" platform-ops
   fi
-  config="environments/$env/05-shared-images.yaml"
+  config="environments/$env/03-shared-images.yaml"
   if git show "HEAD:$config" | yq -o=json '.' | jq -e '.compute_gallery.enabled == true' >/dev/null; then
-    select_domain "$env" avd
+    select_domain "$env" platform-ops
   fi
 }
-
-runner_image_changed() {
-  local base="$1" env="$2" image_path="$3" revision key previous current
-  local settings_path="environments/$env/04-platform-ops.yaml"
-  for revision in "$base" HEAD; do
-    key=$(git show "$revision:$settings_path" 2>/dev/null | yq -o=json '.' |
-      jq -r '.platform_ops.github_vmss_runners | select(.enabled == true) | .image_key // empty') || continue
-    [[ -n "$key" ]] || continue
-    previous=$(git show "$base:$image_path" | yq -o=json '.' | jq -cS --arg key "$key" '.compute_gallery | {enabled, image: .images[$key]}')
-    current=$(git show "HEAD:$image_path" | yq -o=json '.' | jq -cS --arg key "$key" '.compute_gallery | {enabled, image: .images[$key]}')
-    if [[ "$previous" != "$current" ]]; then return 0; fi
-  done
-  return 1
-}
-
 
 case "${1:-}" in
   --enabled)
@@ -77,7 +61,7 @@ case "${1:-}" in
     [[ "$4" == test || "$4" == prod || "$4" == all ]] || { echo "ERROR: unknown environment: $4" >&2; exit 1; }
     for env in test prod; do
       [[ "$4" == all || "$4" == "$env" ]] || continue
-      for domain in network avd w365 platform-ops; do
+      for domain in network platform-ops avd w365; do
         [[ "$2" == all || "$2" == "$domain" ]] && select_domain "$env" "$domain"
       done
     done
@@ -100,33 +84,29 @@ case "${1:-}" in
             fi
             continue
             ;;
-          environments/test/04-platform-ops.yaml|environments/prod/04-platform-ops.yaml)
+          environments/test/02-platform-ops.yaml|environments/prod/02-platform-ops.yaml)
             env=${path#environments/}
             select_runner_network "${env%%/*}"
             domain=platform-ops ;;
           environments/test/01-network.yaml|environments/prod/01-network.yaml)
             env=${path#environments/}
             env=${env%%/*}
-            if git show "HEAD:environments/$env/04-platform-ops.yaml" | yq -e '.platform_ops.github_vmss_runners.enabled == true' >/dev/null 2>&1; then
+            if git show "HEAD:environments/$env/02-platform-ops.yaml" | yq -e '.platform_ops.github_vmss_runners.enabled == true' >/dev/null 2>&1; then
               select_domain "$env" platform-ops
             fi
             domain=network ;;
-          environments/test/05-shared-images.yaml|environments/prod/05-shared-images.yaml)
+          environments/test/03-shared-images.yaml|environments/prod/03-shared-images.yaml)
             env=${path#environments/}
             env=${env%%/*}
-            if runner_image_changed "$base" "$env" "$path"; then
-              select_domain "$env" platform-ops
-              runner_image_dependencies["$env"]=true
-            fi
-            domain=avd ;;
-          environments/test/02-avd.yaml|environments/prod/02-avd.yaml) domain=avd ;;
-          environments/test/03-w365.yaml|environments/prod/03-w365.yaml) domain=w365 ;;
-          stacks/network/*|modules/isolated-hub/*|modules/net-hub-boundary/*) domain=network ;;
-          stacks/avd/*|modules/domain-avd-hostpool/*|modules/domain-avd-appgroup/*|modules/domain-avd-workspace/*|modules/mw-fslogix/*) domain=avd ;;
-          stacks/w365/*|modules/domain-w365-policy/*|modules/mw-w365/*) domain=w365 ;;
-          stacks/platform-ops/*|modules/core-logging-kv/*|modules/core-governance/*|modules/core-operations/*|modules/ai-foundry-secure/*|modules/github-vmss-runners/*) domain=platform-ops ;;
+            domain=platform-ops ;;
+          environments/test/04-avd.yaml|environments/prod/04-avd.yaml) domain=avd ;;
+          environments/test/05-w365.yaml|environments/prod/05-w365.yaml) domain=w365 ;;
+          stacks/02-network/*|modules/isolated-hub/*|modules/net-hub-boundary/*|modules/domain-network-*/*|modules/virtual-machine/*) domain=network ;;
+          stacks/04-avd/*|modules/domain-avd-hostpool/*|modules/domain-avd-appgroup/*|modules/domain-avd-workspace/*|modules/mw-fslogix/*) domain=avd ;;
+          stacks/05-w365/*|modules/domain-w365-policy/*|modules/mw-w365/*) domain=w365 ;;
+          stacks/03-platform-ops/*|modules/core-logging-kv/*|modules/core-governance/*|modules/core-operations/*|modules/ai-foundry-secure/*|modules/github-vmss-runners/*) domain=platform-ops ;;
           environments/tenant/00-tenant-global.yaml) select_enabled test; select_enabled prod; continue ;;
-          scripts/domain-matrix.sh|scripts/resolve-domain-runners.sh|scripts/runner-topology.jq|scripts/domain-state-moves.py|scripts/validate-domain-config.sh|scripts/ci-requirements.txt|.github/workflows/deploy-domains.yml|.github/workflows/domain-execute.yml) select_all; continue ;;
+          scripts/domain-matrix.sh|scripts/resolve-domain-runners.sh|scripts/runner-topology.jq|scripts/domain-state-moves.py|scripts/validate-domain-config.sh|scripts/validate-network-egress.py|scripts/ci-requirements.txt|.github/workflows/deploy-domains.yml|.github/workflows/domain-execute.yml) select_all; continue ;;
           *) continue ;;
         esac
         if [[ "$path" == environments/* ]]; then
@@ -153,11 +133,16 @@ fi
 
 entries=()
 for env in test prod; do
-  for domain in network avd w365 platform-ops; do
+  for domain in network platform-ops avd w365; do
     if [[ "${selected[$env/$domain]:-}" == true ]]; then
-      entries+=("$(jq -cn --arg env "$env" --arg domain "$domain" --arg after_image "${runner_image_dependencies[$env]:-false}" '
-        {env:$env,domain:$domain,path:("stacks/"+$domain)} +
-        (if $after_image == "true" and $domain == "platform-ops" then {after_image:true} else {} end)
+      case "$domain" in
+        network) stack=02-network ;;
+        platform-ops) stack=03-platform-ops ;;
+        avd) stack=04-avd ;;
+        w365) stack=05-w365 ;;
+      esac
+      entries+=("$(jq -cn --arg env "$env" --arg domain "$domain" --arg stack "$stack" '
+        {env:$env,domain:$domain,path:("stacks/"+$stack)}
       ')")
     fi
   done
