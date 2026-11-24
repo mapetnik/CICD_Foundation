@@ -8,16 +8,16 @@
 # stack's `terraform init` is executed.
 #
 # Usage:
-#   ./bootstrap/setup-azure-backend.sh [-g <resource-group>] [-l <location>] [-s <storage-account-name>] [-c <container-name>]
+#   ./bootstrap/setup-azure-backend.sh -g <resource-group> -l <location> -s <storage-account-name> -c <container-name>
 #
 # Requires: az CLI logged in (az login) with resource provisioning rights and Storage Blob Data Contributor.
 
 set -euo pipefail
 
-RESOURCE_GROUP="rg-tfstate-shared"
-LOCATION="westeurope"
-STORAGE_ACCOUNT="sttfstatecicdfoundation"
-CONTAINER_NAME="tfstate"
+RESOURCE_GROUP=""
+LOCATION=""
+STORAGE_ACCOUNT=""
+CONTAINER_NAME=""
 
 while getopts "g:l:s:c:h" opt; do
   case "$opt" in
@@ -26,7 +26,7 @@ while getopts "g:l:s:c:h" opt; do
     s) STORAGE_ACCOUNT="$OPTARG" ;;
     c) CONTAINER_NAME="$OPTARG" ;;
     h)
-      echo "Usage: $0 [-g resource-group] [-l location] [-s storage-account-name] [-c container-name]"
+      echo "Usage: $0 -g resource-group -l location -s storage-account-name -c container-name"
       exit 0
       ;;
     *)
@@ -34,6 +34,13 @@ while getopts "g:l:s:c:h" opt; do
       exit 1
       ;;
   esac
+done
+
+for value in "$RESOURCE_GROUP" "$LOCATION" "$STORAGE_ACCOUNT" "$CONTAINER_NAME"; do
+  if [[ -z "$value" || "$value" == *__* ]]; then
+    echo "Supply all four values from the environment's central YAML before bootstrapping." >&2
+    exit 2
+  fi
 done
 
 echo "==> Creating resource group: ${RESOURCE_GROUP} (${LOCATION})"

@@ -37,7 +37,7 @@ locals {
   tenant     = yamldecode(file("${path.module}/../../environments/tenant/00-tenant-global.yaml")).tenant
   settings   = local.config.platform_ops
   enabled    = local.settings.enabled
-  location   = local.settings.location
+  location   = local.config.global.location
   company    = replace(lower(local.config.global.company_code), "/[^a-z0-9]/", "")
   suffix     = "${local.company}-${var.environment}-${lookup(local.tenant.naming_standards.region_short_codes, local.location, "invalid")}"
   tags       = merge(local.tenant.global_tags, local.config.global.tags)

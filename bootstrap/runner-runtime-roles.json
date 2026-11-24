@@ -1,0 +1,36 @@
+{
+  "Runner-Control": [
+    "Microsoft.Compute/virtualMachineScaleSets/read",
+    "Microsoft.Compute/virtualMachineScaleSets/virtualMachines/read",
+    "Microsoft.Compute/virtualMachineScaleSets/write",
+    "Microsoft.Compute/virtualMachineScaleSets/delete/action"
+  ],
+  "Reaper": [
+    "Microsoft.Compute/virtualMachineScaleSets/read",
+    "Microsoft.Compute/virtualMachineScaleSets/virtualMachines/read",
+    "Microsoft.Compute/virtualMachineScaleSets/delete/action"
+  ],
+  "Runner-Destroy": [
+    "Microsoft.Compute/virtualMachineScaleSets/read",
+    "Microsoft.Compute/virtualMachineScaleSets/delete"
+  ],
+  "Runner-Pool-Destroy": [
+    "*/read",
+    "Microsoft.Authorization/locks/delete",
+    "Microsoft.Resources/subscriptions/resourceGroups/delete",
+    "Microsoft.Resources/deployments/delete",
+    "Microsoft.Compute/virtualMachineScaleSets/delete",
+    "Microsoft.Network/networkSecurityGroups/delete",
+    "Microsoft.Network/privateEndpoints/delete",
+    "Microsoft.Network/privateEndpoints/privateDnsZoneGroups/delete",
+    "Microsoft.Storage/storageAccounts/delete",
+    "Microsoft.Storage/storageAccounts/blobServices/containers/delete",
+    "Microsoft.Storage/storageAccounts/queueServices/queues/delete",
+    "Microsoft.Storage/storageAccounts/tableServices/tables/delete",
+    "Microsoft.Web/sites/delete",
+    "Microsoft.Web/serverfarms/delete",
+    "Microsoft.Insights/diagnosticSettings/delete",
+    "Microsoft.Insights/workbooks/delete",
+    "Microsoft.Insights/scheduledQueryRules/delete"
+  ]
+}

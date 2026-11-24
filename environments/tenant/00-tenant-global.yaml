@@ -31,8 +31,7 @@ global:
   country_code: "__COUNTRY_CODE__"
   tags:
     cost_center: "__COST_CENTER__"
-    owner: "__OWNER__"
-    managed_by: "terraform"
+    owner: "__OWNER_EMAIL__"
   bootstrap:
     oidc_app_display_name: "gh-oidc-cicd-foundation-tenant"
     github:

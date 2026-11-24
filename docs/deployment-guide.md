@@ -31,7 +31,7 @@ bash scripts/bootstrap-azure-backend.sh prod
 
 The helper signs in to the configured tenant, selects the YAML subscription and provisions the resource group, ZRS storage account and private blob container. It enables blob versioning and soft delete. The operator needs Resource Manager provisioning access and **Storage Blob Data Contributor** at a scope that covers the storage account once created.
 
-Optional `--region` and `--tenant` arguments must match the YAML. With `--prefix example`, use `rg-example-tfstate-test` and `stexampletfstatetest` for test, and the corresponding `-prod` and `prod` suffixes for production. Omitting the prefix uses the YAML names directly.
+Optional `--region` and `--tenant` arguments must match the central YAML. An explicit prefix must match the configured backend naming pattern. Omitting the prefix uses the central backend names directly.
 
 The following Azure CLI commands are the equivalent manual procedure.
 
@@ -48,7 +48,7 @@ for env in test prod; do
   sub=$(yq -er '.global.subscription_id' "$cfg")
   rg=$(yq -er '.global.state_backend.resource_group_name' "$cfg")
   account=$(yq -er '.global.state_backend.storage_account_name' "$cfg")
-  location=$(yq -er '.global.state_backend.location' "$cfg")
+  location=$(yq -er '.global.location' "$cfg")
   container=$(yq -er '.global.state_backend.container_name' "$cfg")
   az account set --subscription "$sub"
   az group create --name "$rg" --location "$location"
@@ -64,11 +64,11 @@ for env in test prod; do
 done
 ```
 
-The shipped resource group names are `rg-tfstate-shared` for production and tenant state and `rg-tfstate-shared-test` for test state. On an existing installation, read the current backend values and inventory the blobs before changing them. The domain roots use `greenfield/<domain>.tfstate` for production and `greenfield/test/<domain>.tfstate` for test.
+The production base supplies the shared backend for production and tenant. The test base supplies the separate test backend. For an existing installation, fill the template placeholders with the current backend values. The domain roots use `greenfield/<domain>.tfstate` for production and `greenfield/test/<domain>.tfstate` for test.
 
 ### Create OIDC identities and grant access
 
-The following creates the two subscription deployment identities and registers the Azure resource providers. The scoped custom role is defined in `bootstrap/azure-custom-role.json`. Review its role assignment permissions and restrict them according to your enterprise RBAC policy.
+The following creates the two subscription deployment identities and registers the Azure resource providers. The scoped custom role is defined in `bootstrap/azure-custom-role.json`. Runner first provisioning uses the separate `initialize` action in `runner-admin.yml`, with the protected Environment and temporary provisioning identity described in the [runner canary runbook](runner-canary.md).
 
 ```bash
 org=$(yq -er '.global.bootstrap.github.org' environments/tenant/00-tenant-global.yaml)
@@ -184,7 +184,11 @@ For tenant roots, create the `tenant` environment and run `bash bootstrap/setup-
 | `__COMPANY_CODE__` | tenant, test, prod | Your approved short lowercase alphanumeric naming prefix. |
 | `__COUNTRY_CODE__` | tenant | Your organization’s two-letter country code for tenant configuration. |
 | `__COST_CENTER__` | tenant, test, prod | Your finance or chargeback identifier. |
-| `__OWNER__` | tenant, test, prod | Your accountable team or service owner from the service catalog. |
+| `__OWNER_EMAIL__` | tenant, test, prod | The accountable team or service owner email address. |
+| `__PRIMARY_LOCATION__` | test, prod | Primary Azure region in `global.location` for Platform Ops and initial backend provisioning. |
+| `__STATE_RG_NAME__`, `__STATE_STORAGE_ACCOUNT__`, `__STATE_CONTAINER_NAME__` | test, prod | Existing or approved backend names in `global.state_backend`. |
+| `__BUDGET_ALERT_EMAIL__` | test, prod | Monitored mailbox in `global.contacts.budget_alert_emails`. |
+| `__BREAK_GLASS_PRIMARY_UPN__`, `__BREAK_GLASS_SECONDARY_UPN__` | tenant identity | UPNs of the designated emergency access accounts. |
 | `__GITHUB_ORG__` | tenant | GitHub organization or owner from the repository URL. |
 | `__GITHUB_REPO__` | tenant | Repository name from the repository URL. |
 | `__PROD_REVIEWER_USERNAME__` | tenant | GitHub login for an authorized production reviewer. |
@@ -193,11 +197,11 @@ For tenant roots, create the `tenant` environment and run `bash bootstrap/setup-
 | `__CLOUD_PC_IMAGE_ID__` | test, prod | Enabled Windows 365 image ID from Intune or Microsoft Graph under `deviceManagement/virtualEndpoint/galleryImages`. |
 | `__EXTERNAL_NETWORK_CONNECTION_ID__` | prod | Healthy Windows 365 Azure network connection ID from Intune or Graph under `deviceManagement/virtualEndpoint/onPremisesConnections`. |
 
-Replace the example emergency account UPNs and review the enabled tenant stacks independently. Use Entra group object IDs in `assigned_group_ids` and `assignment_group_ids`. For Microsoft-hosted Windows 365 networking, use an Entra join configuration with the supported `regionName` instead of an ANC ID. The region key controls Terraform naming and Azure resource locations. Graph policy placement follows the join configuration in `body`. [Microsoft Graph domain join configuration](https://learn.microsoft.com/en-us/graph/api/resources/cloudpcdomainjoinconfiguration?view=graph-rest-1.0).
+Resolve the emergency account UPN placeholders and review the enabled tenant stacks independently. Use Entra group object IDs in `assigned_group_ids` and `assignment_group_ids`. For Microsoft-hosted Windows 365 networking, use an Entra join configuration with the supported `regionName` instead of an ANC ID. The region key controls Terraform naming and Azure resource locations. Graph policy placement follows the join configuration in `body`. [Microsoft Graph domain join configuration](https://learn.microsoft.com/en-us/graph/api/resources/cloudpcdomainjoinconfiguration?view=graph-rest-1.0).
 
 ## C. Roll out in three waves
 
-For cost alerts before workload testing, replace `__BUDGET_ALERT_EMAIL__` with a monitored mailbox and set `global.platform_management.budgets.enabled: true` in the environment's `00-global.yaml`. Plan and apply **platform-ops** before enabling AVD or W365. The budget can run independently of the optional platform add-ons. An existing deployment identity needs the updated budget permissions from the custom role.
+For cost alerts before workload testing, set the monitored mailbox in `global.contacts.budget_alert_emails` and set `global.platform_management.budgets.enabled: true` in the environment's `00-global.yaml`. Plan and apply **platform-ops** before enabling AVD or W365. The budget can run independently of the optional platform add-ons. An existing deployment identity needs the updated budget permissions from the custom role.
 
 The default subscription budget is 500 monthly with actual-spend email alerts at 80% and 100%. Azure uses the subscription billing currency, so the default is ?500 on an EUR-billed subscription. Budgets send notifications and Azure continues running resources after thresholds are reached. Review eligibility and cost visibility for the subscription before rollout. [Microsoft Cost Management budgets](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets).
 
@@ -236,7 +240,6 @@ compute_gallery:
       versions:
         "1.0.2":
           enabled: true
-          location: westeurope
           managed_image_id: /subscriptions/.../resourceGroups/.../providers/Microsoft.Compute/images/...
           target_regions: [westeurope, northeurope]
           exclude_from_latest: true

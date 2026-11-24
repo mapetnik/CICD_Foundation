@@ -31,7 +31,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 config="$root/environments/$environment/00-global.yaml"
 configured_tenant=$(yq -er '.global.tenant_id' "$config")
 subscription=$(yq -er '.global.subscription_id' "$config")
-location=$(yq -er '.global.state_backend.location' "$config")
+location=$(yq -er '.global.location' "$config")
 group=$(yq -er '.global.state_backend.resource_group_name' "$config")
 account=$(yq -er '.global.state_backend.storage_account_name' "$config")
 container=$(yq -er '.global.state_backend.container_name' "$config")
@@ -46,7 +46,7 @@ if [[ -n "$tenant" && "${tenant,,}" != "${configured_tenant,,}" ]]; then
   exit 1
 fi
 if [[ -n "$region" && "$region" != "$location" ]]; then
-  echo "--region must match global.state_backend.location in $config." >&2
+  echo "--region must match global.location in $config." >&2
   exit 1
 fi
 if [[ -n "$prefix" ]]; then

@@ -1,8 +1,8 @@
 locals {
-  budget_settings = try(local.config.global.platform_management.budgets, {})
+  budget_settings = try(local.settings.subscription_budget, local.config.global.platform_management.budgets, {})
   budget_amount   = coalesce(try(local.budget_settings.amount, null), 500)
   budget_alerts   = coalesce(try(tolist(local.budget_settings.thresholds), null), tolist([80, 100]))
-  budget_contacts = coalesce(try(tolist(local.budget_settings.contact_emails), null), tolist([]))
+  budget_contacts = coalesce(try(tolist(local.config.global.contacts.budget_alert_emails), null), tolist([]))
 }
 
 resource "azurerm_consumption_budget_subscription" "monthly" {
@@ -43,7 +43,7 @@ resource "azurerm_consumption_budget_subscription" "monthly" {
       condition = length(local.budget_contacts) > 0 && alltrue([
         for email in local.budget_contacts : can(regex("^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$", email))
       ])
-      error_message = "Set valid alert email addresses in global.platform_management.budgets.contact_emails."
+      error_message = "Set valid alert email addresses in global.contacts.budget_alert_emails."
     }
   }
 }

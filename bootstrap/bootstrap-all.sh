@@ -62,12 +62,12 @@ TEST_SUBSCRIPTION_ID=$(yq -e -r '.global.subscription_id' "${TEST_CONFIG}")
 PROD_SUBSCRIPTION_ID=$(yq -e -r '.global.subscription_id' "${PROD_CONFIG}")
 
 SHARED_STATE_RG=$(yq -e -r '.global.state_backend.resource_group_name' "${PROD_CONFIG}")
-SHARED_STATE_LOCATION=$(yq -e -r '.global.state_backend.location' "${PROD_CONFIG}")
+SHARED_STATE_LOCATION=$(yq -e -r '.global.location' "${PROD_CONFIG}")
 SHARED_STATE_ACCOUNT=$(yq -e -r '.global.state_backend.storage_account_name' "${PROD_CONFIG}")
 SHARED_STATE_CONTAINER=$(yq -e -r '.global.state_backend.container_name' "${PROD_CONFIG}")
 
 TEST_STATE_RG=$(yq -e -r '.global.state_backend.resource_group_name' "${TEST_CONFIG}")
-TEST_STATE_LOCATION=$(yq -e -r '.global.state_backend.location' "${TEST_CONFIG}")
+TEST_STATE_LOCATION=$(yq -e -r '.global.location' "${TEST_CONFIG}")
 TEST_STATE_ACCOUNT=$(yq -e -r '.global.state_backend.storage_account_name' "${TEST_CONFIG}")
 TEST_STATE_CONTAINER=$(yq -e -r '.global.state_backend.container_name' "${TEST_CONFIG}")
 

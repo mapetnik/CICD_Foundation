@@ -28,14 +28,16 @@ jobs:
         run: |
           set -euo pipefail
           domains=$(bash scripts/domain-matrix.sh --enabled)
-          plans=$(jq -cn --argjson tenant "$TENANT_PLANS" --argjson domains "$domains" '
-            $tenant + [($domains.tier1 + $domains.tier2)[] | {environment: .env, stack: .path}]')
+          runners=$(bash scripts/resolve-domain-runners.sh)
+          plans=$(jq -cn --argjson tenant "$TENANT_PLANS" --argjson domains "$domains" --argjson runners "$runners" '
+            ($tenant + [($domains.tier1 + $domains.tier2)[] | {environment: .env, stack: .path}])
+            | map(. + {runner: $runners[.environment]})')
           echo "plans=$plans" >> "$GITHUB_OUTPUT"
 
   drift:
     needs: discover
     if: needs.discover.outputs.plans != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.ref_protected && matrix.runner || 'ubuntu-latest' }}
     permissions:
       contents: read
       id-token: write

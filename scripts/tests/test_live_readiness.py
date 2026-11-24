@@ -88,8 +88,8 @@ class BackendBootstrapTest(unittest.TestCase):
         config.write_text(yaml.safe_dump({"global": {
             "tenant_id": self.tenant,
             "subscription_id": "00000000-0000-0000-0000-000000000002",
+            "location": "westeurope",
             "state_backend": {
-                "location": "westeurope",
                 "resource_group_name": "rg-example-tfstate-test",
                 "storage_account_name": "stexampletfstatetest",
                 "container_name": "tfstate",

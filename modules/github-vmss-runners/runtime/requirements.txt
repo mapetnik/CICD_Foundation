@@ -1,0 +1,7 @@
+azure-functions>=1.21,<2
+azure-data-tables>=12.5,<13
+azure-identity>=1.19,<2
+azure-storage-queue>=12.12,<13
+azure-storage-blob>=12.25,<13
+PyJWT[crypto]>=2.10,<3
+requests>=2.32,<3

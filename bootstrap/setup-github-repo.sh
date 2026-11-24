@@ -134,6 +134,10 @@ create_environment "prod" "true"
 create_environment "prod-apply" "true"
 create_environment "test-plan" "true"
 create_environment "prod-plan" "true"
+create_environment "test-runner-admin" "true"
+create_environment "prod-runner-admin" "true"
+create_environment "test-runner-destroy" "true"
+create_environment "prod-runner-destroy" "true"
 
 echo "==> Applying branch protection to '${DEFAULT_BRANCH}'"
 # Targets the 'ci-success' aggregate job in ci-pr.yml rather than the

@@ -1,16 +1,5 @@
 mock_provider "azurerm" {
-  mock_resource "azurerm_storage_account" {
-    defaults = {
-      id   = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-workplace/providers/Microsoft.Storage/storageAccounts/stprofiletest001"
-      name = "stprofiletest001"
-    }
-  }
-  mock_resource "azurerm_storage_share" {
-    defaults = {
-      id            = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-workplace/providers/Microsoft.Storage/storageAccounts/stprofiletest001/fileServices/default/shares/fslogix-profiles"
-      rbac_scope_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-workplace/providers/Microsoft.Storage/storageAccounts/stprofiletest001/fileServices/default/fileshares/fslogix-profiles"
-    }
-  }
+  source = "../../tests/fixtures/provider-mocks/fslogix"
 }
 
 run "configures_entra_kerberos_identity" {
@@ -87,12 +76,12 @@ run "configures_active_directory_identity" {
       type                           = "ActiveDirectory"
       default_share_level_permission = "None"
       active_directory = {
-        domain_name         = "example.invalid"
+        domain_name         = jsondecode(file("../../tests/fixtures/module-identities.json")).profile_domain
         domain_guid         = "11111111-2222-4333-8444-555555555555"
         domain_sid          = "S-1-5-21-111111111-222222222-333333333"
         storage_sid         = "S-1-5-21-111111111-222222222-333333333-4444"
-        forest_name         = "example.invalid"
-        netbios_domain_name = "EXAMPLE"
+        forest_name         = jsondecode(file("../../tests/fixtures/module-identities.json")).profile_domain
+        netbios_domain_name = upper(jsondecode(file("../../tests/fixtures/module-identities.json")).company)
       }
     }
     backup = {

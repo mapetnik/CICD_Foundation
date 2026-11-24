@@ -20,10 +20,17 @@ on:
         required: false
         type: string
         default: ""
+      runner:
+        type: string
+        default: '"ubuntu-latest"'
 
 jobs:
   terraform:
-    runs-on: ubuntu-latest
+    if: >-
+      ${{ github.event_name != 'pull_request_target' &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.ref_protected && fromJSON(inputs.runner) || 'ubuntu-latest' }}
     environment: ${{ github.event_name == 'pull_request' && format('{0}-plan', inputs.environment) || inputs.environment == 'prod' && inputs.operation == 'apply' && 'prod-apply' || inputs.environment }}
     concurrency:
       group: greenfield-${{ inputs.environment }}-${{ inputs.domain }}
@@ -110,4 +117,7 @@ jobs:
       - name: Terraform apply
         if: inputs.operation == 'apply' && github.event_name != 'pull_request'
         working-directory: stacks/${{ inputs.domain }}
-        run: terraform apply -input=false tfplan
+        run: |
+          set -o pipefail
+          terraform show -json tfplan | python "$GITHUB_WORKSPACE/scripts/guard-runner-plan.py"
+          terraform apply -input=false tfplan

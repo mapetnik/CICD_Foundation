@@ -5,16 +5,17 @@ global:
   tenant_id: "__TENANT_ID__"
   subscription_id: "__SUBSCRIPTION_ID__"
   company_code: "__COMPANY_CODE__"
+  location: "__PRIMARY_LOCATION__"
   tags:
     environment: "test"
     cost_center: "__COST_CENTER__"
-    owner: "__OWNER__"
-    managed_by: terraform
+    owner: "__OWNER_EMAIL__"
+  contacts:
+    budget_alert_emails: ["__BUDGET_ALERT_EMAIL__"]
   state_backend:
-    location: westeurope
-    resource_group_name: rg-tfstate-shared-test
-    storage_account_name: sttfstatecicdfoundationtest
-    container_name: tfstate
+    resource_group_name: "__STATE_RG_NAME__"
+    storage_account_name: "__STATE_STORAGE_ACCOUNT__"
+    container_name: "__STATE_CONTAINER_NAME__"
   bootstrap:
     oidc_app_display_name: gh-oidc-cicd-foundation-test
 
@@ -23,5 +24,3 @@ global:
       enabled: false
       amount: 500
       thresholds: [80, 100]
-      contact_emails:
-        - "__BUDGET_ALERT_EMAIL__"

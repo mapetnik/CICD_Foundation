@@ -10,5 +10,5 @@ stacks:
     enable_require_mfa: true
     enable_require_compliant_device: true
     break_glass_accounts:
-      - "admin-bg1@example.onmicrosoft.com"
-      - "admin-bg2@example.onmicrosoft.com"
+      - "__BREAK_GLASS_PRIMARY_UPN__"
+      - "__BREAK_GLASS_SECONDARY_UPN__"

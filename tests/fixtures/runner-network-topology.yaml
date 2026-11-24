@@ -1,0 +1,20 @@
+global:
+  company_code: example
+  tenant_id: "00000000-0000-0000-0000-000000000001"
+  subscription_id: "11111111-1111-1111-1111-111111111111"
+  tags: {}
+network:
+  connectivity:
+    subscription_id: "22222222-2222-2222-2222-222222222222"
+  private_dns_zones:
+    local:
+      subscription_ref: platform
+      resource_group_name: rg-dns
+    shared:
+      subscription_ref: connectivity
+      resource_group_name: rg-shared-dns
+  external_runner_spokes:
+    spokes.westeurope.workload:
+      resource_group_name: rg-workload
+      name: vnet-workload
+      subnets: [runner, functions, endpoints]

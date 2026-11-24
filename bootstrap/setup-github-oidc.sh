@@ -49,6 +49,7 @@ SUBSCRIPTION_ID=""
 ROLE_NAME_PREFIX="CICD Foundation Terraform Operator"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROLE_TEMPLATE="${SCRIPT_DIR}/azure-custom-role.json"
+ROLE_ONLY=false
 
 # Microsoft Graph application (client) ID is a well-known constant.
 GRAPH_RESOURCE_ID="00000003-0000-0000-c000-000000000000"
@@ -63,6 +64,7 @@ GROUP_READ_ALL_ID="5b567255-7703-4780-807c-7be8301ae99b"
 
 usage() {
   echo "Usage: $0 --target {tenant|test|prod} -o <github-org> -r <github-repo> [-a <app-display-name>] [-b <default-branch>] [-s <subscription-id>]"
+  echo "       $0 --target {test|prod} -s <subscription-id> --harden-role-only"
   exit "${1:-0}"
 }
 
@@ -74,6 +76,7 @@ while [[ $# -gt 0 ]]; do
     -a) APP_NAME="$2"; shift 2 ;;
     -b) DEFAULT_BRANCH="$2"; shift 2 ;;
     -s) SUBSCRIPTION_ID="$2"; shift 2 ;;
+    --harden-role-only) ROLE_ONLY=true; shift ;;
     -h|--help) usage 0 ;;
     *) echo "Unknown option: $1" >&2; usage 1 ;;
   esac
@@ -84,7 +87,7 @@ if [[ "${TARGET}" != "tenant" && "${TARGET}" != "test" && "${TARGET}" != "prod" 
   usage 1
 fi
 
-if [[ -z "${GITHUB_ORG}" || -z "${GITHUB_REPO}" ]]; then
+if [[ "${ROLE_ONLY}" == false && ( -z "${GITHUB_ORG}" || -z "${GITHUB_REPO}" ) ]]; then
   echo "Error: -o <github-org> and -r <github-repo> are required." >&2
   usage 1
 fi
@@ -96,6 +99,29 @@ fi
 
 APP_NAME="${APP_NAME:-gh-oidc-cicd-foundation-${TARGET}}"
 ROLE_NAME="${ROLE_NAME_PREFIX} (${TARGET})"
+
+update_operator_role() {
+  local definition role_id
+  command -v jq >/dev/null || { echo "jq is required to update the operator role." >&2; return 1; }
+  definition=$(sed -e "s|__SUBSCRIPTION_ID__|${SUBSCRIPTION_ID}|g" -e "s|${ROLE_NAME_PREFIX}|${ROLE_NAME}|g" "${ROLE_TEMPLATE}")
+  role_id=$(az role definition list --subscription "${SUBSCRIPTION_ID}" --name "${ROLE_NAME}" --query "[0].name" -o tsv)
+  if [[ -n "$role_id" ]]; then
+    jq --arg id "$role_id" '. + {Id: $id}' <<<"$definition" |
+      az role definition update --subscription "${SUBSCRIPTION_ID}" --role-definition @- --only-show-errors --output none
+  elif [[ "${ROLE_ONLY}" == true ]]; then
+    echo "No existing operator role found in ${SUBSCRIPTION_ID}." >&2
+    return 1
+  else
+    az role definition create --subscription "${SUBSCRIPTION_ID}" --role-definition @- --only-show-errors --output none <<<"$definition"
+  fi
+}
+
+if [[ "${ROLE_ONLY}" == true ]]; then
+  [[ "${TARGET}" != tenant ]] || usage 1
+  update_operator_role
+  exit
+fi
+
 TENANT_ID=$(az account show --query tenantId -o tsv)
 
 echo "==> [${TARGET}] Creating App Registration: ${APP_NAME}"
@@ -181,18 +207,12 @@ else
   az ad app permission admin-consent --id "${APP_ID}" --only-show-errors --output none
 
   echo "==> [${TARGET}] Registering Azure resource providers"
-  for provider in Microsoft.Network Microsoft.Storage Microsoft.Compute Microsoft.DesktopVirtualization Microsoft.Insights Microsoft.OperationalInsights Microsoft.KeyVault; do
+  for provider in Microsoft.Network Microsoft.Storage Microsoft.Compute Microsoft.DesktopVirtualization Microsoft.Insights Microsoft.OperationalInsights Microsoft.KeyVault Microsoft.Web Microsoft.App Microsoft.ManagedIdentity; do
     az provider register --subscription "${SUBSCRIPTION_ID}" --namespace "$provider" --wait --only-show-errors
   done
 
   echo "==> [${TARGET}] Creating/updating custom RBAC role: ${ROLE_NAME}"
-  ROLE_DEFINITION=$(sed -e "s|__SUBSCRIPTION_ID__|${SUBSCRIPTION_ID}|g" -e "s|${ROLE_NAME_PREFIX}|${ROLE_NAME}|g" "${ROLE_TEMPLATE}")
-  if az role definition list --name "${ROLE_NAME}" --query "[0].roleName" -o tsv | grep -qx "${ROLE_NAME}"; then
-    echo "    Role already exists, updating definition..."
-    echo "${ROLE_DEFINITION}" | az role definition update --role-definition @- --only-show-errors --output none
-  else
-    echo "${ROLE_DEFINITION}" | az role definition create --role-definition @- --only-show-errors --output none
-  fi
+  update_operator_role
 
   echo "==> [${TARGET}] Assigning custom role on subscription ${SUBSCRIPTION_ID}"
   az role assignment create \
@@ -220,12 +240,9 @@ EOF
 if [[ "${TARGET}" != "tenant" ]]; then
   cat <<EOF
 Custom role '${ROLE_NAME}' was assigned at subscription ${SUBSCRIPTION_ID}.
-Review bootstrap/azure-custom-role.json if you need to narrow it further
-(e.g. to specific resource groups) once they exist. Note that
-Microsoft.Authorization/roleAssignments/write is included because
-modules/mw-w365 grants FSLogix share RBAC to Cloud PC users — this is a
-sensitive permission; review whether your organization requires additional
-controls around it.
+Use the separate administrator path for role assignments, management locks,
+and resource-group deletion. This role update affects existing assignments of
+this definition. Review inherited and additional assignments independently.
 EOF
 else
   cat <<EOF

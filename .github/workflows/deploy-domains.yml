@@ -12,6 +12,7 @@ on:
       - "modules/core-logging-kv/**"
       - "modules/core-governance/**"
       - "modules/core-operations/**"
+      - "modules/github-vmss-runners/**"
       - "modules/ai-foundry-secure/**"
       - "modules/isolated-hub/**"
       - "modules/net-hub-boundary/**"
@@ -20,6 +21,8 @@ on:
       - "modules/domain-w365-policy/**"
       - "modules/mw-w365/**"
       - "scripts/domain-matrix.sh"
+      - "scripts/resolve-domain-runners.sh"
+      - "scripts/runner-topology.jq"
       - "scripts/domain-state-moves.py"
       - "scripts/validate-domain-config.sh"
       - "scripts/verify-live-readiness.sh"
@@ -37,6 +40,7 @@ on:
       - "modules/core-logging-kv/**"
       - "modules/core-governance/**"
       - "modules/core-operations/**"
+      - "modules/github-vmss-runners/**"
       - "modules/ai-foundry-secure/**"
       - "modules/isolated-hub/**"
       - "modules/net-hub-boundary/**"
@@ -45,6 +49,8 @@ on:
       - "modules/domain-w365-policy/**"
       - "modules/mw-w365/**"
       - "scripts/domain-matrix.sh"
+      - "scripts/resolve-domain-runners.sh"
+      - "scripts/runner-topology.jq"
       - "scripts/domain-state-moves.py"
       - "scripts/validate-domain-config.sh"
       - "scripts/verify-live-readiness.sh"
@@ -89,6 +95,7 @@ jobs:
     outputs:
       tier1: ${{ steps.matrix.outputs.tier1 }}
       tier2: ${{ steps.matrix.outputs.tier2 }}
+      after_image: ${{ steps.matrix.outputs.after_image }}
     steps:
       - name: Reject untrusted fork plans
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
@@ -149,8 +156,11 @@ jobs:
           if [[ -n "$TARGET_KEY" && "$DOMAIN" != network ]]; then
             matrix=$(jq -c '.tier1 = []' <<< "$matrix")
           fi
+          runners=$(bash scripts/resolve-domain-runners.sh)
+          matrix=$(jq -c --argjson runners "$runners" 'map_values(map(. + {runner: $runners[.env]}))' <<< "$matrix")
           echo "tier1=$(jq -c '.tier1' <<< "$matrix")" >> "$GITHUB_OUTPUT"
-          echo "tier2=$(jq -c '.tier2' <<< "$matrix")" >> "$GITHUB_OUTPUT"
+          echo "tier2=$(jq -c '.tier2 | map(select(.after_image != true))' <<< "$matrix")" >> "$GITHUB_OUTPUT"
+          echo "after_image=$(jq -c '.tier2 | map(select(.after_image == true))' <<< "$matrix")" >> "$GITHUB_OUTPUT"
 
   apply-tier1:
     needs: [discover]
@@ -167,6 +177,7 @@ jobs:
     with:
       domain: ${{ matrix.domain }}
       environment: ${{ matrix.env }}
+      runner: ${{ toJSON(matrix.runner) }}
       operation: ${{ github.event_name == 'push' && 'apply' || inputs.operation || 'plan' }}
       resource_type: ${{ inputs.domain == matrix.domain && inputs.resource_type || 'all' }}
       target_key: ${{ inputs.domain == matrix.domain && inputs.target_key || '' }}
@@ -186,6 +197,25 @@ jobs:
     with:
       domain: ${{ matrix.domain }}
       environment: ${{ matrix.env }}
+      runner: ${{ toJSON(matrix.runner) }}
       operation: ${{ github.event_name == 'push' && 'apply' || inputs.operation || 'plan' }}
       resource_type: ${{ inputs.domain == matrix.domain && inputs.resource_type || 'all' }}
       target_key: ${{ inputs.domain == matrix.domain && inputs.target_key || '' }}
+
+  apply-runner-image-consumers:
+    needs: [discover, apply-tier1, apply-tier2]
+    if: ${{ !cancelled() && needs.discover.result == 'success' && needs.discover.outputs.after_image != '[]' && needs.apply-tier2.result == 'success' }}
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.discover.outputs.after_image) }}
+    uses: ./.github/workflows/domain-execute.yml
+    with:
+      domain: ${{ matrix.domain }}
+      environment: ${{ matrix.env }}
+      runner: ${{ toJSON(matrix.runner) }}
+      operation: ${{ github.event_name == 'push' && 'apply' || inputs.operation || 'plan' }}

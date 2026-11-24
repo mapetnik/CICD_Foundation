@@ -1,23 +1,11 @@
 mock_provider "azurerm" {
-  mock_data "azurerm_key_vault_secret" {
-    defaults = { value = "mock-domain-password" }
-  }
-  mock_resource "azurerm_network_interface" {
-    defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/test/providers/Microsoft.Network/networkInterfaces/nic"
-    }
-  }
-  mock_resource "azurerm_windows_virtual_machine" {
-    defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/test/providers/Microsoft.Compute/virtualMachines/vm"
-    }
-  }
+  source = "../../tests/fixtures/provider-mocks/avd-hostpool"
 }
 mock_provider "random" {}
 
 variables {
   name                = "finance"
-  company             = "example"
+  company             = jsondecode(file("../../tests/fixtures/module-identities.json")).company
   environment         = "test"
   region              = "northeurope"
   region_code         = "neu"
@@ -35,11 +23,11 @@ run "gallery_session_hosts" {
       max_session_limit             = 7
       session_hosts = {
         count     = 2
-        subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/test/providers/Microsoft.Network/virtualNetworks/vnet/subnets/hosts"
+        subnet_id = "/subscriptions/${jsondecode(file("../../tests/fixtures/module-identities.json")).subscription}/resourceGroups/test/providers/Microsoft.Network/virtualNetworks/vnet/subnets/hosts"
       }
       image_source = {
         type = "gallery"
-        id   = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/test/providers/Microsoft.Compute/galleries/gallery/images/image/versions/1.0.0"
+        id   = "/subscriptions/${jsondecode(file("../../tests/fixtures/module-identities.json")).subscription}/resourceGroups/test/providers/Microsoft.Compute/galleries/gallery/images/image/versions/1.0.0"
       }
     }
   }
@@ -79,12 +67,12 @@ run "active_directory_session_host" {
       registration_token_expiration = "2027-02-17T00:00:00Z"
       session_hosts = {
         count     = 1
-        subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/test/providers/Microsoft.Network/virtualNetworks/vnet/subnets/hosts"
+        subnet_id = "/subscriptions/${jsondecode(file("../../tests/fixtures/module-identities.json")).subscription}/resourceGroups/test/providers/Microsoft.Network/virtualNetworks/vnet/subnets/hosts"
         join_type = "active_directory"
         active_directory = {
-          domain_name        = "corp.example.com"
-          user               = "join@corp.example.com"
-          password_secret_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/test/providers/Microsoft.KeyVault/vaults/domain-secrets/secrets/join-password"
+          domain_name        = jsondecode(file("../../tests/fixtures/module-identities.json")).join_domain
+          user               = "join@${jsondecode(file("../../tests/fixtures/module-identities.json")).join_domain}"
+          password_secret_id = "/subscriptions/${jsondecode(file("../../tests/fixtures/module-identities.json")).subscription}/resourceGroups/test/providers/Microsoft.KeyVault/vaults/domain-secrets/secrets/join-password"
         }
       }
       image_source = {

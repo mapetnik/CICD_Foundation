@@ -51,7 +51,9 @@ scan() {
     paths(strings) as $p |
     [range(1; $p | length) as $n |
       ($doc | getpath($p[:$n]) | objects | .enabled?)] as $flags |
-    select(($flags | index(false)) == null) |
+    select(if $p[:2] == ["platform_ops", "github_vmss_runners"] then
+      $doc.platform_ops.github_vmss_runners.enabled == true
+    else ($flags | index(false)) == null end) |
     select((($context == "global" or $context == "backend") and ($p[0] == "global" or $p[0] == "tenant") and
       ($context != "backend" or $p[1] == "state_backend")) or ($flags | index(true)) != null) |
     ($doc | getpath($p)) | scan("__[A-Z][A-Z0-9_]*__") as $placeholder |
@@ -74,12 +76,45 @@ for scope in "${scopes[@]}"; do
           else .enabled? == true or any(.[]; enabled) end
         elif type == "array" then any(.[]; enabled)
         else false end;
-      enabled
+      .platform_ops.github_vmss_runners.enabled == true or enabled
     ' <<< "$document" >/dev/null; then
       active=true
       scan "$file" enabled
     fi
   done
+  if [[ "$scope" != tenant && -f "environments/$scope/04-platform-ops.yaml" ]] &&
+    yq -e '.platform_ops.github_vmss_runners.enabled == true' "environments/$scope/04-platform-ops.yaml" >/dev/null; then
+    if [[ -f "environments/$scope/01-network.yaml" && -f "environments/$scope/05-shared-images.yaml" ]]; then
+      if report=$(yq -o=json 'explode(.)' "environments/$scope/"{00-global,01-network,04-platform-ops,05-shared-images}.yaml | jq -se -f scripts/runner-topology.jq); then
+        jq -r '
+          (.rbac_requirements[] | "Cross-subscription \(.resource): \(.target) requires \(.role)"),
+          "Effective Cross-Subscription RBAC still requires the Phase 3B Azure authorization check."
+        ' <<<"$report"
+      else
+        errors=1
+      fi
+    elif ! jq -se '
+      add | .global as $global | .platform_ops.github_vmss_runners.network as $network |
+      ($global.platform_management.budgets.enabled == true) and
+      ($global.contacts.budget_alert_emails | type == "array" and length > 0 and all(.[]; test("^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$"))) and
+      ($global.tags | all(.cost_center, .owner; type == "string" and length > 0 and (test("^__") | not))) and
+      ($global.subscription_id | type == "string" and test("^[0-9a-fA-F-]{36}$") and (gsub("[0-]"; "") | length > 0)) and
+      all({blob:"privatelink.blob.core.windows.net",queue:"privatelink.queue.core.windows.net",
+           table:"privatelink.table.core.windows.net",sites:"privatelink.azurewebsites.net"} | to_entries[];
+        . as $zone |
+        ((try ($network.storage_dns_zone_ids[$zone.key] |
+          capture("^/subscriptions/(?<subscription>[0-9a-fA-F-]{36})/resourceGroups/[^/]+/providers/Microsoft[.]Network/privateDnsZones/(?<name>[^/]+)$";"i")) catch null) // null) as $id |
+        $id != null and $id.name == $zone.value and
+        ($id.subscription | gsub("[0-]"; "") | length > 0) and
+        (($id.subscription | ascii_downcase) == ($global.subscription_id | ascii_downcase) or
+          any($network.cross_subscription_dns_roles[]?;
+            (.subscription_id | ascii_downcase) == ($id.subscription | ascii_downcase) and
+            (.roles | index("Private DNS Zone Contributor") != null and index("Reader") != null))))
+    ' < <(yq -o=json 'explode(.)' "environments/$scope/00-global.yaml" "environments/$scope/04-platform-ops.yaml") >/dev/null; then
+      echo "$scope runner readiness requires an enabled subscription budget, alert mailboxes, cost_center/owner tags and exact private DNS zone IDs. Cross-subscription DNS requires declared Private DNS Zone Contributor and Reader roles." >&2
+      errors=1
+    fi
+  fi
   if [[ "$active" == true ]]; then
     tenant_needed=true
     if [[ "$scope" == tenant ]]; then

@@ -7,3 +7,7 @@ compute_gallery:
       definition_id: "__OFFICE_WORKER_IMAGE_DEFINITION_ID__"
     heavy-dev:
       definition_id: "__HEAVY_DEV_IMAGE_DEFINITION_ID__"
+    github-runner-ubuntu:
+      enabled: false
+      definition_id: "__RUNNER_IMAGE_DEFINITION_ID__"
+      versions: {}

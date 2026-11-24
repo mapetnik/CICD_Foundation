@@ -59,6 +59,13 @@ RESOURCE_GROUP_NAME=$(yq -e -r '.global.state_backend.resource_group_name' "${CO
 STORAGE_ACCOUNT_NAME=$(yq -e -r '.global.state_backend.storage_account_name' "${CONFIG_FILE}")
 CONTAINER_NAME=$(yq -e -r '.global.state_backend.container_name' "${CONFIG_FILE}")
 
+for value in "$RESOURCE_GROUP_NAME" "$STORAGE_ACCOUNT_NAME" "$CONTAINER_NAME"; do
+  if [[ -z "$value" || "$value" == *__* ]]; then
+    echo "Resolve the central state_backend placeholders in ${CONFIG_FILE#"$REPO_ROOT/"} before Terraform initialization." >&2
+    exit 1
+  fi
+done
+
 cat > "${OUTPUT_FILE}" <<EOF
 # GENERATED FILE - do not edit by hand.
 # Produced by scripts/generate-backend-config.sh from ${CONFIG_FILE#"$REPO_ROOT/"}

@@ -7,7 +7,7 @@ locals {
   gallery = merge(
     { for key in try(keys(local.config.avd.gallery_images), []) : key => local.config.avd.gallery_images[key] },
     { for key in try(keys(local.config.compute_gallery.images), []) : key => local.config.compute_gallery.images[key]
-    if try(local.config.compute_gallery.enabled, false) }
+    if try(local.config.compute_gallery.enabled, false) && try(local.config.compute_gallery.images[key].enabled, true) }
   )
   gallery_sources = {
     for key, source in local.image_sources : key => {
@@ -24,6 +24,7 @@ locals {
           version    = version
           definition = split("/", settings.definition_id)
           settings   = settings.versions[version]
+          location   = coalesce(try(settings.versions[version].location, null), try(local.config.global.location, null))
         } if coalesce(try(settings.versions[version].enabled, null), false)
       ]
     ]) : publication.key => publication
@@ -47,13 +48,13 @@ resource "azurerm_shared_image_version" "published" {
   resource_group_name = each.value.definition[4]
   gallery_name        = each.value.definition[8]
   image_name          = each.value.definition[10]
-  location            = each.value.settings.location
+  location            = each.value.location
   managed_image_id    = each.value.settings.managed_image_id
   exclude_from_latest = try(each.value.settings.exclude_from_latest, false)
   tags                = merge(local.tags, try(each.value.settings.tags, {}))
 
   dynamic "target_region" {
-    for_each = toset(try(each.value.settings.target_regions, [each.value.settings.location]))
+    for_each = toset(try(each.value.settings.target_regions, [each.value.location]))
     content {
       name                   = target_region.value
       regional_replica_count = 1

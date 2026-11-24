@@ -2,7 +2,9 @@
 
 platform_ops:
   enabled: false
-  location: westeurope
+  github_vmss_runners:
+    enabled: false
+    suspend_compute: false
   logging:
     enabled: false
     retention_days: 90

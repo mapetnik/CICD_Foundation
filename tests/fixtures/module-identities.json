@@ -1,0 +1,8 @@
+{
+  "company": "example",
+  "subscription": "00000000-0000-0000-0000-000000000000",
+  "runner_subscription": "00000000-0000-0000-0000-000000000001",
+  "join_domain": "corp.example.com",
+  "profile_domain": "example.invalid",
+  "runner_webhook_uri": "https://example.vault.azure.net/secrets/runner-webhook"
+}

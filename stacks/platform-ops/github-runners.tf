@@ -1,0 +1,110 @@
+locals {
+  github_runners         = try(local.settings.github_vmss_runners, null)
+  github_runners_enabled = try(local.github_runners.enabled == true, false)
+  runner_network_backend = try(local.config.global.state_backend, {})
+  runner_subnet_parts    = split(".", try(local.github_runners.network.runner_subnet_ref, ""))
+  functions_subnet_parts = split(".", try(local.github_runners.network.functions_subnet_ref, ""))
+  endpoints_subnet_parts = split(".", try(local.github_runners.network.private_endpoint_subnet_ref, ""))
+  runner_dns_ref         = try(local.github_runners.network.private_dns_zone_ref, null)
+  runner_networks = local.github_runners_enabled ? merge(
+    data.terraform_remote_state.runner_network[0].outputs.networks,
+    try(data.terraform_remote_state.runner_network[0].outputs.external_runner_spokes, {})
+  ) : {}
+  runner_tags = merge(local.tags, {
+    workload    = "github-vmss-runners"
+    environment = var.environment
+  })
+}
+
+data "terraform_remote_state" "runner_network" {
+  count   = local.github_runners_enabled ? 1 : 0
+  backend = "azurerm"
+  config = {
+    resource_group_name  = local.runner_network_backend.resource_group_name
+    storage_account_name = local.runner_network_backend.storage_account_name
+    container_name       = local.runner_network_backend.container_name
+    key                  = var.environment == "prod" ? "greenfield/network.tfstate" : "greenfield/${var.environment}/network.tfstate"
+    use_oidc             = true
+    use_azuread_auth     = true
+  }
+}
+
+resource "azurerm_resource_group" "github_runners" {
+  count    = local.github_runners_enabled ? 1 : 0
+  name     = "${local.tenant.naming_standards.prefixes.resource_group}-${local.suffix}-github-runners"
+  location = local.location
+  tags     = local.runner_tags
+
+  lifecycle {
+    precondition {
+      condition     = local.logging && try(local.config.compute_gallery.enabled, false)
+      error_message = "The runner pool requires existing platform logging and an enabled Compute Gallery configuration."
+    }
+    precondition {
+      condition     = alltrue([for parts in [local.runner_subnet_parts, local.functions_subnet_parts, local.endpoints_subnet_parts] : length(parts) == 4])
+      error_message = "Use subnet references of the form spokes.region.spoke.subnet for the runner, Functions, and private endpoints."
+    }
+    precondition {
+      condition = try(
+        local.runner_dns_ref != null && local.settings.subscription_budget.enabled == true &&
+        length(local.budget_contacts) > 0 &&
+        alltrue([for tag in ["cost_center", "owner"] : trimspace(local.config.global.tags[tag]) != "" && !strcontains(local.config.global.tags[tag], "__")]) &&
+        can(regex("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$", local.config.global.subscription_id)) &&
+        trim(local.config.global.subscription_id, "0-") != "" &&
+        local.github_runners.monitoring.vm_sku_hourly_eur > 0, false
+      )
+      error_message = "Runner activation requires a valid subscription, Platform Ops budget, alert mailbox, cost tags and hourly rate."
+    }
+  }
+}
+
+module "github_vmss_runners" {
+  count  = local.github_runners_enabled ? 1 : 0
+  source = "../../modules/github-vmss-runners"
+
+  pool = {
+    name            = "vmss-${local.suffix}-github"
+    location        = local.location
+    resource_group  = azurerm_resource_group.github_runners[0].name
+    source_image_id = "${local.config.compute_gallery.images[local.github_runners.image_key].definition_id}/versions/${local.github_runners.image_version}"
+    subnet_id       = local.runner_networks[join(".", slice(local.runner_subnet_parts, 0, 3))].subnet_ids[local.runner_subnet_parts[3]]
+    tags            = local.runner_tags
+  }
+
+  functions = {
+    subnet_id           = local.runner_networks[join(".", slice(local.functions_subnet_parts, 0, 3))].subnet_ids[local.functions_subnet_parts[3]]
+    endpoint_subnet_id  = local.runner_networks[join(".", slice(local.endpoints_subnet_parts, 0, 3))].subnet_ids[local.endpoints_subnet_parts[3]]
+    storage_dns_zones   = data.terraform_remote_state.runner_network[0].outputs.private_dns_zones[local.runner_dns_ref]
+    webhook_secret_uri  = local.github_runners.github.webhook_secret_uri
+    repository_id       = local.github_runners.github.repository_id
+    installation_id     = local.github_runners.github.installation_id
+    workspace_id        = try(module.logging[0].log_analytics_workspace_id, null)
+    diagnostics_enabled = true
+    control_settings = merge(try(local.github_runners.runtime_app_settings, {}), {
+      RUNNER_MAX_INSTANCES         = tostring(try(local.github_runners.max_instances, 5))
+      RUNNER_DRAIN_TIMEOUT_MINUTES = tostring(try(local.github_runners.drain_timeout_minutes, 60))
+    })
+  }
+}
+
+resource "azurerm_management_lock" "github_runners" {
+  count      = local.github_runners_enabled ? 1 : 0
+  name       = "runner-pool-drain-required"
+  scope      = azurerm_resource_group.github_runners[0].id
+  lock_level = "CanNotDelete"
+  notes      = "Runner pool protection is owned by the authorized administration path."
+
+  depends_on = [
+    module.github_vmss_runners,
+    azurerm_application_insights_workbook.github_runners,
+    azurerm_monitor_scheduled_query_rules_alert_v2.github_runners,
+  ]
+}
+
+output "github_runner_function_principal_ids" {
+  value = try(module.github_vmss_runners[0].function_principal_ids, {})
+}
+
+output "github_runner_deployment_targets" {
+  value = try(module.github_vmss_runners[0].deployment_targets, null)
+}

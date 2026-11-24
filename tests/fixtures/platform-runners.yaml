@@ -1,0 +1,41 @@
+global:
+  company_code: example
+  tenant_id: "00000000-0000-0000-0000-000000000000"
+  subscription_id: "00000000-0000-0000-0000-000000000001"
+  tags: { cost_center: ci, owner: platform }
+  location: westeurope
+  contacts:
+    budget_alert_emails: [costs@example.org]
+  state_backend:
+    resource_group_name: rg-state
+    storage_account_name: strepostate
+    container_name: tfstate
+platform_ops:
+  enabled: true
+  logging:
+    enabled: true
+  subscription_budget:
+    enabled: true
+  github_vmss_runners:
+    enabled: true
+    suspend_compute: true
+    vm_size: Standard_D4ds_v5
+    image_key: github-runner-ubuntu
+    image_version: "1.0.0"
+    monitoring:
+      vm_sku_hourly_eur: 0.2442
+    network:
+      runner_subnet_ref: spokes.westeurope.spoke.runner
+      functions_subnet_ref: spokes.westeurope.spoke.functions
+      private_endpoint_subnet_ref: spokes.westeurope.spoke.endpoints
+      private_dns_zone_ref: runner
+    github:
+      webhook_secret_uri: https://example.vault.azure.net/secrets/runner-webhook
+      repository_id: 1
+      installation_id: 2
+compute_gallery:
+  enabled: true
+  images:
+    github-runner-ubuntu:
+      enabled: true
+      definition_id: "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-images/providers/Microsoft.Compute/galleries/gallery/images/ubuntu"

@@ -1,0 +1,86 @@
+"""Minimal GitHub REST adapter for the runner runtime."""
+
+import json
+import time
+from urllib.error import HTTPError
+from urllib.parse import quote
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+
+class NoRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class GithubRunnerAPI:
+    def __init__(self, org, repository, runner_group_id, token):
+        self.org = quote(org, safe="")
+        self.repository = quote(repository, safe="")
+        self.runner_group_id = int(runner_group_id)
+        self.token = token
+        self.http = build_opener(NoRedirects())
+
+    def _request(self, method, path, payload=None):
+        data = json.dumps(payload).encode("utf-8") if payload is not None else None
+        request = Request(
+            f"https://api.github.com{path}",
+            data=data,
+            method=method,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "Authorization": f"Bearer {self.token()}",
+                "Content-Type": "application/json",
+                "User-Agent": "cicd-foundation-runner-runtime",
+                "X-GitHub-Api-Version": "2026-03-10",
+            },
+        )
+        with self.http.open(request, timeout=10) as response:
+            return None if response.status == 204 else json.load(response)
+
+    def generate_jit_config(self, name):
+        return self._request("POST", f"/orgs/{self.org}/actions/runners/generate-jitconfig", {
+            "name": name,
+            "runner_group_id": self.runner_group_id,
+            "labels": ["self-hosted", "linux", "azure-private"],
+            "work_folder": "_work",
+        })
+
+    def get_job(self, job_id):
+        return self._request("GET", f"/repos/{self.org}/{self.repository}/actions/jobs/{int(job_id)}")
+
+    def delete_runner_if_present(self, runner_id):
+        try:
+            self._request("DELETE", f"/orgs/{self.org}/actions/runners/{int(runner_id)}")
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+
+    def group_runner_count(self):
+        path = f"/orgs/{self.org}/actions/runner-groups/{self.runner_group_id}/runners?per_page=1"
+        return int(self._request("GET", path)["total_count"])
+
+
+class InstallationToken:
+    def __init__(self, app_id, installation_id, key):
+        self.app_id = int(app_id)
+        self.installation_id = int(installation_id)
+        self.key = key
+        self.http = build_opener(NoRedirects())
+
+    def app_jwt(self):
+        import jwt
+        now = int(time.time())
+        return jwt.encode({"iss": str(self.app_id), "iat": now - 30, "exp": now + 480},
+                          self.key, algorithm="RS256")
+
+    def __call__(self):
+        token = self.app_jwt()
+        request = Request(
+            f"https://api.github.com/app/installations/{self.installation_id}/access_tokens",
+            data=b"{}", method="POST", headers={
+                "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2026-03-10", "Content-Type": "application/json",
+            },
+        )
+        with self.http.open(request, timeout=10) as response:
+            return json.load(response)["token"]

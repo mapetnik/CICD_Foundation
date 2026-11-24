@@ -1,0 +1,96 @@
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[2]
+BASH = os.environ.get("BASH", "bash")
+
+
+class RunnerRoutingTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        (self.root / "scripts").mkdir()
+        shutil.copy(ROOT / "scripts/verify-live-readiness.sh", self.root / "scripts")
+        for scope in ("test", "prod"):
+            (self.root / "environments" / scope).mkdir(parents=True)
+
+    def config(self, scope, enabled, suspended):
+        (self.root / "environments" / scope / "04-platform-ops.yaml").write_text(
+            "platform_ops:\n  enabled: false\n  github_vmss_runners:\n"
+            f"    enabled: {str(enabled).lower()}\n"
+            f"    suspend_compute: {str(suspended).lower()}\n"
+            "    image_version: __RUNNER_IMAGE_VERSION__\n",
+            encoding="utf-8",
+        )
+
+    def test_resolver_uses_private_group_only_for_active_configuration(self):
+        self.config("test", True, False)
+        self.config("prod", True, True)
+        result = subprocess.run(
+            [BASH, str(ROOT / "scripts/resolve-domain-runners.sh")],
+            cwd=self.root, text=True, capture_output=True, check=True,
+        )
+        self.assertEqual(json.loads(result.stdout), {
+            "tenant": "ubuntu-latest",
+            "prod": "ubuntu-latest",
+            "test": {"group": "cicd-foundation-test", "labels": ["self-hosted", "linux", "azure-private"]},
+        })
+
+    def test_readiness_checks_runner_placeholders_only_when_enabled(self):
+        (self.root / "environments/tenant").mkdir()
+        (self.root / "environments/tenant/00-tenant-global.yaml").write_text("global: {}\n")
+        (self.root / "environments/test/00-global.yaml").write_text("global: {}\n")
+        command = """
+az() { echo '{"azure-cli":"2.30.0"}'; }
+terraform() { echo '{"terraform_version":"1.9.5"}'; }
+source ./scripts/verify-live-readiness.sh test
+"""
+        for enabled in (False, True):
+            with self.subTest(enabled=enabled):
+                self.config("test", enabled, False)
+                result = subprocess.run([BASH, "-c", command], cwd=self.root, text=True, capture_output=True)
+                self.assertEqual(result.returncode, int(enabled), result.stderr)
+                self.assertEqual("__RUNNER_IMAGE_VERSION__" in result.stderr, enabled)
+
+    def test_enabled_runner_requires_budget_cost_tags_and_cross_subscription_dns_roles(self):
+        (self.root / "environments/tenant").mkdir()
+        (self.root / "environments/tenant/00-tenant-global.yaml").write_text("global: {}\n")
+        subscription = "11111111-1111-1111-1111-111111111111"
+        dns_subscription = "22222222-2222-2222-2222-222222222222"
+        global_path = self.root / "environments/test/00-global.yaml"
+        settings_path = self.root / "environments/test/04-platform-ops.yaml"
+        global_config = {"global": {
+            "subscription_id": subscription,
+            "tags": {"cost_center": "ci", "owner": "platform"},
+            "platform_management": {"budgets": {"enabled": True}},
+            "contacts": {"budget_alert_emails": ["costs@example.org"]},
+        }}
+        zones = {service: f"/subscriptions/{dns_subscription}/resourceGroups/dns/providers/Microsoft.Network/privateDnsZones/{zone}"
+                 for service, zone in {
+                     "blob": "privatelink.blob.core.windows.net", "queue": "privatelink.queue.core.windows.net",
+                     "table": "privatelink.table.core.windows.net", "sites": "privatelink.azurewebsites.net",
+                 }.items()}
+        config = {"platform_ops": {"enabled": True, "github_vmss_runners": {
+            "enabled": True, "suspend_compute": False,
+            "network": {"storage_dns_zone_ids": zones},
+        }}}
+        command = """
+az() { echo '{"azure-cli":"2.30.0"}'; }
+terraform() { echo '{"terraform_version":"1.9.5"}'; }
+source ./scripts/verify-live-readiness.sh test
+"""
+        global_path.write_text(json.dumps(global_config), encoding="utf-8")
+        for authorized in (False, True):
+            config["platform_ops"]["github_vmss_runners"]["network"]["cross_subscription_dns_roles"] = [
+                {"subscription_id": dns_subscription, "roles": ["Private DNS Zone Contributor", "Reader"]}
+            ] if authorized else []
+            settings_path.write_text(json.dumps(config), encoding="utf-8")
+            result = subprocess.run([BASH, "-c", command], cwd=self.root, text=True, capture_output=True)
+            self.assertEqual(result.returncode, int(not authorized), result.stderr)
