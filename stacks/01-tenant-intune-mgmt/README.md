@@ -5,15 +5,15 @@ Pushes JSON-defined Microsoft Intune configuration to Microsoft Graph via
 
 | Template                      | Graph endpoint                                                              | Purpose                                             | Required Graph permission |
 | ------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------- |
-| `compliance-w11.json`         | `deviceManagement/deviceCompliancePolicies`                                 | Requires BitLocker, firewall, antivirus — backs the "require compliant device" Conditional Access policy in `00-tenant-identity-sec` | `DeviceManagementConfiguration.ReadWrite.All` |
+| `compliance-w11.json`         | `deviceManagement/deviceCompliancePolicies`                                 | Requires BitLocker, firewall, antivirus - backs the "require compliant device" Conditional Access policy in `00-tenant-identity-sec` | `DeviceManagementConfiguration.ReadWrite.All` |
 | `update-ring-w365.json`       | `deviceManagement/deviceConfigurations`                                     | Windows Update for Business ring for Cloud PCs       | `DeviceManagementConfiguration.ReadWrite.All` |
 | `security-baseline.json`      | `deviceManagement/groupPolicyConfigurations`                                | OS hardening baseline                                | `DeviceManagementConfiguration.ReadWrite.All` |
 | `w365-provisioning.json`      | `deviceManagement/virtualEndpoint/provisioningPolicies`                     | W365 image + domain-join configuration               | `CloudPC.ReadWrite.All` (this is a `virtualEndpoint` resource, governed by the CloudPC permission family, not `DeviceManagementConfiguration.*`) |
 
 There is no `azurerm_*` (or stable `azuread_*`) Terraform resource for
-these `deviceManagement/*` object types, so — following the same pattern
+these `deviceManagement/*` object types, so - following the same pattern
 used for the Windows 365 Azure Network Connection in
-`modules/mw-w365` — each is pushed via `az rest` from a
+`modules/mw-w365` - each is pushed via `az rest` from a
 `null_resource`/`local-exec` provisioner, re-triggered whenever the
 template file's content hash changes.
 
@@ -30,7 +30,7 @@ updating the existing one. Before merging a change to any file under
 `modules/ep-intune-policies/templates/`, check the `terraform plan` diff
 and the Intune portal, and manually delete/retire the superseded object
 if necessary. This is a known limitation of the `null_resource` + CLI
-approach — if this becomes painful, consider the Microsoft-maintained
+approach - if this becomes painful, consider the Microsoft-maintained
 `microsoft/terraform-provider-m365` (or similar) provider as a native
 alternative in the future.
 
@@ -44,9 +44,9 @@ disable a template.
 
 The service principal used by the CD pipeline needs:
 
-- `DeviceManagementConfiguration.ReadWrite.All` — for the `compliance-w11`,
+- `DeviceManagementConfiguration.ReadWrite.All` - for the `compliance-w11`,
   `update-ring-w365`, and `security-baseline` templates.
-- `CloudPC.ReadWrite.All` — for the `w365-provisioning` template, since
+- `CloudPC.ReadWrite.All` - for the `w365-provisioning` template, since
   `deviceManagement/virtualEndpoint/*` is a CloudPC resource, not a
   `deviceManagementConfiguration` one.
 

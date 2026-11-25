@@ -2,12 +2,11 @@
 
 from ipaddress import ip_address, ip_network
 from itertools import combinations
-from pathlib import Path
 import re
 import sys
 from urllib.parse import urlsplit
 
-import yaml
+from environment_config import load_config
 
 
 MODES = {"none", "nat_gateway", "azure_firewall", "nva"}
@@ -190,6 +189,17 @@ def validate_egress(vnet):
 def validate_hub(hub):
     subnets = hub["subnets"]
     prefixes = [prefix for subnet in subnets.values() for prefix in subnet["address_prefixes"]]
+    planned_prefixes = prefixes + [
+        config[key]
+        for service, keys in (
+            ("firewall", ("subnet_prefix", "management_subnet_prefix")),
+            ("nva", ("subnet_prefix",)),
+            ("vpn_gateway", ("subnet_prefix",)),
+        )
+        for config in [hub.get(service) or {}]
+        for key in keys if config.get(key)
+    ]
+    check_cidrs(hub["address_space"], planned_prefixes)
     for service in (*SERVICES.values(), "vpn_gateway"):
         config = hub.get(service, {"enabled": False})
         if type(config["enabled"]) is not bool:
@@ -199,7 +209,7 @@ def validate_hub(hub):
         if service == "nat_gateway":
             public_ips, idle = config["public_ip_count"], config["idle_timeout_minutes"]
             if type(public_ips) is not int or not 1 <= public_ips <= 16 or type(idle) is not int or not 4 <= idle <= 120:
-                raise ValueError("NAT requires 1–16 public IPs and 4–120 idle minutes")
+                raise ValueError("NAT requires 1-16 public IPs and 4-120 idle minutes")
             if not set(config["subnet_keys"]) <= subnets.keys():
                 raise ValueError("NAT subnet_keys must reference local hub subnets")
             continue
@@ -248,6 +258,9 @@ def validate_hub(hub):
 
 
 def validate_spoke(spoke, region, hubs):
+    check_cidrs(spoke["address_space"], [
+        prefix for subnet in spoke["subnets"].values() for prefix in subnet["address_prefixes"]
+    ])
     mode = spoke["egress_mode"]
     if mode not in MODES:
         raise ValueError("Invalid spoke egress_mode")
@@ -265,7 +278,18 @@ def validate_spoke(spoke, region, hubs):
 
 
 def main(path):
-    network = yaml.safe_load(Path(path).read_text(encoding="utf-8"))["network"]
+    document = load_config(path)
+    network = document["network"]
+    compute = document.get("compute_vms", {})
+    if compute:
+        controllers = compute["domain_controllers"]
+        management = compute["management_hosts"]
+        if controllers.keys() & management.keys():
+            raise ValueError("Compute VM names must be unique across both configuration files")
+        if any(vm["role"] != "domain_controller" for vm in controllers.values()) or any(
+                vm["role"] != "windows_server" for vm in management.values()):
+            raise ValueError("Place VMs in the fragment that matches their role")
+        network = network | {"virtual_machines": controllers | management}
     try:
         validate_virtual_machines(network)
     except (KeyError, TypeError, ValueError) as exc:
@@ -280,7 +304,14 @@ def main(path):
                 explicit = "egress_mode" in vnet or any(k in vnet for k in (*SERVICES.values(), "vpn_gateway"))
                 if "egress" in vnet or explicit:
                     try:
-                        if explicit and any(not re.fullmatch(CAF_SUBNET, name) for name in vnet["subnets"]):
+                        bastion = vnet["subnets"].get("AzureBastionSubnet")
+                        if bastion is not None:
+                            prefixes = [ip_network(prefix) for prefix in bastion["address_prefixes"]]
+                            if kind != "hubs" or len(prefixes) != 1 or prefixes[0].version != 4 or prefixes[0].prefixlen > 26:
+                                raise ValueError("AzureBastionSubnet requires one IPv4 prefix of /26 or larger in a hub")
+                        if explicit and any(
+                            not re.fullmatch(CAF_SUBNET, name) and name != "AzureBastionSubnet" for name in vnet["subnets"]
+                        ):
                             raise ValueError("Workload subnet names must use the CAF -snet- convention; Azure service subnets are created separately")
                         if kind == "hubs" and explicit:
                             validate_hub(vnet)

@@ -1,7 +1,7 @@
 name: Security Scan
 
 # Static security/compliance scanning, independent of whether any stack
-# actually changed — also runs nightly to catch newly published
+# actually changed - also runs nightly to catch newly published
 # advisories against unchanged code (e.g. a provider CVE).
 
 on:

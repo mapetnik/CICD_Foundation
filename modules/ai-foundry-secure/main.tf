@@ -25,10 +25,44 @@ resource "azurerm_search_service" "this" {
   location                     = var.location
   sku                          = var.search_sku
   local_authentication_enabled = false
+  semantic_search_sku          = var.search_semantic_sku
 
   public_network_access_enabled = false
 
+  identity {
+    type = "SystemAssigned"
+  }
+
   tags = var.tags
+}
+
+resource "azurerm_role_assignment" "search_index_reader" {
+  for_each             = var.search_enabled ? var.search_index_reader_principal_ids : toset([])
+  scope                = azurerm_search_service.this[0].id
+  role_definition_name = "Search Index Data Reader"
+  principal_id         = each.value
+}
+
+resource "azurerm_monitor_diagnostic_setting" "search" {
+  count                      = var.search_enabled && var.search_diagnostics_enabled ? 1 : 0
+  name                       = "search-operations"
+  target_resource_id         = azurerm_search_service.this[0].id
+  log_analytics_workspace_id = var.search_log_analytics_workspace_id
+
+  enabled_log {
+    category = "OperationLogs"
+  }
+
+  enabled_metric {
+    category = "AllMetrics"
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.search_log_analytics_workspace_id != null
+      error_message = "Supply a Log Analytics workspace ID when Search diagnostics are enabled."
+    }
+  }
 }
 
 resource "azurerm_private_dns_zone" "openai" {

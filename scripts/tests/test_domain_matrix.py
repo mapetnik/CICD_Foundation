@@ -19,6 +19,7 @@ class DomainMatrixTest(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / "scripts").mkdir()
         (self.root / "environments").mkdir()
+        shutil.copy(ROOT / "scripts/environment_config.py", self.root / "scripts")
         shutil.copy(ROOT / "scripts" / "domain-matrix.sh", self.root / "scripts")
         self.config = {
             "global": {"environment": "prod"},
@@ -46,14 +47,19 @@ class DomainMatrixTest(unittest.TestCase):
         folder = self.root / "environments" / environment
         folder.mkdir(exist_ok=True)
         config = self.config if config is None else config
-        for index, section in ((0, "global"), (1, "network"), (2, "platform-ops"), (4, "avd"), (5, "w365")):
-            (folder / f"{index:02}-{section}.yaml").write_text(
+        for section, location in {
+            "global": "00-global.yaml",
+            "network": "01-network/01-hubs.yaml",
+            "platform-ops": "02-platform-ops/02-governance-guardrails.yaml",
+            "avd": "06-avd/01-hostpools.yaml",
+            "w365": "07-w365/00-provisioning-policies.yaml",
+            "compute_gallery": "03-shared-images/00-compute-gallery.yaml",
+        }.items():
+            target = folder / location
+            target.parent.mkdir(exist_ok=True)
+            target.write_text(
                 yaml.safe_dump({section.replace("-", "_"): config.get(section, {"enabled": False})}), encoding="utf-8"
             )
-        (folder / "03-shared-images.yaml").write_text(
-            yaml.safe_dump({"compute_gallery": config.get("compute_gallery", {"enabled": False})}),
-            encoding="utf-8",
-        )
 
     def matrix(self, *args):
         output = subprocess.check_output(
@@ -113,7 +119,7 @@ class DomainMatrixTest(unittest.TestCase):
         })
 
     def test_test_environment_change_is_isolated(self):
-        test_config = self.root / "environments" / "test" / "05-w365.yaml"
+        test_config = self.root / "environments" / "test" / "07-w365/00-provisioning-policies.yaml"
         data = yaml.safe_load(test_config.read_text(encoding="utf-8"))
         data["w365"] = {"eastus": {"policy": {"enabled": True}}}
         test_config.write_text(yaml.safe_dump(data), encoding="utf-8")
@@ -149,7 +155,7 @@ class DomainMatrixTest(unittest.TestCase):
         })
 
     def test_enabled_matrix_includes_shared_images_without_a_host_pool(self):
-        test = self.root / "environments" / "test" / "03-shared-images.yaml"
+        test = self.root / "environments" / "test" / "03-shared-images/00-compute-gallery.yaml"
         test.write_text("compute_gallery: {enabled: true}\n", encoding="utf-8")
         self.commit("enable shared gallery")
         self.assertEqual(self.matrix("--base", self.base), {

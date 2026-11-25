@@ -1,0 +1,27 @@
+# ==============================================================================
+# === TEST - AVD / WORKSPACES (STACK: 04-avd)                                ===
+# === Purpose: Defines workspaces settings.                                  ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. Workspaces Settings                                                 ---
+# ------------------------------------------------------------------------------
+avd:
+  workspaces:
+    # ------------------------------------------------------------------------------
+    # --- 2. West Europe                                                         ---
+    # ------------------------------------------------------------------------------
+    westeurope:
+      ws-finance:
+        enabled: false # Resource switch | Options: false, true
+        friendly_name: Finance Workspace # Display label | Options: descriptive user-facing text
+        appgroup_refs: [ag-finance] # Workspace feed groups | Options: list of app group keys
+
+    # ------------------------------------------------------------------------------
+    # --- 3. North Europe                                                        ---
+    # ------------------------------------------------------------------------------
+    northeurope:
+      ws-finance:
+        enabled: false # Resource switch | Options: false, true
+        friendly_name: Finance Workspace # Display label | Options: descriptive user-facing text
+        appgroup_refs: [ag-finance] # Workspace feed groups | Options: list of app group keys

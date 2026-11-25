@@ -14,7 +14,7 @@ variables {
 run "none_allocates_no_egress" {
   command = plan
   variables {
-    egress = { mode = "none", nva = { subnet_name = "reserved", subnet_cidr = "10.10.2.192/27" } }
+    egress = { mode = "none", nva = { subnet_name = "reserved", subnet_cidr = "10.12.9.0/27" } }
   }
   assert {
     condition     = output.egress_next_hop_ip == null && output.firewall_id == null && output.nva_id == null && length(azurerm_nat_gateway.egress) == 0
@@ -40,9 +40,9 @@ run "firewall_builds_policy_and_default_route" {
       mode         = "azure_firewall"
       subnet_names = ["workload"]
       azure_firewall = {
-        subnet_cidr = "10.10.2.192/26"
+        subnet_cidr = "10.12.9.0/26"
         egress_fqdn_allowlist = {
-          github = { source_cidrs = ["10.10.2.160/27"], fqdns = ["api.github.com"] }
+          github = { source_cidrs = ["10.12.4.0/24"], fqdns = ["api.github.com"] }
         }
       }
     }
@@ -64,11 +64,11 @@ run "nva_ha_has_forwarding_and_internal_lb" {
       nva = {
         vendor           = "fortigate"
         subnet_name      = "appliance"
-        subnet_cidr      = "10.10.2.192/27"
+        subnet_cidr      = "10.12.9.0/27"
         vm_size          = "Standard_D2s_v5"
         admin_username   = "appliance"
         ssh_public_key   = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJemm1rngcanplDMwLBEzAeDpv2H2nOliUwKFpu0ayWC"
-        source_cidrs     = ["10.10.2.160/27"]
+        source_cidrs     = ["10.12.4.0/24"]
         image            = { publisher = "fortinet", offer = "fortinet_fortigate-vm_v5", sku = "fortinet_fg-vm", version = "7.4.0" }
         marketplace_plan = { publisher = "fortinet", product = "fortinet_fortigate-vm_v5", name = "fortinet_fg-vm" }
         ha               = { probe_port = 8008 }
@@ -79,7 +79,7 @@ run "nva_ha_has_forwarding_and_internal_lb" {
     condition = (length(azurerm_linux_virtual_machine.nva) == 2 &&
       alltrue([for nic in azurerm_network_interface.nva : nic.ip_forwarding_enabled]) &&
       azurerm_lb_rule.nva[0].protocol == "All" &&
-      one(azurerm_route_table.egress[0].route).next_hop_in_ip_address == "10.10.2.198" &&
+      one(azurerm_route_table.egress[0].route).next_hop_in_ip_address == "10.12.9.6" &&
     length(azurerm_subnet_nat_gateway_association.nva) == 1)
     error_message = "HA NVA must route to the internal frontend and use IP-forwarding backend NICs."
   }
@@ -103,8 +103,8 @@ run "small_firewall_subnet_is_rejected" {
     egress = {
       mode = "azure_firewall"
       azure_firewall = {
-        subnet_cidr           = "10.10.2.192/27"
-        egress_fqdn_allowlist = { github = { source_cidrs = ["10.10.2.160/27"], fqdns = ["api.github.com"] } }
+        subnet_cidr           = "10.12.9.0/27"
+        egress_fqdn_allowlist = { github = { source_cidrs = ["10.12.4.0/24"], fqdns = ["api.github.com"] } }
       }
     }
   }

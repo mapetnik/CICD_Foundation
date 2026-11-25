@@ -7,7 +7,7 @@
 # payload to disk via the local provider (avoids shell quoting issues),
 # then POST it with a triggers-hash-gated null_resource.
 #
-# NOTE: these are creates, not idempotent upserts — re-running `apply`
+# NOTE: these are creates, not idempotent upserts - re-running `apply`
 # after a manual change in the Intune portal, or after changing a
 # template's content, will create a *new* object rather than updating the
 # existing one, since the Graph API's deviceManagement/* collections are
@@ -23,7 +23,7 @@ locals {
     update-ring-w365 = {
       # Rendered from templates/update-ring-w365.json.tpl via
       # local_file.update_ring_w365_payload below, injecting the caller's
-      # feature_updates_deferral_days — NOT the raw .tpl file.
+      # feature_updates_deferral_days - NOT the raw .tpl file.
       file     = local_file.update_ring_w365_payload.filename
       endpoint = "https://graph.microsoft.com/beta/deviceManagement/deviceConfigurations"
     }

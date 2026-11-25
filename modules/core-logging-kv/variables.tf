@@ -1,5 +1,5 @@
 variable "resource_group_name" {
-  description = "Name of the resource group these resources are created in. Not created by this module — the calling stack owns the resource group."
+  description = "Name of the resource group these resources are created in. Not created by this module - the calling stack owns the resource group."
   type        = string
 }
 

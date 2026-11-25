@@ -3,7 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
-for tool in git yq jq; do
+for tool in git python yq jq; do
   command -v "$tool" >/dev/null || { echo "ERROR: $tool is required." >&2; exit 1; }
 done
 
@@ -11,10 +11,17 @@ declare -A selected
 select_domain() {
   selected["$1/$2"]=true
 }
+head_config() {
+  python scripts/environment_config.py --git-ref HEAD "environments/$1"
+}
 select_runner_network() {
-  local env="$1"
-  if git show "HEAD:environments/$env/02-platform-ops.yaml" 2>/dev/null |
-    yq -o=json '.' | jq -e '(.platform_ops.github_vmss_runners | .enabled == true and .network.private_dns_zone_ref != null) or (.platform_ops | .enabled == true and .ai.enabled == true and .ai.private_endpoint_subnet_ref != null)' >/dev/null; then
+  local env="$1" config
+  config=$(head_config "$env")
+  if jq -e '
+    (.platform_ops.github_vmss_runners | .enabled == true and .network.private_dns_zone_ref != null) or
+    (.platform_ops | .enabled == true and .ai.enabled == true and .ai.private_endpoint_subnet_ref != null) or
+    any(.compute_vms[]?[]?; .enabled == true)
+  ' <<<"$config" >/dev/null; then
     select_domain "$env" network
   fi
 }
@@ -30,21 +37,21 @@ select_all() {
 
 select_enabled() {
   local env="$1" entry config
+  config=$(head_config "$env")
   select_runner_network "$env"
-  for entry in 01-network:network 04-avd:avd 05-w365:w365 02-platform-ops:platform-ops; do
-    config="environments/$env/${entry%%:*}.yaml"
-    if git show "HEAD:$config" | yq -o=json 'explode(.)' | jq -e '
-      if has("platform_ops") then .platform_ops.enabled == true
-      else any(.. | objects; .enabled? == true) end' >/dev/null; then
+  for entry in network:network avd:avd w365:w365 platform_ops:platform-ops; do
+    if jq -e --arg key "${entry%%:*}" '
+      .[$key] |
+      if $key == "platform_ops" then .enabled == true
+      else any(.. | objects; .enabled? == true) end
+    ' <<<"$config" >/dev/null; then
       select_domain "$env" "${entry#*:}"
     fi
   done
-  config="environments/$env/00-global.yaml"
-  if git show "HEAD:$config" | yq -o=json '.' | jq -e '.global.platform_management.budgets.enabled == true' >/dev/null; then
-    select_domain "$env" platform-ops
-  fi
-  config="environments/$env/03-shared-images.yaml"
-  if git show "HEAD:$config" | yq -o=json '.' | jq -e '.compute_gallery.enabled == true' >/dev/null; then
+  if jq -e '
+    .global.platform_management.budgets.enabled == true or .compute_gallery.enabled == true or
+    any(.compute_vms[]?[]?; .enabled == true)
+  ' <<<"$config" >/dev/null; then
     select_domain "$env" platform-ops
   fi
 }
@@ -84,29 +91,38 @@ case "${1:-}" in
             fi
             continue
             ;;
+          environments/test/02-platform-ops/*|environments/prod/02-platform-ops/*|\
+          environments/test/04-compute-vms/*|environments/prod/04-compute-vms/*|\
+          environments/test/05-ai-services/*|environments/prod/05-ai-services/*|\
           environments/test/02-platform-ops.yaml|environments/prod/02-platform-ops.yaml)
             env=${path#environments/}
             select_runner_network "${env%%/*}"
             domain=platform-ops ;;
-          environments/test/01-network.yaml|environments/prod/01-network.yaml)
+          environments/test/01-network*|environments/prod/01-network*)
             env=${path#environments/}
             env=${env%%/*}
-            if git show "HEAD:environments/$env/02-platform-ops.yaml" | yq -e '.platform_ops.github_vmss_runners.enabled == true' >/dev/null 2>&1; then
+            config=$(head_config "$env")
+            if jq -e '.platform_ops.github_vmss_runners.enabled == true or
+              (.platform_ops.enabled == true and .platform_ops.ai.enabled == true) or
+              any(.compute_vms[]?[]?; .enabled == true)' <<<"$config" >/dev/null; then
               select_domain "$env" platform-ops
             fi
             domain=network ;;
-          environments/test/03-shared-images.yaml|environments/prod/03-shared-images.yaml)
+          environments/test/03-shared-images*|environments/prod/03-shared-images*)
             env=${path#environments/}
             env=${env%%/*}
             domain=platform-ops ;;
-          environments/test/04-avd.yaml|environments/prod/04-avd.yaml) domain=avd ;;
-          environments/test/05-w365.yaml|environments/prod/05-w365.yaml) domain=w365 ;;
-          stacks/02-network/*|modules/isolated-hub/*|modules/net-hub-boundary/*|modules/domain-network-*/*|modules/virtual-machine/*) domain=network ;;
+          environments/test/06-avd/*|environments/prod/06-avd/*|environments/test/04-avd.yaml|environments/prod/04-avd.yaml) domain=avd ;;
+          environments/test/07-w365/*|environments/prod/07-w365/*|environments/test/05-w365.yaml|environments/prod/05-w365.yaml) domain=w365 ;;
+          stacks/02-network/*|modules/isolated-hub/*|modules/net-hub-boundary/*|modules/domain-network-*/*) domain=network ;;
+          modules/virtual-machine/*)
+            for env in test prod; do select_domain "$env" network; select_domain "$env" platform-ops; done
+            continue ;;
           stacks/04-avd/*|modules/domain-avd-hostpool/*|modules/domain-avd-appgroup/*|modules/domain-avd-workspace/*|modules/mw-fslogix/*) domain=avd ;;
           stacks/05-w365/*|modules/domain-w365-policy/*|modules/mw-w365/*) domain=w365 ;;
           stacks/03-platform-ops/*|modules/core-logging-kv/*|modules/core-governance/*|modules/core-operations/*|modules/ai-foundry-secure/*|modules/github-vmss-runners/*) domain=platform-ops ;;
-          environments/tenant/00-tenant-global.yaml) select_enabled test; select_enabled prod; continue ;;
-          scripts/domain-matrix.sh|scripts/resolve-domain-runners.sh|scripts/runner-topology.jq|scripts/domain-state-moves.py|scripts/validate-domain-config.sh|scripts/validate-network-egress.py|scripts/ci-requirements.txt|.github/workflows/deploy-domains.yml|.github/workflows/domain-execute.yml) select_all; continue ;;
+          environments/tenant/00-tenant-global.yaml|environments/tenant/00-identity-security/01-hybrid-identity.yaml) select_enabled test; select_enabled prod; continue ;;
+          scripts/environment_config.py|scripts/domain-matrix.sh|scripts/resolve-domain-runners.sh|scripts/runner-topology.jq|scripts/domain-state-moves.py|scripts/validate-domain-config.sh|scripts/validate-network-egress.py|scripts/ci-requirements.txt|.github/workflows/deploy-domains.yml|.github/workflows/domain-execute.yml) select_all; continue ;;
           *) continue ;;
         esac
         if [[ "$path" == environments/* ]]; then

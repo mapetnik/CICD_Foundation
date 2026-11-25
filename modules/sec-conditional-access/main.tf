@@ -2,7 +2,7 @@
 # all users/apps, and requires a compliant device (enrolled + passing
 # Intune compliance policies from stacks/01-tenant-intune-mgmt) for access to
 # cloud apps. Both policies exclude a break-glass emergency-access group by
-# object ID — Microsoft's documented safeguard against a misconfigured CA
+# object ID - Microsoft's documented safeguard against a misconfigured CA
 # policy locking out every admin account.
 resource "azuread_conditional_access_policy" "require_mfa" {
   count = var.enable_require_mfa ? 1 : 0

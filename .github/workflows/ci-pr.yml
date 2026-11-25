@@ -1,27 +1,12 @@
 name: CI - Pull Request
 
 # Format, lint, validate, and native Terraform tests for every changed
-# module/stack. No Azure credentials used here — security-scan.yml and
+# module/stack. No Azure credentials used here - security-scan.yml and
 # plan-stack.yml (separate workflows) handle anything that needs them.
 
 on:
   pull_request:
     branches: [main]
-    paths:
-      - "modules/**"
-      - "stacks/**"
-      - "environments/**"
-      - "scripts/domain-state-moves.py"
-      - "scripts/resolve-matrices.py"
-      - "scripts/domain-matrix.sh"
-      - "scripts/validate-domain-config.sh"
-      - "scripts/validate-network-egress.py"
-      - "scripts/validate-cloud-pc-steering.py"
-      - "scripts/ci-requirements.txt"
-      - "scripts/tests/**"
-      - "tests/fixtures/**"
-      - ".github/actions/**"
-      - ".github/workflows/**"
 
 permissions:
   contents: read
@@ -51,8 +36,10 @@ jobs:
         uses: ./.github/actions/resolve-matrices
         with:
           base: ${{ github.event.pull_request.base.sha }}
-      - name: Test matrix resolution
-        run: python -m unittest discover -s scripts/tests -p "test_*.py"
+      - name: Test repository hygiene and configuration
+        run: |
+          python -m unittest discover -s scripts/tests -p "test_*.py"
+          python -m unittest discover -s tests -p "test_*.py"
 
   domain-roots:
     needs: yaml-validation
@@ -131,7 +118,7 @@ jobs:
           if [ -d "tests" ]; then
             terraform test
           else
-            echo "No tests/ directory — skipping."
+            echo "No tests/ directory - skipping."
           fi
         working-directory: ${{ matrix.module }}
 
@@ -164,11 +151,11 @@ jobs:
           if [ -d "tests" ]; then
             terraform test
           else
-            echo "No tests/ directory in ${{ matrix.stack }} — skipping."
+            echo "No tests/ directory in ${{ matrix.stack }} - skipping."
           fi
         working-directory: ${{ matrix.stack }}
 
-  # Single aggregate status check for branch protection — matrix job
+  # Single aggregate status check for branch protection - matrix job
   # names vary per changed stack/module and can't be pinned individually
   # as a required status check.
   ci-success:

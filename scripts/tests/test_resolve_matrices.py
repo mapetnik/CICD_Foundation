@@ -1,4 +1,5 @@
 import runpy
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,10 +7,12 @@ from pathlib import Path
 import yaml
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 resolve = runpy.run_path(str(Path(__file__).resolve().parents[1] / "resolve-matrices.py"))["resolve"]
 GLOBAL = "environments/tenant/00-tenant-global.yaml"
-IDENTITY = "environments/tenant/01-identity-security.yaml"
-INTUNE = "environments/tenant/02-intune-endpoints.yaml"
+IDENTITY = "environments/tenant/00-identity-security/00-entra-rbac.yaml"
+INTUNE = "environments/tenant/01-intune-endpoints/00-security-baselines.yaml"
 
 
 class ResolveMatricesTest(unittest.TestCase):

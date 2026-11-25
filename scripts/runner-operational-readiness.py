@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 
-import yaml
+from environment_config import load_config
 
 
 def check_image_age(published, limit, now):
@@ -124,16 +124,15 @@ def check_egress(network, runner, subscription):
 
 def main(scope):
     directory = Path("environments") / scope
-    def load(name):
-        return yaml.safe_load((directory / name).read_text(encoding="utf-8"))
+    config = load_config(directory)
 
-    runner = load("02-platform-ops.yaml")["platform_ops"]["github_vmss_runners"]
-    global_config = load("00-global.yaml")["global"]
+    runner = config["platform_ops"]["github_vmss_runners"]
+    global_config = config["global"]
     defaults = global_config["runner_defaults"]
     operations = defaults | runner
-    network = load("01-network.yaml")["network"]
+    network = config["network"]
     check_egress(network, runner, global_config["subscription_id"])
-    image = load("03-shared-images.yaml")["compute_gallery"]["images"][runner["image_key"]]["definition_id"]
+    image = config["compute_gallery"]["images"][runner["image_key"]]["definition_id"]
     version = runner["image_version"]
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError("Expected a pinned Gallery version")

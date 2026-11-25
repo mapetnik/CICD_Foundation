@@ -2,7 +2,7 @@
 #
 # One DCR per YAML entry, each sending only its configured Windows Event
 # Log channels/performance counters to the central Log Analytics
-# workspace — rather than the legacy "ingest everything" Log Analytics
+# workspace - rather than the legacy "ingest everything" Log Analytics
 # agent model. Consuming stacks associate these with specific VMs via
 # azurerm_monitor_data_collection_rule_association, using the IDs output
 # below.

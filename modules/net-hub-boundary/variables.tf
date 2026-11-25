@@ -24,7 +24,7 @@ variable "location" {
 }
 
 variable "address_space" {
-  description = "Address space of the virtual network, e.g. [\"10.0.0.0/16\"]."
+  description = "Address space of the virtual network, e.g. [\"10.40.0.0/16\"]."
   type        = list(string)
 }
 

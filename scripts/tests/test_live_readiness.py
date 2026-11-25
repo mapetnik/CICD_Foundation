@@ -18,6 +18,7 @@ class LiveReadinessTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         (self.root / "scripts").mkdir()
+        shutil.copy(ROOT / "scripts/environment_config.py", self.root / "scripts")
         shutil.copy(ROOT / "scripts/verify-live-readiness.sh", self.root / "scripts")
         self.write("tenant/00-tenant-global.yaml", "global: {tenant_id: configured}")
         self.write("test/00-global.yaml", "global: {subscription_id: configured}")
@@ -39,16 +40,16 @@ source "./scripts/verify-live-readiness.sh" test
         )
 
     def test_disabled_placeholders_are_ignored(self):
-        self.write("test/05-w365.yaml", "w365: {enabled: false, image_id: __UNUSED__}")
+        self.write("test/07-w365/00-provisioning-policies.yaml", "w365: {enabled: false, image_id: __UNUSED__}")
         result = self.run_check()
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_active_placeholder_reports_source_and_field(self):
         self.write("test/00-global.yaml", "global: {subscription_id: __SUBSCRIPTION_ID__}")
-        self.write("test/05-w365.yaml", "w365: {policy: {enabled: true, image_id: __IMAGE_ID__}}")
+        self.write("test/07-w365/00-provisioning-policies.yaml", "w365: {policy: {enabled: true, image_id: __IMAGE_ID__}}")
         result = self.run_check()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("environments/test/05-w365.yaml: w365.policy.image_id = __IMAGE_ID__", result.stderr)
+        self.assertIn("environments/test: w365.policy.image_id = __IMAGE_ID__", result.stderr)
         self.assertIn("environments/test/00-global.yaml: global.subscription_id = __SUBSCRIPTION_ID__", result.stderr)
 
     def test_rejects_unsupported_terraform_version(self):

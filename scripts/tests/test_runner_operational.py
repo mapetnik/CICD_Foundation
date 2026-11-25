@@ -11,6 +11,7 @@ from urllib.error import HTTPError
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "modules/github-vmss-runners/runtime"))
 from control import scale_from_jobs
 from github_api import InstallationToken

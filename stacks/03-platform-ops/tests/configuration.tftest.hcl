@@ -9,6 +9,23 @@ run "platform_is_opt_in" {
     condition     = length(azurerm_resource_group.platform) == 0 && length(module.governance) == 0 && length(module.operations) == 0
     error_message = "The default platform operations template must be inert."
   }
+  assert {
+    condition     = length(module.virtual_machines) == 0 && length(module.ai) == 0 && local.config.compute_vms.domain_controllers["dc-01"].private_ip_address == "10.10.5.4" && length(local.ai_settings.deployments) == 2 && local.ai_settings.search_sku == "basic"
+    error_message = "The Platform Ops root must load the disabled VM and AI fragments."
+  }
+}
+
+run "production_compute_fragments_define_two_dormant_zones" {
+  command = plan
+  variables {
+    environment = "prod"
+  }
+  assert {
+    condition = length(module.virtual_machines) == 0 && {
+      for name, vm in local.config.compute_vms.domain_controllers : name => vm.zone
+    } == { dc-01 = "1", dc-02 = "2" }
+    error_message = "Production must keep the two configured domain controllers disabled across zones 1 and 2."
+  }
 }
 
 run "logging_and_defender_opt_in_independently" {

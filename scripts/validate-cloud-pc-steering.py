@@ -4,12 +4,11 @@ import argparse
 from datetime import datetime, timedelta, timezone
 from itertools import combinations
 import json
-from pathlib import Path
 import re
 import subprocess
 from urllib.parse import urlsplit
 
-import yaml
+from environment_config import load_config
 
 
 KINDS = ("provisioning_policies", "user_settings_policies")
@@ -190,9 +189,7 @@ def get_members(group):
 def main(live_scope):
     from functools import lru_cache
 
-    def load(path):
-        return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
-    tenant_config = load("environments/tenant/02-intune-endpoints.yaml")["stacks"]["tenant_intune_mgmt"]
+    tenant_config = load_config("environments/tenant")["stacks"]["tenant_intune_mgmt"]
     tenant = tenant_config.get("host_configuration", {})
     contract = tenant_config.get("policy_steering")
     if tenant:
@@ -200,7 +197,7 @@ def main(live_scope):
     print("tenant: Intune host configuration " + ("configured" if tenant.get("enabled", False) else "disabled"))
     policies = []
     for scope in ("test", "prod"):
-        config = load(f"environments/{scope}/05-w365.yaml")["w365"] or {}
+        config = load_config(f"environments/{scope}")["w365"] or {}
         if contract and "policy_steering" in config:
             for region in contract["regions"]:
                 for persona, names in contract["personas"].items():

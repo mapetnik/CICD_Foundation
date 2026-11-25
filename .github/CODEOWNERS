@@ -21,7 +21,7 @@
 # One-time bootstrap (3x OIDC app registrations, state backends, GitHub repo setup)
 /bootstrap/                             @your-org/cloud-architects
 
-# Stack-specific owners (plug-and-play kit — see docs/architecture-guide.md).
+# Stack-specific owners (plug-and-play kit - see docs/architecture-guide.md).
 # Every stack is an independent deployment with its own state, so teams can own
 # just their puzzle piece without needing sign-off from unrelated teams.
 /stacks/00-tenant-identity-sec/         @your-org/security-team
@@ -30,7 +30,7 @@
 /stacks/04-avd/                           @your-org/modern-workplace-team
 /stacks/05-w365/                          @your-org/modern-workplace-team
 
-# Single Source of Truth config — the tenant folder touches identity/Intune settings,
+# Single Source of Truth config - the tenant folder touches identity/Intune settings,
 # test and prod parameter folders touch subscription-scoped settings; both warrant platform review.
 /environments/                          @your-org/platform-team
 

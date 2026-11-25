@@ -1,6 +1,6 @@
 # Module implementation guide
 
-Use the numbered root paths for CI discovery and preserve the established backend keys. Platform Ops owns both `02-platform-ops.yaml` and `03-shared-images.yaml`. [Foundation root and state mapping](deployment-guide.md#foundation-deployment-order)
+Use the numbered root paths for CI discovery and preserve the established backend keys. Platform Ops loads `02-platform-ops/`, `03-shared-images/`, `04-compute-vms/`, and `05-ai-services/`. [Foundation root and state mapping](deployment-guide.md#foundation-deployment-order)
 
 ## Shared domain stacks
 

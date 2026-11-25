@@ -69,7 +69,7 @@ jobs:
           ENVIRONMENT: ${{ inputs.environment }}
         run: |
           set -euo pipefail
-          if yq -e '.platform_ops.github_vmss_runners.enabled == true' "environments/$ENVIRONMENT/02-platform-ops.yaml" >/dev/null; then
+          if yq -e '.platform_ops.github_vmss_runners.enabled == true' "environments/$ENVIRONMENT/02-platform-ops/00-github-runners.yaml" >/dev/null; then
             python -m pip install -r scripts/ci-requirements.txt
             bash scripts/verify-live-readiness.sh "$ENVIRONMENT"
           fi

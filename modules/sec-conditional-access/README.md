@@ -9,7 +9,7 @@ Company-standard Zero Trust Conditional Access baseline, built on the
   signing-in device to be marked compliant (by Intune, see
   `stacks/01-tenant-intune-mgmt`).
 
-Both policies exclude a **break-glass group** by object ID — this is a
+Both policies exclude a **break-glass group** by object ID - this is a
 hard requirement, not an optional nicety: Conditional Access policies can
 lock out every admin account if misconfigured, and Microsoft's documented
 mitigation is one or more emergency-access accounts, excluded from every

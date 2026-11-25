@@ -30,10 +30,23 @@ variable "config_path" {
 
 locals {
   environment_dir = "${path.module}/../../environments/${var.environment}"
-  config = merge(concat([
-    for name in ["00-global.yaml", "02-platform-ops.yaml", "03-shared-images.yaml"] :
+  fragments = concat([
+    for name in sort(concat(
+      ["00-global.yaml"],
+      tolist(fileset(local.environment_dir, "02-platform-ops/**/*.yaml")),
+      tolist(fileset(local.environment_dir, "03-shared-images/**/*.yaml")),
+      tolist(fileset(local.environment_dir, "04-compute-vms/**/*.yaml")),
+      tolist(fileset(local.environment_dir, "05-ai-services/**/*.yaml"))
+    )) :
     yamldecode(file("${local.environment_dir}/${name}")) if var.config_path == null
-  ], [for config_path in var.config_path[*] : yamldecode(file(config_path))])...)
+  ], [for path in var.config_path[*] : yamldecode(file(path))])
+  config = merge(merge(local.fragments...), {
+    platform_ops = merge(merge([for fragment in local.fragments : try(fragment.platform_ops, {})]...), {
+      ai = merge([for fragment in local.fragments : try(fragment.platform_ops.ai, {})]...)
+    })
+    compute_gallery = merge([for fragment in local.fragments : try(fragment.compute_gallery, {})]...)
+    compute_vms     = merge([for fragment in local.fragments : try(fragment.compute_vms, {})]...)
+  })
   tenant     = yamldecode(file("${path.module}/../../environments/tenant/00-tenant-global.yaml")).tenant
   settings   = local.config.platform_ops
   enabled    = local.settings.enabled
@@ -122,17 +135,21 @@ module "ai" {
   count  = local.ai ? 1 : 0
   source = "../../modules/ai-foundry-secure"
 
-  name_prefix                = "ai-${local.suffix}"
-  resource_group_name        = azurerm_resource_group.platform[0].name
-  location                   = local.location
-  openai_sku_name            = try(local.settings.ai.openai_sku_name, "S0")
-  search_sku                 = try(local.settings.ai.search_sku, "standard")
-  private_endpoint_subnet_id = local.ai_subnet_id
-  virtual_network_id         = local.ai_vnet_id
-  custom_subdomain_name      = try(local.settings.ai.custom_subdomain_name, null)
-  search_enabled             = try(local.settings.ai.search_enabled, true)
-  deployments                = try(local.settings.ai.deployments, {})
-  openai_user_principal_ids  = try(local.settings.ai.rbac_assignments.principal_ids, [])
-  depends_on                 = [terraform_data.validate, terraform_data.ai_guard]
-  tags                       = local.tags
+  name_prefix                       = "ai-${local.suffix}"
+  resource_group_name               = azurerm_resource_group.platform[0].name
+  location                          = local.location
+  openai_sku_name                   = try(local.settings.ai.openai_sku_name, "S0")
+  search_sku                        = try(local.settings.ai.search_sku, "basic")
+  private_endpoint_subnet_id        = local.ai_subnet_id
+  virtual_network_id                = local.ai_vnet_id
+  custom_subdomain_name             = try(local.settings.ai.custom_subdomain_name, null)
+  search_enabled                    = try(local.settings.ai.search_enabled, true)
+  search_semantic_sku               = try(local.ai_settings.search_semantic_sku, null)
+  search_index_reader_principal_ids = try(local.ai_settings.search_index_reader_principal_ids, [])
+  search_diagnostics_enabled        = try(local.ai_settings.search_diagnostics_enabled, false)
+  search_log_analytics_workspace_id = try(module.logging[0].log_analytics_workspace_id, null)
+  deployments                       = try(local.settings.ai.deployments, {})
+  openai_user_principal_ids         = try(local.settings.ai.rbac_assignments.principal_ids, [])
+  depends_on                        = [terraform_data.validate, terraform_data.ai_guard]
+  tags                              = local.tags
 }

@@ -1,0 +1,47 @@
+# ==============================================================================
+# === PROD - NETWORK / NAT-VPN-GATEWAYS (STACK: 02-network)                  ===
+# === Purpose: Defines nat vpn gateways settings.                            ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. NAT VPN Gateways Settings                                           ---
+# ------------------------------------------------------------------------------
+network:
+  hubs:
+    # ------------------------------------------------------------------------------
+    # --- 2. West Europe                                                         ---
+    # ------------------------------------------------------------------------------
+    westeurope:
+      hub-1:
+        nat_gateway:
+          enabled: false # Resource switch | Options: false, true
+          idle_timeout_minutes: 10 # NAT idle timeout in minutes | Options: 4-120
+          public_ip_count: 1 # NAT Standard public IPs | Options: 1-16
+          subnet_keys: ["we-prod-snet-shared"] # Route or NAT associations | Options: existing keys in this network
+        vpn_gateway:
+          enabled: false # Resource switch | Options: false, true
+          type: Vpn # Gateway type | Options: Vpn
+          vpn_type: RouteBased # VPN gateway routing | Options: RouteBased
+          sku: VpnGw1AZ # Route-based VPN tier | Options: Basic, VpnGw1, VpnGw1AZ, VpnGw2AZ
+          subnet_prefix: "10.40.0.0/27" # Reserved service subnet | Options: non-overlapping IPv4 CIDR
+          active_active: false # Dual VPN gateway instances | Options: false, true
+          enable_bgp: false # VPN route exchange | Options: false, true
+
+    # ------------------------------------------------------------------------------
+    # --- 3. North Europe                                                        ---
+    # ------------------------------------------------------------------------------
+    northeurope:
+      hub-1:
+        nat_gateway:
+          enabled: false # Resource switch | Options: false, true
+          idle_timeout_minutes: 10 # NAT idle timeout in minutes | Options: 4-120
+          public_ip_count: 1 # NAT Standard public IPs | Options: 1-16
+          subnet_keys: ["ne-prod-snet-shared"] # Route or NAT associations | Options: existing keys in this network
+        vpn_gateway:
+          enabled: false # Resource switch | Options: false, true
+          type: Vpn # Gateway type | Options: Vpn
+          vpn_type: RouteBased # VPN gateway routing | Options: RouteBased
+          sku: VpnGw1AZ # Route-based VPN tier | Options: Basic, VpnGw1, VpnGw1AZ, VpnGw2AZ
+          subnet_prefix: "10.50.0.0/27" # Reserved service subnet | Options: non-overlapping IPv4 CIDR
+          active_active: false # Dual VPN gateway instances | Options: false, true
+          enable_bgp: false # VPN route exchange | Options: false, true

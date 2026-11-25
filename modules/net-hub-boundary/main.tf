@@ -40,7 +40,7 @@ resource "azurerm_subnet" "this" {
 }
 
 resource "azurerm_network_security_group" "this" {
-  for_each = var.subnets
+  for_each = { for name, subnet in var.subnets : name => subnet if name != "AzureBastionSubnet" }
 
   name                = var.include_vnet_name_in_nsg ? "nsg-${var.name}-${each.key}" : "nsg-${each.key}"
   resource_group_name = var.resource_group_name
@@ -65,7 +65,7 @@ resource "azurerm_network_security_group" "this" {
 }
 
 resource "azurerm_subnet_network_security_group_association" "this" {
-  for_each = var.subnets
+  for_each = azurerm_network_security_group.this
 
   subnet_id                 = azurerm_subnet.this[each.key].id
   network_security_group_id = azurerm_network_security_group.this[each.key].id

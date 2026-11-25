@@ -7,17 +7,17 @@
 # from the environment parameter files (via `yq`) instead of repeating them on the command
 # line:
 #
-#   1. 01-setup-azure-backend.sh  — creates the TWO Terraform state backends
+#   1. 01-setup-azure-backend.sh  - creates the TWO Terraform state backends
 #                                 (shared: tenant+prod, and a separate one
-#                                 for test — see global.state_backend)
-#   2. 02-setup-github-oidc.sh    — creates THREE separate Entra ID App
+#                                 for test - see global.state_backend)
+#   2. 02-setup-github-oidc.sh    - creates THREE separate Entra ID App
 #                                 Registrations (tenant / test / prod),
 #                                 their OIDC federation, and (per-target)
 #                                 either Microsoft Graph application
 #                                 permissions (tenant) or a custom RBAC role
-#                                 assignment (test, prod) — see
+#                                 assignment (test, prod) - see
 #                                 docs/security-and-permissions.md
-#   3. 03-setup-github-repo.sh    — configures GitHub repo variables for all
+#   3. 03-setup-github-repo.sh    - configures GitHub repo variables for all
 #                                 three identities, the tenant/test/prod
 #                                 Environments, and branch protection
 #
@@ -25,7 +25,7 @@
 #   ./bootstrap/00-bootstrap-all.sh [path-to-00-tenant-global.yaml]
 #
 # Requires: az CLI (az login), GitHub CLI (gh auth login), and yq, all
-# already set up with sufficient privileges — see each script's own header
+# already set up with sufficient privileges - see each script's own header
 # comment for the exact roles/permissions required.
 #
 # Re-running is safe: every step below is idempotent (az/gh resource
@@ -190,6 +190,6 @@ cat <<EOF
 
 ==> Bootstrap complete. Next steps:
     1. Verify the generated GitHub variables and environment protections.
-    2. Open a pull request enabling instances in the environment domain files or stacks in environments/tenant/ — see docs/architecture-guide.md.
+    2. Open a pull request enabling instances in the environment domain files or stacks in environments/tenant/ - see docs/architecture-guide.md.
     3. Run 04-setup-runner-rbac.sh separately when the runner role setup is authorized.
 EOF

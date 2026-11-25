@@ -1,12 +1,16 @@
 import copy
 from pathlib import Path
 import runpy
+import sys
 import unittest
 
 import yaml
 
+from scripts.environment_config import load_config
+
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
 CONTRACT = runpy.run_path(str(ROOT / "scripts/validate-network-egress.py"))
 READINESS = runpy.run_path(str(ROOT / "scripts/runner-operational-readiness.py"))
 
@@ -14,8 +18,7 @@ READINESS = runpy.run_path(str(ROOT / "scripts/runner-operational-readiness.py")
 class NetworkEgressTest(unittest.TestCase):
     def test_environment_hub_templates_default_all_services_off(self):
         for scope in ("test", "prod"):
-            path = ROOT / f"environments/{scope}/01-network.yaml"
-            network = yaml.safe_load(path.read_text(encoding="utf-8"))["network"]
+            network = load_config(ROOT / f"environments/{scope}/01-network")["network"]
             for region in network["hubs"].values():
                 for hub in region.values():
                     for name in ("firewall", "nat_gateway", "nva", "vpn_gateway"):
@@ -36,8 +39,8 @@ class NetworkEgressTest(unittest.TestCase):
 
     def test_reserved_firewall_and_vpn_subnet_sizes(self):
         network = yaml.safe_load((ROOT / "tests/fixtures/network-hub-services.yaml").read_text(encoding="utf-8"))["network"]
-        for service, cidr, name in (("firewall", "10.40.2.0/27", "AzureFirewallSubnet"),
-                                     ("vpn_gateway", "10.40.4.0/28", "GatewaySubnet")):
+        for service, cidr, name in (("firewall", "10.40.1.0/27", "AzureFirewallSubnet"),
+                                     ("vpn_gateway", "10.40.0.0/28", "GatewaySubnet")):
             hub = copy.deepcopy(network["hubs"]["westeurope"]["hub-1"])
             hub[service]["subnet_prefix"] = cidr
             with self.subTest(service=service), self.assertRaisesRegex(ValueError, name):
@@ -51,19 +54,19 @@ class NetworkEgressTest(unittest.TestCase):
             CONTRACT["validate_spoke"](spoke, "westeurope", network["hubs"])
 
     def test_each_mode_requires_only_its_active_settings(self):
-        base = {"address_space": ["10.10.2.0/24"], "subnets": {
-            "workload": {"address_prefixes": ["10.10.2.160/27"]},
+        base = {"address_space": ["10.12.0.0/16"], "subnets": {
+            "workload": {"address_prefixes": ["10.12.4.0/24"]},
         }}
         configurations = (
             {"mode": "none", "nva": {"subnet_cidr": "unused"}},
             {"mode": "nat_gateway", "subnet_names": ["workload"]},
             {"mode": "azure_firewall", "azure_firewall": {
-                "subnet_cidr": "10.10.2.192/26",
-                "egress_fqdn_allowlist": {"github": {"source_cidrs": ["10.10.2.160/27"], "fqdns": ["api.github.com"]}},
+                "subnet_cidr": "10.12.9.0/26",
+                "egress_fqdn_allowlist": {"github": {"source_cidrs": ["10.12.4.0/24"], "fqdns": ["api.github.com"]}},
             }},
-            {"mode": "nva", "nva": {"vendor": "custom", "subnet_name": "nva", "subnet_cidr": "10.10.2.192/27",
+            {"mode": "nva", "nva": {"vendor": "custom", "subnet_name": "nva", "subnet_cidr": "10.12.9.0/27",
                                    "vm_size": "sku", "admin_username": "admin", "ssh_public_key": "public-key",
-                                   "source_cidrs": ["10.10.2.160/27"], "image_id": "image"}},
+                                   "source_cidrs": ["10.12.4.0/24"], "image_id": "image"}},
         )
         for config in configurations:
             with self.subTest(mode=config["mode"]):
@@ -73,19 +76,21 @@ class NetworkEgressTest(unittest.TestCase):
                         CONTRACT["validate_egress"](base | {"egress": {"mode": config["mode"]}})
 
     def test_test_vnet_segments_and_reserved_nva_do_not_overlap(self):
-        network = yaml.safe_load((ROOT / "environments/test/01-network.yaml").read_text(encoding="utf-8"))["network"]
+        network = load_config(ROOT / "environments/test/01-network")["network"]
         spoke = network["spokes"]["westeurope"]["spoke-1"]
         subnets = {name: subnet["address_prefixes"][0] for name, subnet in spoke["subnets"].items()}
         expanded = subnets | {spoke["egress"]["nva"]["subnet_name"]: spoke["egress"]["nva"]["subnet_cidr"]}
-        self.assertEqual(spoke["address_space"], ["10.10.2.0/24"])
+        self.assertEqual(spoke["address_space"], ["10.12.0.0/16"])
         self.assertEqual(expanded, {
-            f"we-test-snet-{name}": f"10.10.2.{offset}/27"
-            for name, offset in zip(("endpoints", "frontend", "functions", "applayer", "backend", "runners", "nva"),
-                                    (0, 32, 64, 96, 128, 160, 192), strict=True)
+            f"we-test-snet-{name}": f"10.12.{offset}.0/{size}"
+            for name, offset, size in (
+                ("workload", 1, 24), ("storage-pe", 2, 24), ("endpoints", 3, 27), ("runners", 4, 24),
+                ("functions", 5, 26), ("frontend", 6, 27), ("applayer", 7, 27), ("backend", 8, 27), ("nva", 9, 27),
+            )
         })
         CONTRACT["check_cidrs"](spoke["address_space"], expanded.values())
         duplicate = copy.deepcopy(spoke)
-        duplicate["subnets"]["overlap"] = {"address_prefixes": ["10.10.2.164/30"]}
+        duplicate["subnets"]["overlap"] = {"address_prefixes": ["10.12.4.4/30"]}
         with self.assertRaisesRegex(ValueError, "overlap"):
             CONTRACT["validate_egress"](duplicate)
 

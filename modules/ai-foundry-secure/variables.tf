@@ -22,7 +22,31 @@ variable "openai_sku_name" {
 variable "search_sku" {
   description = "SKU for the Azure AI Search service."
   type        = string
-  default     = "standard"
+  default     = "basic"
+}
+
+variable "search_semantic_sku" {
+  type    = string
+  default = null
+  validation {
+    condition     = var.search_semantic_sku == null || contains(["free", "standard"], coalesce(var.search_semantic_sku, "unset"))
+    error_message = "Use free, standard, or null for the Search semantic ranker."
+  }
+}
+
+variable "search_index_reader_principal_ids" {
+  type    = set(string)
+  default = []
+}
+
+variable "search_diagnostics_enabled" {
+  type    = bool
+  default = false
+}
+
+variable "search_log_analytics_workspace_id" {
+  type    = string
+  default = null
 }
 
 variable "private_endpoint_subnet_id" {

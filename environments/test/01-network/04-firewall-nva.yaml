@@ -1,0 +1,91 @@
+# ==============================================================================
+# === TEST - NETWORK / FIREWALL-NVA (STACK: 02-network)                      ===
+# === Purpose: Defines firewall nva settings.                                ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. Firewall NVA Settings                                               ---
+# ------------------------------------------------------------------------------
+network:
+  hubs:
+    # ------------------------------------------------------------------------------
+    # --- 2. West Europe                                                         ---
+    # ------------------------------------------------------------------------------
+    westeurope:
+      hub-1:
+        firewall:
+          enabled: false # Resource switch | Options: false, true
+          sku_tier: Standard # Firewall tier | Options: Basic, Standard, Premium
+          subnet_prefix: "10.10.1.0/26" # Reserved service subnet | Options: non-overlapping IPv4 CIDR
+          management_subnet_prefix: "10.10.1.64/26" # AzureFirewallManagementSubnet | Options: non-overlapping IPv4 /26 or larger
+          egress_fqdn_allowlist:
+            github:
+              source_cidrs: ["10.12.1.0/24", "10.13.1.0/24"] # Bounded workload sources | Options: approved CIDRs
+              fqdns: [github.com, api.github.com, "*.actions.githubusercontent.com"] # HTTPS destinations | Options: explicit FQDNs or approved suffix wildcards
+          tls_inspection:
+            enabled: false # Resource switch | Options: false, true
+            key_vault_certificate_secret_id: null # TLS CA certificate | Options: null or Key Vault certificate secret ARM ID
+            identity_id: null # Firewall policy identity | Options: null or user-assigned identity ARM ID
+        nva:
+          enabled: false # Resource switch | Options: false, true
+          vendor: fortigate # NVA image vendor | Options: fortigate, paloalto, opnsense, custom
+          subnet_name: "we-test-snet-nva" # Appliance subnet | Options: Azure subnet name
+          subnet_prefix: "10.10.3.0/27" # Reserved service subnet | Options: non-overlapping IPv4 CIDR
+          private_ip_address: "10.10.3.4" # NVA primary NIC IP | Options: usable static IP in its appliance subnet
+          ha_enabled: false # NVA HA load balancer | Options: false, true
+          health_probe_port: 8008 # NVA TCP health endpoint | Options: 1-65535
+          vm_size: Standard_D2s_v5 # Azure VM size | Options: Standard_D2s_v5, Standard_D4s_v5, Standard_D8s_v5 subject to vendor sizing
+          enable_ip_forwarding: true # NVA NIC forwarding | Options: true for transit
+          admin_username: appliance # NVA local administrator | Options: supported Linux account name
+          ssh_public_key: "__NVA_SSH_PUBLIC_KEY__" # NVA authentication | Options: approved OpenSSH public key
+          source_cidrs: ["10.12.1.0/24", "10.13.1.0/24"] # Bounded workload sources | Options: approved CIDRs
+          marketplace_image:
+            publisher: "__NVA_PUBLISHER__" # Marketplace publisher | Options: publisher for the chosen NVA
+            offer: "__NVA_OFFER__" # Marketplace offer | Options: offer for the chosen NVA
+            sku: "__NVA_SKU__" # Marketplace SKU | Options: SKU for the chosen NVA
+            version: latest # Marketplace image version | Options: latest or pinned version
+          marketplace_plan:
+            publisher: "__NVA_PUBLISHER__" # Marketplace publisher | Options: publisher for the chosen NVA
+            product: "__NVA_OFFER__" # Marketplace plan product | Options: product matching the chosen offer
+            name: "__NVA_SKU__" # Resource or Marketplace plan name | Options: name valid for this field
+
+    # ------------------------------------------------------------------------------
+    # --- 3. North Europe                                                        ---
+    # ------------------------------------------------------------------------------
+    northeurope:
+      hub-1:
+        firewall:
+          enabled: false # Resource switch | Options: false, true
+          sku_tier: Standard # Firewall tier | Options: Basic, Standard, Premium
+          subnet_prefix: "10.20.1.0/26" # Reserved service subnet | Options: non-overlapping IPv4 CIDR
+          management_subnet_prefix: "10.20.1.64/26" # AzureFirewallManagementSubnet | Options: non-overlapping IPv4 /26 or larger
+          egress_fqdn_allowlist:
+            github:
+              source_cidrs: ["10.22.1.0/24"] # Bounded workload sources | Options: approved CIDRs
+              fqdns: [github.com, api.github.com, "*.actions.githubusercontent.com"] # HTTPS destinations | Options: explicit FQDNs or approved suffix wildcards
+          tls_inspection:
+            enabled: false # Resource switch | Options: false, true
+            key_vault_certificate_secret_id: null # TLS CA certificate | Options: null or Key Vault certificate secret ARM ID
+            identity_id: null # Firewall policy identity | Options: null or user-assigned identity ARM ID
+        nva:
+          enabled: false # Resource switch | Options: false, true
+          vendor: fortigate # NVA image vendor | Options: fortigate, paloalto, opnsense, custom
+          subnet_name: "ne-test-snet-nva" # Appliance subnet | Options: Azure subnet name
+          subnet_prefix: "10.20.3.0/27" # Reserved service subnet | Options: non-overlapping IPv4 CIDR
+          private_ip_address: "10.20.3.4" # NVA primary NIC IP | Options: usable static IP in its appliance subnet
+          ha_enabled: false # NVA HA load balancer | Options: false, true
+          health_probe_port: 8008 # NVA TCP health endpoint | Options: 1-65535
+          vm_size: Standard_D2s_v5 # Azure VM size | Options: Standard_D2s_v5, Standard_D4s_v5, Standard_D8s_v5 subject to vendor sizing
+          enable_ip_forwarding: true # NVA NIC forwarding | Options: true for transit
+          admin_username: appliance # NVA local administrator | Options: supported Linux account name
+          ssh_public_key: "__NVA_SSH_PUBLIC_KEY__" # NVA authentication | Options: approved OpenSSH public key
+          source_cidrs: ["10.22.1.0/24"] # Bounded workload sources | Options: approved CIDRs
+          marketplace_image:
+            publisher: "__NVA_PUBLISHER__" # Marketplace publisher | Options: publisher for the chosen NVA
+            offer: "__NVA_OFFER__" # Marketplace offer | Options: offer for the chosen NVA
+            sku: "__NVA_SKU__" # Marketplace SKU | Options: SKU for the chosen NVA
+            version: latest # Marketplace image version | Options: latest or pinned version
+          marketplace_plan:
+            publisher: "__NVA_PUBLISHER__" # Marketplace publisher | Options: publisher for the chosen NVA
+            product: "__NVA_OFFER__" # Marketplace plan product | Options: product matching the chosen offer
+            name: "__NVA_SKU__" # Resource or Marketplace plan name | Options: name valid for this field

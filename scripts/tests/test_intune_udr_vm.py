@@ -1,22 +1,29 @@
 from pathlib import Path
 import runpy
+import sys
 import unittest
 
-import yaml
+from scripts.environment_config import load_config
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
 NETWORK = runpy.run_path(str(ROOT / "scripts/validate-network-egress.py"))
 INTUNE = runpy.run_path(str(ROOT / "scripts/validate-cloud-pc-steering.py"))
 
 
 def load(path):
-    return yaml.safe_load((ROOT / path).read_text(encoding="utf-8"))
+    return load_config(ROOT / path)
+
+
+def load_vm_network(scope):
+    config = load_config(ROOT / f"environments/{scope}")
+    return config["network"] | {"virtual_machines": config["compute_vms"]["domain_controllers"]}
 
 
 class IntuneUdrVmTest(unittest.TestCase):
     def test_all_eight_profiles_use_concrete_26h2_names(self):
-        host = load("environments/tenant/02-intune-endpoints.yaml")["stacks"]["tenant_intune_mgmt"]["host_configuration"]
+        host = load("environments/tenant/01-intune-endpoints")["stacks"]["tenant_intune_mgmt"]["host_configuration"]
         INTUNE["validate_tenant"](host)
         self.assertEqual(len(host["profiles"]), 8)
         for profile in host["profiles"].values():
@@ -32,7 +39,7 @@ class IntuneUdrVmTest(unittest.TestCase):
         vnet = {"subnets": {"workload": {}}, "route_tables": {"udr-main": table}}
         with self.assertRaisesRegex(ValueError, "next-hop IP"):
             NETWORK["validate_route_tables"](vnet)
-        route["next_hop_in_ip_address"] = "10.0.0.4"
+        route["next_hop_in_ip_address"] = "10.10.3.4"
         NETWORK["validate_route_tables"](vnet)
         vnet["route_tables"]["udr-duplicate"] = table.copy()
         with self.assertRaisesRegex(ValueError, "already has a route table"):
@@ -40,7 +47,7 @@ class IntuneUdrVmTest(unittest.TestCase):
 
     def test_dc_defaults_are_dormant_and_match_the_identity_subnet(self):
         for scope in ("test", "prod"):
-            network = load(f"environments/{scope}/01-network.yaml")["network"]
+            network = load_vm_network(scope)
             NETWORK["validate_virtual_machines"](network)
             dc = network["virtual_machines"]["dc-01"]
             self.assertIs(dc["enabled"], False)
@@ -52,7 +59,7 @@ class IntuneUdrVmTest(unittest.TestCase):
                 NETWORK["validate_virtual_machines"](network)
 
     def test_enabled_dc_requires_real_credentials_and_rejects_duplicate_ip(self):
-        network = load("environments/test/01-network.yaml")["network"]
+        network = load_vm_network("test")
         host = network["hubs"]["westeurope"]["hub-1"]
         host["enabled"] = True
         dc = network["virtual_machines"]["dc-01"]
@@ -71,7 +78,7 @@ class FoundationOrderTests(unittest.TestCase):
     def test_prod_dc_zonal_pair(self):
         import ipaddress
 
-        network = yaml.safe_load((ROOT / "environments/prod/01-network.yaml").read_text(encoding="utf-8"))["network"]
+        network = load_vm_network("prod")
         self.assertEqual(set(network["virtual_machines"]), {"dc-01", "dc-02"})
         for index, name in enumerate(("dc-01", "dc-02"), 1):
             vm = network["virtual_machines"][name]

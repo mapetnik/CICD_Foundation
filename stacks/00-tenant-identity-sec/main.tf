@@ -7,11 +7,13 @@
 locals {
   environment_dir = "${path.module}/../../environments/${var.environment}"
   fragments = [
-    for name in sort(tolist(fileset(local.environment_dir, "*.yaml"))) :
+    for name in sort(concat(["00-tenant-global.yaml"], tolist(fileset(local.environment_dir, "00-identity-security/**/*.yaml")))) :
     yamldecode(file("${local.environment_dir}/${name}"))
   ]
   config = merge(merge(local.fragments...), {
-    stacks = merge([for fragment in local.fragments : try(fragment.stacks, {})]...)
+    stacks = {
+      tenant_identity_sec = merge([for fragment in local.fragments : try(fragment.stacks.tenant_identity_sec, {})]...)
+    }
   })
   is_enabled      = try(local.config.stacks.tenant_identity_sec.enabled, true)
   hybrid_identity = try(local.config.stacks.tenant_identity_sec.identity.hybrid_identity, {})

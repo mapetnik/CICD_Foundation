@@ -1,0 +1,19 @@
+# ==============================================================================
+# === PROD - AI-SERVICES / AZURE-OPENAI (STACK: 03-platform-ops)             ===
+# === Purpose: Defines azure openai settings.                                ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. Azure OpenAI Settings                                               ---
+# ------------------------------------------------------------------------------
+platform_ops:
+  ai:
+    enabled: false # Enterprise AI services | Options: false, true
+    public_network_access_enabled: false # Private endpoint access | Options: false (required)
+    local_auth_enabled: false # Microsoft Entra authentication | Options: false (required)
+    private_endpoint_subnet_ref: "spoke-1.we-prod-snet-endpoints" # Network state reference | Options: spoke.subnet in the primary region
+    openai_sku_name: "S0" # Azure OpenAI account tier | Options: S0
+    custom_subdomain_name: "we-prod-oai-core" # OpenAI endpoint prefix | Options: globally unique DNS label
+    rbac_assignments:
+      role: "Cognitive Services OpenAI User" # Inference role | Options: Cognitive Services OpenAI User
+      principal_ids: ["__OPENAI_USERS_GROUP_ID__"] # Grantees | Options: Entra object UUIDs

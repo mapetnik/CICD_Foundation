@@ -1,163 +1,125 @@
-# === PROD - TIER 2 - AZURE VIRTUAL DESKTOP ===
+# ==============================================================================
+# === TEST - AVD / HOSTPOOLS (STACK: 04-avd)                                 ===
+# === Purpose: Defines hostpools settings.                                   ===
+# ==============================================================================
 
+# ------------------------------------------------------------------------------
+# --- 1. Host Pools Settings                                                 ---
+# ------------------------------------------------------------------------------
 avd:
-
-  # ----------------------------------------------------------------------------
-  # --- 1. AVD GLOBALE DEFAULTS & DIAGNOSTICS ---
-  # ----------------------------------------------------------------------------
-  defaults:
-    # Registration token expiry must be renewed before a session-host rollout.
-    registration_token_expiration: "2027-02-17T00:00:00Z" # Session-host registration expiry | Options: future UTC timestamp
-
-  # ----------------------------------------------------------------------------
-  # --- 2. HOSTPOOLS (Session Hosts, FSLogix Storage & Autoscale Plans) ---
-  # ----------------------------------------------------------------------------
   hostpools:
+    # ------------------------------------------------------------------------------
+    # --- 2. West Europe                                                         ---
+    # ------------------------------------------------------------------------------
     westeurope:
       pool-finance:
         enabled: false # Resource switch | Options: false, true
         type: Pooled # Host pool or app group type | Options: Pooled, Personal for pools, Desktop, RemoteApp for groups
         friendly_name: Finance Desktop # Display label | Options: descriptive user-facing text
         load_balancer_type: BreadthFirst # AVD distribution | Options: BreadthFirst, DepthFirst for pooled
-        max_session_limit: 10 # Pooled host session cap | Options: positive integer sized to host capacity
+        max_session_limit: 10 # Pooled host session cap | Options: integer >= 1 sized to host capacity
         start_vm_on_connect: true # Start AVD hosts on connection | Options: false, true
         custom_rdp_properties: "targetisaadjoined:i:1;enablerdsaadauth:i:1;redirectclipboard:i:0;drivestoredirect:s:;" # Cloud join with restricted redirection | Options: omit Cloud join flags for hybrid
-        # --- Session hosts ---
         session_hosts:
           enabled: false # Provision session VMs | Options: false, true
-          count: 2 # VM count when enabled | Options: 1?100
+          count: 2 # VM count when enabled | Options: 1-100
           vm_size: Standard_B2s # Cost-oriented template size | Options: Standard_B2s, Standard_D2s_v5, Standard_D4s_v5
           os_disk_type: StandardSSD_LRS # OS disk SKU | Options: StandardSSD_LRS, Premium_LRS
           trusted_launch_enabled: true # Secure Boot and vTPM | Options: true, false
           encryption_at_host_enabled: true # VM host encryption | Options: true, false (check SKU support)
-          subnet_ref: spoke-1.we-prod-snet-workload # Session-host subnet | Options: spoke.subnet key in the pool region
+          subnet_ref: spoke-2.we-test-snet-workload # Session-host subnet | Options: spoke.subnet key in the pool region
           join_type: entra_id # Device join | Options: entra_id, hybrid_ad, active_directory (legacy)
           vm_login_role: "Virtual Machine User Login" # Entra VM RBAC | Options: Virtual Machine User Login, Virtual Machine Administrator Login
           image_source:
             type: gallery # Image source | Options: gallery, marketplace
-            gallery_image_key: office-worker # Session-host image | Options: configured image definition key
+            gallery_image_key: office-worker # Session-host image | Options: office-worker, heavy-dev, github-runner-ubuntu
             version: "1.0.2" # Pinned Compute Gallery version | Options: semantic version
-        # --- FSLogix profiles ---
         fslogix:
           enabled: false # Azure Files profile share | Options: false, true
           storage_sku: Standard_LRS # Azure Files tier | Options: Standard_LRS, Standard_ZRS, Premium_LRS, Premium_ZRS
-          quota_gb: 100 # Share quota in GiB | Options: positive integer supported by the tier
-          private_endpoint_subnet_ref: spoke-1.we-prod-snet-storage-pe # Storage endpoint subnet | Options: spoke.subnet key in the pool region
+          quota_gb: 100 # Share quota in GiB | Options: 1-5120 GiB for Standard, 100-102400 GiB for Premium
+          private_endpoint_subnet_ref: spoke-2.we-test-snet-storage-pe # Storage endpoint subnet | Options: spoke.subnet key in the pool region
           private_dns_zone_id: "__AZURE_FILES_PRIVATE_DNS_ZONE_ID__" # Storage DNS zone | Options: Private DNS zone ARM resource ID
           identity:
             type: AADKERBEROS # SMB authentication | Options: AADKERBEROS, ActiveDirectory, AADDS
             default_share_level_permission: None # Use explicit RBAC | Options: None, StorageFileDataSmbShareContributor
-        # --- Autoscale ---
         scaling_plan:
           enabled: false # Pooled host autoscale | Options: false, true
           time_zone: "W. Europe Standard Time" # Windows timezone | Options: supported Windows timezone IDs
           schedules:
             - name: workdays-standard # Autoscale schedule label | Options: unique schedule name
-              days_of_week: [Monday, Tuesday, Wednesday, Thursday, Friday] # Work week | Options: Monday?Sunday
+              days_of_week: [Monday, Tuesday, Wednesday, Thursday, Friday] # Work week | Options: Monday-Sunday
               ramp_up_start_time: "07:00" # Local start | Options: HH:mm
               ramp_up_load_balancing_algorithm: BreadthFirst # Distribution | Options: BreadthFirst, DepthFirst
-              ramp_up_minimum_hosts_percent: 50 # Warm capacity | Options: 0?100
-              ramp_up_capacity_threshold_percent: 75 # Start threshold | Options: 1?100
+              ramp_up_minimum_hosts_percent: 50 # Warm capacity | Options: 0-100
+              ramp_up_capacity_threshold_percent: 75 # Start threshold | Options: 1-100
               peak_start_time: "09:00" # Peak start | Options: HH:mm
               peak_load_balancing_algorithm: BreadthFirst # Distribution | Options: BreadthFirst, DepthFirst
               ramp_down_start_time: "18:00" # Ramp-down start | Options: HH:mm
               ramp_down_load_balancing_algorithm: DepthFirst # Consolidation | Options: BreadthFirst, DepthFirst
-              ramp_down_minimum_hosts_percent: 10 # Warm capacity | Options: 0?100
+              ramp_down_minimum_hosts_percent: 10 # Warm capacity | Options: 0-100
               ramp_down_force_logoff_users: false # Preserve sessions | Options: false, true
               ramp_down_wait_time_minutes: 30 # Logoff grace period | Options: nonnegative minutes
               ramp_down_notification_message: "Your session host is scheduled to shut down." # Session warning | Options: user-facing message before ramp-down
-              ramp_down_capacity_threshold_percent: 75 # Capacity threshold | Options: 1?100
+              ramp_down_capacity_threshold_percent: 75 # Capacity threshold | Options: 1-100
               ramp_down_stop_hosts_when: ZeroSessions # Drain condition | Options: ZeroSessions, ZeroActiveSessions
               off_peak_start_time: "20:00" # Off-peak start | Options: HH:mm
               off_peak_load_balancing_algorithm: DepthFirst # Consolidation | Options: BreadthFirst, DepthFirst
+
+    # ------------------------------------------------------------------------------
+    # --- 3. North Europe                                                        ---
+    # ------------------------------------------------------------------------------
     northeurope:
       pool-finance:
         enabled: false # Resource switch | Options: false, true
         type: Pooled # Host pool or app group type | Options: Pooled, Personal for pools, Desktop, RemoteApp for groups
         friendly_name: Finance Desktop # Display label | Options: descriptive user-facing text
         load_balancer_type: BreadthFirst # AVD distribution | Options: BreadthFirst, DepthFirst for pooled
-        max_session_limit: 10 # Pooled host session cap | Options: positive integer sized to host capacity
+        max_session_limit: 10 # Pooled host session cap | Options: integer >= 1 sized to host capacity
         start_vm_on_connect: true # Start AVD hosts on connection | Options: false, true
         custom_rdp_properties: "targetisaadjoined:i:1;enablerdsaadauth:i:1;redirectclipboard:i:0;drivestoredirect:s:;" # Cloud join with restricted redirection | Options: omit Cloud join flags for hybrid
-        # --- Session hosts ---
         session_hosts:
           enabled: false # Provision session VMs | Options: false, true
-          count: 2 # VM count when enabled | Options: 1?100
+          count: 2 # VM count when enabled | Options: 1-100
           vm_size: Standard_B2s # Cost-oriented template size | Options: Standard_B2s, Standard_D2s_v5, Standard_D4s_v5
           os_disk_type: StandardSSD_LRS # OS disk SKU | Options: StandardSSD_LRS, Premium_LRS
           trusted_launch_enabled: true # Secure Boot and vTPM | Options: true, false
           encryption_at_host_enabled: true # VM host encryption | Options: true, false (check SKU support)
-          subnet_ref: spoke-1.ne-prod-snet-workload # Session-host subnet | Options: spoke.subnet key in the pool region
+          subnet_ref: spoke-1.ne-test-snet-workload # Session-host subnet | Options: spoke.subnet key in the pool region
           join_type: entra_id # Device join | Options: entra_id, hybrid_ad, active_directory (legacy)
           vm_login_role: "Virtual Machine User Login" # Entra VM RBAC | Options: Virtual Machine User Login, Virtual Machine Administrator Login
           image_source:
             type: gallery # Image source | Options: gallery, marketplace
-            gallery_image_key: office-worker # Session-host image | Options: configured image definition key
+            gallery_image_key: office-worker # Session-host image | Options: office-worker, heavy-dev, github-runner-ubuntu
             version: "1.0.2" # Pinned Compute Gallery version | Options: semantic version
-        # --- FSLogix profiles ---
         fslogix:
           enabled: false # Azure Files profile share | Options: false, true
           storage_sku: Standard_LRS # Azure Files tier | Options: Standard_LRS, Standard_ZRS, Premium_LRS, Premium_ZRS
-          quota_gb: 100 # Share quota in GiB | Options: positive integer supported by the tier
-          private_endpoint_subnet_ref: spoke-1.ne-prod-snet-storage-pe # Storage endpoint subnet | Options: spoke.subnet key in the pool region
+          quota_gb: 100 # Share quota in GiB | Options: 1-5120 GiB for Standard, 100-102400 GiB for Premium
+          private_endpoint_subnet_ref: spoke-1.ne-test-snet-storage-pe # Storage endpoint subnet | Options: spoke.subnet key in the pool region
           private_dns_zone_id: "__AZURE_FILES_PRIVATE_DNS_ZONE_ID__" # Storage DNS zone | Options: Private DNS zone ARM resource ID
           identity:
             type: AADKERBEROS # SMB authentication | Options: AADKERBEROS, ActiveDirectory, AADDS
             default_share_level_permission: None # Use explicit RBAC | Options: None, StorageFileDataSmbShareContributor
-        # --- Autoscale ---
         scaling_plan:
           enabled: false # Pooled host autoscale | Options: false, true
           time_zone: "W. Europe Standard Time" # Windows timezone | Options: supported Windows timezone IDs
           schedules:
             - name: workdays-standard # Autoscale schedule label | Options: unique schedule name
-              days_of_week: [Monday, Tuesday, Wednesday, Thursday, Friday] # Work week | Options: Monday?Sunday
+              days_of_week: [Monday, Tuesday, Wednesday, Thursday, Friday] # Work week | Options: Monday-Sunday
               ramp_up_start_time: "07:00" # Local start | Options: HH:mm
               ramp_up_load_balancing_algorithm: BreadthFirst # Distribution | Options: BreadthFirst, DepthFirst
-              ramp_up_minimum_hosts_percent: 50 # Warm capacity | Options: 0?100
-              ramp_up_capacity_threshold_percent: 75 # Start threshold | Options: 1?100
+              ramp_up_minimum_hosts_percent: 50 # Warm capacity | Options: 0-100
+              ramp_up_capacity_threshold_percent: 75 # Start threshold | Options: 1-100
               peak_start_time: "09:00" # Peak start | Options: HH:mm
               peak_load_balancing_algorithm: BreadthFirst # Distribution | Options: BreadthFirst, DepthFirst
               ramp_down_start_time: "18:00" # Ramp-down start | Options: HH:mm
               ramp_down_load_balancing_algorithm: DepthFirst # Consolidation | Options: BreadthFirst, DepthFirst
-              ramp_down_minimum_hosts_percent: 10 # Warm capacity | Options: 0?100
+              ramp_down_minimum_hosts_percent: 10 # Warm capacity | Options: 0-100
               ramp_down_force_logoff_users: false # Preserve sessions | Options: false, true
               ramp_down_wait_time_minutes: 30 # Logoff grace period | Options: nonnegative minutes
               ramp_down_notification_message: "Your session host is scheduled to shut down." # Session warning | Options: user-facing message before ramp-down
-              ramp_down_capacity_threshold_percent: 75 # Capacity threshold | Options: 1?100
+              ramp_down_capacity_threshold_percent: 75 # Capacity threshold | Options: 1-100
               ramp_down_stop_hosts_when: ZeroSessions # Drain condition | Options: ZeroSessions, ZeroActiveSessions
               off_peak_start_time: "20:00" # Off-peak start | Options: HH:mm
               off_peak_load_balancing_algorithm: DepthFirst # Consolidation | Options: BreadthFirst, DepthFirst
-
-  # ----------------------------------------------------------------------------
-  # --- 3. APPLICATION GROUPS (Desktop & RemoteApp Zuweisungen) ---
-  # ----------------------------------------------------------------------------
-  appgroups:
-    westeurope:
-      ag-finance:
-        enabled: false # Resource switch | Options: false, true
-        hostpool_ref: pool-finance # Associated host pool | Options: pool key in the group region
-        type: Desktop # Host pool or app group type | Options: Pooled, Personal for pools, Desktop, RemoteApp for groups
-        friendly_name: Finance Desktop # Display label | Options: descriptive user-facing text
-        assigned_group_ids: ["__AVD_FINANCE_WE_GROUP_ID__"] # Desktop entitlement | Options: Entra group IDs
-    northeurope:
-      ag-finance:
-        enabled: false # Resource switch | Options: false, true
-        hostpool_ref: pool-finance # Associated host pool | Options: pool key in the group region
-        type: Desktop # Host pool or app group type | Options: Pooled, Personal for pools, Desktop, RemoteApp for groups
-        friendly_name: Finance Desktop # Display label | Options: descriptive user-facing text
-        assigned_group_ids: ["__AVD_FINANCE_NE_GROUP_ID__"] # Desktop entitlement | Options: Entra group IDs
-
-  # ----------------------------------------------------------------------------
-  # --- 4. WORKSPACES (Enduser-Feed & AppGroup-Verkn?pfungen) ---
-  # ----------------------------------------------------------------------------
-  workspaces:
-    westeurope:
-      ws-finance:
-        enabled: false # Resource switch | Options: false, true
-        friendly_name: Finance Workspace # Display label | Options: descriptive user-facing text
-        appgroup_refs: [ag-finance] # Workspace feed groups | Options: list of app group keys
-    northeurope:
-      ws-finance:
-        enabled: false # Resource switch | Options: false, true
-        friendly_name: Finance Workspace # Display label | Options: descriptive user-facing text
-        appgroup_refs: [ag-finance] # Workspace feed groups | Options: list of app group keys

@@ -102,7 +102,7 @@ def main(plan):
     scope = os.environ["RUNNER_SCOPE"]
     if scope not in {"test", "prod"}:
         raise ValueError("Invalid runner environment")
-    config = ROOT / f"environments/{scope}/02-platform-ops.yaml"
+    config = ROOT / f"environments/{scope}/02-platform-ops/00-github-runners.yaml"
     checked(["yq", "-e", ".platform_ops.github_vmss_runners.enabled == false", str(config)])
     signed_in = az("account", "show")
     if signed_in["user"]["name"].lower() != os.environ["ARM_CLIENT_ID"].lower():

@@ -18,7 +18,7 @@ locals {
 }
 
 data "terraform_remote_state" "runner_network" {
-  count   = local.github_runners_enabled || (local.ai && local.ai_uses_network_state) ? 1 : 0
+  count   = local.github_runners_enabled || (local.ai && local.ai_uses_network_state) || length(local.virtual_machines) > 0 ? 1 : 0
   backend = "azurerm"
   config = {
     resource_group_name  = local.runner_network_backend.resource_group_name

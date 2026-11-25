@@ -1,0 +1,123 @@
+import contextlib
+from io import StringIO
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import check_go_live_readiness as readiness
+
+
+class GoLiveReadinessTest(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+        self.config = {
+            "global": {"environment": "test", "location": "westeurope",
+                       "subscription_id": "00000000-0000-0000-0000-000000000001"},
+            "network": {"hubs": {"hub": {"enabled": True, "vnet_id": "__NETWORK_ID__"}}},
+            "platform_ops": {"enabled": False, "ai": {"deployments": {
+                "gpt-4o-mini": {"enabled": False, "model_version": "2024-07-18",
+                               "sku_name": "GlobalStandard", "capacity": 10},
+            }}},
+            "compute_gallery": {},
+            "compute_vms": {},
+        }
+        self.calls = []
+
+    def invoke(self, *args, scope="test"):
+        path = self.root / "environments" / scope / "config.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(self.config), encoding="ascii")
+        output = StringIO()
+        with contextlib.redirect_stdout(output):
+            result = readiness.main(["--scope", scope, *args], root=self.root)
+        return result, output.getvalue()
+
+    def fake_azure(self, *args):
+        self.calls.append(args)
+        if args[:2] == ("provider", "show"):
+            return {"registrationState": "Registered"}
+        if args[:2] == ("vm", "list-skus"):
+            return [{
+                "name": args[args.index("--size") + 1], "locations": ["westeurope"],
+                "locationInfo": [{"location": "westeurope", "zones": ["1", "2"]}],
+                "capabilities": [{"name": "HyperVGenerations", "value": "V1, V2"},
+                                 {"name": "EncryptionAtHostSupported", "value": "True"}],
+                "restrictions": [],
+            }]
+        if args[:3] == ("cognitiveservices", "account", "show"):
+            return {"location": "westeurope", "kind": "OpenAI"}
+        if args[:3] == ("cognitiveservices", "account", "list-models"):
+            return [{"name": "gpt-4o-mini", "version": "2024-07-18",
+                     "skus": [{"name": "GlobalStandard"}]}]
+        if args[:3] == ("cognitiveservices", "usage", "list"):
+            return [{"name": {"value": "OpenAI.GlobalStandard.gpt-4o-mini"},
+                     "limit": 30, "currentValue": 20}]
+        raise AssertionError(f"Unexpected command {args}")
+
+    def live(self, azure):
+        with patch.object(readiness.shutil, "which", return_value="az"), \
+             patch.object(readiness, "azure_cli", return_value=azure), \
+             patch.dict(readiness.os.environ, {"AI_RESOURCE_GROUP": "rg-test", "AI_ACCOUNT": "openai-test"}):
+            return self.invoke("--stage", "03", "--live-azure")
+
+    def test_default_stage_scan_is_offline_and_filters_other_stages(self):
+        with patch.object(readiness, "azure_cli") as azure:
+            code, report = self.invoke("--stage", "03")
+        azure.assert_not_called()
+        self.assertEqual(code, 0)
+        self.assertNotIn("__NETWORK_ID__", report)
+        self.assertIn("[WARN] Azure checks were skipped", report)
+
+    def test_active_controls_inherit_through_nested_lists_and_disabled_blocks(self):
+        self.config["network"]["hubs"]["hub"].update({
+            "rules": [{"target": "id/__TARGET__"}, {"enabled": False, "target": "__IGNORED__"}],
+        })
+        code, report = self.invoke("--stage", "02")
+        self.assertEqual(code, 1)
+        self.assertIn("network.hubs.hub.rules.0.target contains __TARGET__", report)
+        self.assertIn("__NETWORK_ID__", report)
+        self.assertNotIn("__IGNORED__", report)
+
+    def test_wrong_stage_for_scope_exits_with_usage_status(self):
+        with contextlib.redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
+            readiness.main(["--scope", "tenant", "--stage", "03"], root=self.root)
+        self.assertEqual(error.exception.code, 2)
+
+    def test_stage_three_live_reads_required_endpoints(self):
+        code, report = self.live(self.fake_azure)
+        self.assertEqual(code, 0, report)
+        self.assertIn("[PASS] Provider Microsoft.Compute", report)
+        self.assertIn("[PASS] VM Standard_B2s", report)
+        self.assertIn("[PASS] VM Standard_D2s_v5", report)
+        self.assertIn("[PASS] OpenAI catalog", report)
+        self.assertIn("[PASS] OpenAI quota", report)
+        self.assertTrue(any(args[:3] == ("cognitiveservices", "account", "list-models") for args in self.calls))
+
+    def test_live_failure_reports_registration_restriction_and_quota(self):
+        def azure(*args):
+            response = self.fake_azure(*args)
+            if args[:2] == ("provider", "show"):
+                return {"registrationState": "Registering"}
+            if args[:2] == ("vm", "list-skus"):
+                response[0]["restrictions"] = [{"type": "Location"}]
+            if args[:3] == ("cognitiveservices", "usage", "list"):
+                response[0]["currentValue"] = 21
+            return response
+
+        code, report = self.live(azure)
+        self.assertEqual(code, 1)
+        self.assertIn("[FAIL] Provider Microsoft.Compute", report)
+        self.assertIn("[FAIL] VM Standard_B2s", report)
+        self.assertIn("[FAIL] OpenAI quota gpt-4o-mini", report)
+
+    def test_zone_restriction_blocks_domain_controller(self):
+        row = self.fake_azure("vm", "list-skus", "--size", "Standard_B2s")[0]
+        row["restrictions"] = [{"type": "Zone", "restrictionInfo": {"zones": ["1"]}}]
+        self.assertFalse(readiness.supports_vm([row], "Standard_B2s", "westeurope", "1"))
+        self.assertTrue(readiness.supports_vm([row], "Standard_B2s", "westeurope", "2"))

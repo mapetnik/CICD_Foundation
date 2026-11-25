@@ -16,7 +16,7 @@ client-side configuration.
 
 This module pairs with `gov-policy-guardrails`'s
 `deny-public-endpoints.json`, which denies any Cognitive Services/AI
-Search resource left with public network access enabled — defense in
+Search resource left with public network access enabled - defense in
 depth rather than relying on this module alone.
 
 ## Usage

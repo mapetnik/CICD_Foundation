@@ -17,7 +17,10 @@ resource "terraform_data" "ai_guard" {
   count = local.ai ? 1 : 0
   lifecycle {
     precondition {
-      condition     = try(local.ai_settings.public_network_access_enabled, false) == false && try(local.ai_settings.local_auth_enabled, false) == false
+      condition = alltrue([
+        for field in ["public_network_access_enabled", "local_auth_enabled", "search_public_network_access_enabled", "search_local_auth_enabled"] :
+        try(local.ai_settings[field], false) == false
+      ])
       error_message = "Enterprise AI requires private network access and Microsoft Entra authentication."
     }
     precondition {
@@ -32,8 +35,12 @@ resource "terraform_data" "ai_guard" {
       error_message = "Specify Entra object IDs for the Cognitive Services OpenAI User role."
     }
     precondition {
-      condition     = !try(local.ai_settings.search_enabled, true) || contains(["basic", "standard", "standard2", "standard3", "storage_optimized_l1", "storage_optimized_l2"], try(local.ai_settings.search_sku, "standard"))
+      condition     = !try(local.ai_settings.search_enabled, true) || contains(["basic", "standard", "standard2", "standard3", "storage_optimized_l1", "storage_optimized_l2"], try(local.ai_settings.search_sku, "basic"))
       error_message = "Select a Search tier supporting private endpoints."
+    }
+    precondition {
+      condition     = !try(local.ai_settings.search_enabled, true) || !try(local.ai_settings.search_diagnostics_enabled, false) || local.logging
+      error_message = "Azure AI Search diagnostics require Platform Ops logging."
     }
   }
 }

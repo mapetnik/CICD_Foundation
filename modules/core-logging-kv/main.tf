@@ -5,7 +5,7 @@
 # stacks/02-platform-core can follow the same "every stack composes
 # modules" discipline as the rest of the repo (see
 # docs/module-implementation-guide.md). No behavioral change from the
-# previous inline resources — this is a lift-and-shift into a reusable,
+# previous inline resources - this is a lift-and-shift into a reusable,
 # tested module.
 resource "azurerm_log_analytics_workspace" "central" {
   name                = var.log_analytics_workspace_name

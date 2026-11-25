@@ -6,24 +6,12 @@ import subprocess
 from pathlib import Path, PurePosixPath
 
 import hcl2
-import yaml
+
+from environment_config import load_config
 
 
 STACK_NAME = re.compile(r"[0-9]{2}-[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 VALIDATOR = re.compile(r"scripts/[a-z][a-z0-9-]*\.sh")
-
-
-class EnvironmentLoader(yaml.SafeLoader):
-    # Match Terraform's YAML 1.2 boolean syntax, not PyYAML's yes/no/on/off.
-    yaml_implicit_resolvers = {
-        first: [(tag, pattern) for tag, pattern in resolvers if tag != "tag:yaml.org,2002:bool"]
-        for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
-    }
-
-
-EnvironmentLoader.add_implicit_resolver(
-    "tag:yaml.org,2002:bool", re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"), "tTfF"
-)
 
 
 def sources(directory: Path) -> set[Path]:
@@ -82,36 +70,18 @@ def resolve(root: Path, changed: set[str] | None, environments: list[str]) -> di
     validate = set(affected)
     plans = []
     for environment in environments:
-        config_path = f"environments/{environment}/00-global.yaml"
-        tenant_files = {
-            "tenant_identity_sec": "environments/tenant/01-identity-security.yaml",
-            "tenant_intune_mgmt": "environments/tenant/02-intune-endpoints.yaml",
-        }
-        split_tenant = environment == "tenant"
-        if split_tenant:
-            config_path = "environments/tenant/00-tenant-global.yaml"
-        modular = environment != "tenant"
-        if modular:
-            config_path = f"environments/{environment}/00-global.yaml"
-        config = yaml.load((root / config_path).read_text(encoding="utf-8"), Loader=EnvironmentLoader)
-        if not isinstance(config, dict) or not isinstance(config.get("global"), dict):
-            raise ValueError(f"{config_path}: expected a global mapping")
-        if config["global"].get("environment") != environment:
+        directory = f"environments/{environment}"
+        config_path = f"{directory}/{'00-tenant-global.yaml' if environment == 'tenant' else '00-global.yaml'}"
+        config = load_config(root / directory)
+        if config.get("global", {}).get("environment") != environment:
             raise ValueError(f"{config_path}: expected matching global.environment")
-        if modular:
+        if environment != "tenant":
             # Subscription domains are selected by domain-matrix.sh.
             continue
-        stack_sources = {}
-        if split_tenant:
-            config["stacks"] = {}
-            for entry, path in tenant_files.items():
-                fragment = yaml.load((root / path).read_text(encoding="utf-8"), Loader=EnvironmentLoader)
-                if not isinstance(fragment, dict) or not isinstance(fragment.get("stacks"), dict) or set(fragment["stacks"]) != {entry}:
-                    raise ValueError(f"{path}: expected only stacks.{entry}")
-                stack = fragment["stacks"][entry]
-                config["stacks"][entry] = stack
-                if isinstance(stack, dict):
-                    stack_sources[stack.get("stack")] = PurePosixPath(path)
+        stack_sources = {
+            "00-tenant-identity-sec": ("environments", "tenant", "00-identity-security"),
+            "01-tenant-intune-mgmt": ("environments", "tenant", "01-intune-endpoints"),
+        }
         if not isinstance(config.get("stacks"), dict):
             raise ValueError(f"{config_path}: expected a stacks mapping")
         enabled: dict[str, set[str]] = {}
@@ -139,7 +109,7 @@ def resolve(root: Path, changed: set[str] | None, environments: list[str]) -> di
         for stack, validators in sorted(enabled.items()):
             if len(validators) > 1:
                 raise ValueError(f"{config_path}: conflicting validation scripts for {stack}")
-            fragment_changed = stack_sources.get(stack) in files
+            fragment_changed = any(path.parts[:3] == stack_sources.get(stack) for path in files)
             if fragment_changed:
                 validate.add(stack)
             if changed is None or config_changed or fragment_changed or stack in affected:

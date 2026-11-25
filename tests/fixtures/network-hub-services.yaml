@@ -11,12 +11,12 @@ network:
         address_space: ["10.40.0.0/16"]
         subnets:
           we-test-snet-shared:
-            address_prefixes: ["10.40.1.0/24"]
+            address_prefixes: ["10.40.4.0/24"]
         firewall:
           enabled: true
           sku_tier: Basic
-          subnet_prefix: "10.40.2.0/26"
-          management_subnet_prefix: "10.40.2.64/26"
+          subnet_prefix: "10.40.1.0/26"
+          management_subnet_prefix: "10.40.1.64/26"
           egress_fqdn_allowlist:
             github:
               source_cidrs: ["10.43.1.0/24"]
@@ -52,7 +52,7 @@ network:
           type: Vpn
           vpn_type: RouteBased
           sku: VpnGw1AZ
-          subnet_prefix: "10.40.4.0/27"
+          subnet_prefix: "10.40.0.0/27"
           active_active: false
           enable_bgp: false
   spokes:

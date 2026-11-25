@@ -14,7 +14,7 @@ on:
         required: true
         type: string
       environment:
-        description: "environments/<environment>.yaml to load (tenant, test, or prod) — passed as -var environment=."
+        description: "environments/<environment>.yaml to load (tenant, test, or prod) - passed as -var environment=."
         required: true
         type: string
       target:
@@ -26,7 +26,7 @@ on:
         required: true
         type: string
       validation_script:
-        description: "Optional path under scripts/ to run after a successful apply (non-fatal for *.anc-status checks — see each script)."
+        description: "Optional path under scripts/ to run after a successful apply (non-fatal for *.anc-status checks - see each script)."
         required: false
         type: string
         default: ""

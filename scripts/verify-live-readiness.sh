@@ -10,7 +10,7 @@ if [[ $# -gt 1 || ( $# -eq 1 && ! "$1" =~ ^(tenant|test|prod|all)$ ) ]]; then
   exit 2
 fi
 
-for command in az terraform yq jq; do
+for command in az terraform python jq; do
   if ! command -v "$command" >/dev/null; then
     echo "Install $command and add it to PATH." >&2
     errors=1
@@ -35,7 +35,7 @@ if command -v jq >/dev/null; then
     check_version Terraform 1.9.5 "$(terraform version -json | jq -r '.terraform_version // ""')"
   fi
 fi
-if ! command -v yq >/dev/null || ! command -v jq >/dev/null; then
+if ! command -v python >/dev/null || ! command -v jq >/dev/null; then
   exit 1
 fi
 
@@ -43,15 +43,15 @@ scopes=(tenant test prod)
 if [[ "${1:-all}" != all ]]; then scopes=("$1"); fi
 tenant_needed=false
 prod_backend_needed=false
-if [[ -f environments/tenant/02-intune-endpoints.yaml &&
-  -f environments/test/05-w365.yaml && -f environments/prod/05-w365.yaml ]]; then
+if [[ -d environments/tenant/01-intune-endpoints &&
+  -d environments/test/07-w365 && -d environments/prod/07-w365 ]]; then
   python scripts/validate-cloud-pc-steering.py || errors=1
   python -X utf8 scripts/validate-environment-templates.py || errors=1
 fi
 
 scan() {
-  local file="$1" context="$2" matches
-  matches=$(yq -o=json 'explode(.)' "$file" | jq -r --arg context "$context" '
+  local file="$1" context="$2" document="$3" matches
+  matches=$(jq -r --arg context "$context" '
     . as $doc |
     paths(strings) as $p |
     [range(1; $p | length) as $n |
@@ -63,7 +63,7 @@ scan() {
       ($context != "backend" or $p[1] == "state_backend")) or ($flags | index(true)) != null) |
     ($doc | getpath($p)) | scan("__[A-Z][A-Z0-9_]*__") as $placeholder |
     "\($p | map(tostring) | join(".")) = \($placeholder)"
-  ')
+  ' <<<"$document")
   if [[ -n "$matches" ]]; then
     while IFS= read -r line; do printf '%s: %s\n' "$file" "$line" >&2; done <<< "$matches"
     errors=1
@@ -71,35 +71,35 @@ scan() {
 }
 
 for scope in "${scopes[@]}"; do
-  if [[ ${RUNNER_READINESS_CONFIG_ONLY:-false} != true && -f "environments/$scope/01-network.yaml" ]] &&
-    ! python scripts/validate-network-egress.py "environments/$scope/01-network.yaml"; then
+  directory="environments/$scope"
+  if ! document=$(python scripts/environment_config.py "$directory"); then
+    errors=1
+    continue
+  fi
+  if [[ ${RUNNER_READINESS_CONFIG_ONLY:-false} != true && -d "$directory/01-network" ]] &&
+    ! python scripts/validate-network-egress.py "$directory"; then
     errors=1
   fi
   active=false
-  for file in "environments/$scope/"*.yaml; do
-    document=$(yq -o=json 'explode(.)' "$file")
-    if jq -e '
-      def enabled:
-        if type == "object" then
-          if .enabled? == false then false
-          else .enabled? == true or any(.[]; enabled) end
-        elif type == "array" then any(.[]; enabled)
-        else false end;
-      .platform_ops.github_vmss_runners.enabled == true or enabled
-    ' <<< "$document" >/dev/null; then
-      active=true
-      scan "$file" enabled
-    fi
-  done
-  if [[ "$scope" != tenant && -f "environments/$scope/02-platform-ops.yaml" ]] &&
-    yq -e '.platform_ops.github_vmss_runners.enabled == true' "environments/$scope/02-platform-ops.yaml" >/dev/null; then
-    if [[ ${RUNNER_READINESS_CONFIG_ONLY:-false} != true &&
-      -f "environments/$scope/01-network.yaml" && -f "environments/$scope/03-shared-images.yaml" ]] &&
-      ! python scripts/runner-operational-readiness.py "$scope"; then
+  if jq -e '
+    def enabled:
+      if type == "object" then
+        if .enabled? == false then false
+        else .enabled? == true or any(.[]; enabled) end
+      elif type == "array" then any(.[]; enabled)
+      else false end;
+    .platform_ops.github_vmss_runners.enabled == true or enabled
+  ' <<<"$document" >/dev/null; then
+    active=true
+    scan "$directory" enabled "$document"
+  fi
+  if jq -e '.platform_ops.github_vmss_runners.enabled == true' <<<"$document" >/dev/null; then
+    if [[ ${RUNNER_READINESS_CONFIG_ONLY:-false} != true && -d "$directory/01-network" &&
+      -d "$directory/03-shared-images" ]] && ! python scripts/runner-operational-readiness.py "$scope"; then
       errors=1
     fi
-    if [[ -f "environments/$scope/01-network.yaml" && -f "environments/$scope/03-shared-images.yaml" ]]; then
-      if report=$(yq -o=json 'explode(.)' "environments/$scope/"{00-global,01-network,02-platform-ops,03-shared-images}.yaml | jq -se -f scripts/runner-topology.jq); then
+    if [[ -d "$directory/01-network" && -d "$directory/03-shared-images" ]]; then
+      if report=$(jq -se -f scripts/runner-topology.jq <<<"$document"); then
         jq -r '
           (.rbac_requirements[] | "Cross-subscription \(.resource): \(.target) requires \(.role)"),
           "Effective Cross-Subscription RBAC still requires the Phase 3B Azure authorization check."
@@ -107,8 +107,8 @@ for scope in "${scopes[@]}"; do
       else
         errors=1
       fi
-    elif ! jq -se '
-      add | .global as $global | .platform_ops.github_vmss_runners.network as $network |
+    elif ! jq -e '
+      .global as $global | .platform_ops.github_vmss_runners.network as $network |
       ($global.platform_management.budgets.enabled == true) and
       ($global.contacts.budget_alert_emails | type == "array" and length > 0 and all(.[]; test("^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$"))) and
       ($global.tags | all(.cost_center, .owner; type == "string" and length > 0 and (test("^__") | not))) and
@@ -124,7 +124,7 @@ for scope in "${scopes[@]}"; do
           any($network.cross_subscription_dns_roles[]?;
             (.subscription_id | ascii_downcase) == ($id.subscription | ascii_downcase) and
             (.roles | index("Private DNS Zone Contributor") != null and index("Reader") != null))))
-    ' < <(yq -o=json 'explode(.)' "environments/$scope/00-global.yaml" "environments/$scope/02-platform-ops.yaml") >/dev/null; then
+    ' <<<"$document" >/dev/null; then
       echo "$scope runner readiness requires an enabled subscription budget, alert mailboxes, cost_center/owner tags and exact private DNS zone IDs. Cross-subscription DNS requires declared Private DNS Zone Contributor and Reader roles." >&2
       errors=1
     fi
@@ -134,17 +134,17 @@ for scope in "${scopes[@]}"; do
     if [[ "$scope" == tenant ]]; then
       prod_backend_needed=true
     else
-      scan "environments/$scope/00-global.yaml" global
+      scan "$directory/00-global.yaml" global "$(python scripts/environment_config.py "$directory/00-global.yaml")"
       if [[ "$scope" == prod ]]; then prod_backend_needed=false; fi
     fi
   fi
 done
 
 if [[ "$tenant_needed" == true ]]; then
-  scan environments/tenant/00-tenant-global.yaml global
+  scan environments/tenant/00-tenant-global.yaml global "$(python scripts/environment_config.py environments/tenant/00-tenant-global.yaml)"
 fi
 if [[ "$prod_backend_needed" == true ]]; then
-  scan environments/prod/00-global.yaml backend
+  scan environments/prod/00-global.yaml backend "$(python scripts/environment_config.py environments/prod/00-global.yaml)"
 fi
 
 if [[ "$errors" != 0 ]]; then

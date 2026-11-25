@@ -11,10 +11,25 @@ locals {
   ])
 
   environment_dir = "${path.module}/../../environments/${var.environment}"
-  config = merge(concat([
-    for file_name in sort(tolist(fileset(local.environment_dir, "*.yaml"))) :
-    yamldecode(file("${local.environment_dir}/${file_name}")) if var.config_path == null
-  ], [for config_path in var.config_path[*] : yamldecode(file(config_path))])...)
+  fragments = concat([
+    for name in sort(concat(["00-global.yaml"], tolist(fileset(local.environment_dir, "01-network/**/*.yaml")))) :
+    yamldecode(file("${local.environment_dir}/${name}")) if var.config_path == null
+  ], [for path in var.config_path[*] : yamldecode(file(path))])
+  config = merge(merge(local.fragments...), {
+    network = merge(merge([for fragment in local.fragments : try(fragment.network, {})]...), {
+      for kind in ["hubs", "spokes"] : kind => {
+        for region in distinct(flatten([
+          for fragment in local.fragments : try(keys(fragment.network[kind]), [])
+          ])) : region => {
+          for name in distinct(flatten([
+            for fragment in local.fragments : try(keys(fragment.network[kind][region]), [])
+            ])) : name => merge([
+            for fragment in local.fragments : try(fragment.network[kind][region][name], {})
+          ]...)
+        }
+      }
+    })
+  })
   networks = flatten([
     for kind in ["hubs", "spokes"] : [
       for region in try(local.config.network[kind], null) == null ? [] : keys(local.config.network[kind]) : [

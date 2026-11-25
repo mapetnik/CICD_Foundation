@@ -42,12 +42,12 @@ stacks:
       enabled: true
 ```
 
-- `data_collection_rules` — map keyed by a stable short name (e.g.
+- `data_collection_rules` - map keyed by a stable short name (e.g.
   `avd-events`), referenced elsewhere via
   `stacks.avd.data_collection_rule_key`; every key becomes one
   `azurerm_monitor_data_collection_rule`. Each entry requires at least one
   `windows_event_log_queries` entry or a `performance_counters` block.
-- `sentinel.enabled` — main switch for Sentinel onboarding; skipped when
+- `sentinel.enabled` - main switch for Sentinel onboarding; skipped when
   `false` or when the `stacks.operations` block is absent.
 
 ## Inputs / Outputs
@@ -56,10 +56,10 @@ See [variables.tf](./variables.tf) and [outputs.tf](./outputs.tf).
 
 ## Consumers
 
-- `stacks/02-platform-core` — instantiates this module as
+- `stacks/02-platform-core` - instantiates this module as
   `module.operations` and exposes `data_collection_rule_ids` for
   cross-stack consumption.
-- `stacks/04-lz-modern-workplace-infra` — resolves
+- `stacks/04-lz-modern-workplace-infra` - resolves
   `stacks.avd.data_collection_rule_key` against
   `data_collection_rule_ids` (via `terraform_remote_state`) and associates
   the resulting DCR with every AVD session host across all host pools.

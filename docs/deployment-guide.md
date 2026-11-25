@@ -1,20 +1,24 @@
 # Enterprise deployment and operations runbook
 
-Engineers configure the platform through pull requests to `environments/tenant/*.yaml` and `environments/<env>/*.yaml`. The main deployment workflow orders selected changes by root number. It calls the tenant workflow for Conditional Access and Intune first, then runs Network, Platform Ops, AVD, and Windows 365. Each Terraform root has its own state.
+Use the [go-live checklist](go-live-checklist.md) to track prerequisites, state ownership, and phase approvals.
+
+Engineers configure the platform through pull requests to `environments/tenant/**/*.yaml` and `environments/<env>/**/*.yaml`. The main deployment workflow calls the tenant workflow for Conditional Access and Intune first, then runs Network before the subscription roots that consume its outputs. Each Terraform root has its own state.
 
 | Parameter file | Edit here |
 | --- | --- |
 | `environments/tenant/00-tenant-global.yaml` | Tenant naming and bootstrap settings |
-| `environments/tenant/01-identity-security.yaml` | Conditional Access and emergency access |
-| `environments/tenant/02-intune-endpoints.yaml` | Intune templates and update rings |
+| `environments/tenant/00-identity-security/` | Conditional Access and emergency access |
+| `environments/tenant/01-intune-endpoints/` | Intune templates and update rings |
 | `environments/<env>/00-global.yaml` | Subscription, tags, state backend, bootstrap metadata, and monthly budget |
-| `environments/<env>/01-network.yaml` | Hubs and spokes |
-| `environments/<env>/04-avd.yaml` | Host pools, application groups, workspaces, and registration-token expiration |
-| `environments/<env>/05-w365.yaml` | Cloud PC provisioning policies |
-| `environments/<env>/02-platform-ops.yaml` | Optional logging, policy, Defender, DCRs, Sentinel, and private AI |
-| `environments/<env>/03-shared-images.yaml` | Shared Compute Gallery image catalog |
+| `environments/<env>/01-network/` | Hubs, spokes, egress profiles, route tables, appliances, and gateways |
+| `environments/<env>/02-platform-ops/` | GitHub runners, logging, monitoring, policy, Defender, and Sentinel |
+| `environments/<env>/03-shared-images/` | Shared Compute Gallery image catalog |
+| `environments/<env>/04-compute-vms/` | Domain controllers and management hosts |
+| `environments/<env>/05-ai-services/` | Private OpenAI, model deployments, and Search |
+| `environments/<env>/06-avd/` | Host pools, application groups, workspaces, and registration-token expiration |
+| `environments/<env>/07-w365/` | Cloud PC provisioning policies |
 
-Use `test` or `prod` for `<env>`. Terraform merges the files and keeps existing backend keys. Each domain file selects its own deployment. A change to the tenant global file selects enabled tenant stacks and subscription domains. Subscription global changes select enabled domains in that subscription.
+Use `test` or `prod` for `<env>`. Preflight recursively merges mappings and rejects repeated leaf paths, including repeated values. Terraform reads the fragments for its root. A change to the tenant global file selects enabled tenant stacks and subscription domains. Subscription global changes select enabled domains in that subscription.
 
 
 ## Foundation deployment order
@@ -23,15 +27,19 @@ Run bootstrap in order. The bootstrap scripts prepare shared prerequisites for t
 
 | Bootstrap | Terraform root | Environment YAML | State key stem |
 | --- | --- | --- | --- |
-| `00-bootstrap-all.sh` orchestrates steps 01?03 | All roots | `tenant/00-tenant-global.yaml`, `{test,prod}/00-global.yaml` | Per root |
-| `01-setup-azure-backend.sh` | `stacks/00-tenant-identity-sec` | `tenant/01-identity-security.yaml` | `00-tenant-identity-sec` |
-| `02-setup-github-oidc.sh` | `stacks/01-tenant-intune-mgmt` | `tenant/02-intune-endpoints.yaml` | `01-tenant-intune-mgmt` |
-| `03-setup-github-repo.sh` | `stacks/02-network` | `{test,prod}/01-network.yaml` | `network` |
-| `04-setup-runner-rbac.sh` for the optional runner pool | `stacks/03-platform-ops` | `{test,prod}/02-platform-ops.yaml` and `03-shared-images.yaml` | `platform-ops` |
-| Shared bootstrap prerequisites | `stacks/04-avd` | `{test,prod}/04-avd.yaml` | `avd` |
-| Shared bootstrap prerequisites | `stacks/05-w365` | `{test,prod}/05-w365.yaml` | `w365` |
+| `00-bootstrap-all.sh` orchestrates steps 01-03 | All roots | `tenant/00-tenant-global.yaml`, `{test,prod}/00-global.yaml` | Per root |
+| `01-setup-azure-backend.sh` | `stacks/00-tenant-identity-sec` | `tenant/00-identity-security/` | `00-tenant-identity-sec` |
+| `02-setup-github-oidc.sh` | `stacks/01-tenant-intune-mgmt` | `tenant/01-intune-endpoints/` | `01-tenant-intune-mgmt` |
+| `03-setup-github-repo.sh` | `stacks/02-network` | `{test,prod}/01-network/` | `network` |
+| `04-setup-runner-rbac.sh` for the optional runner pool | `stacks/03-platform-ops` | `02-platform-ops/`, `03-shared-images/`, `04-compute-vms/`, and `05-ai-services/` | `platform-ops` |
+| Shared bootstrap prerequisites | `stacks/04-avd` | `{test,prod}/06-avd/` | `avd` |
+| Shared bootstrap prerequisites | `stacks/05-w365` | `{test,prod}/07-w365/` | `w365` |
 
-Bootstrap numbers express script order. Root numbers express deployment order. Platform Ops and Shared Images use the same `03-platform-ops` state. The subscription keys retain `greenfield/<domain>.tfstate` in prod and `greenfield/test/<domain>.tfstate` in test.
+Bootstrap numbers express script order. Root numbers express deployment order. Platform operations, shared images, VMs, and AI use the same `03-platform-ops` state. The subscription keys retain `greenfield/<domain>.tfstate` in prod and `greenfield/test/<domain>.tfstate` in test.
+
+### Windows VM state cutover
+
+If the Network state already contains `module.virtual_machines` resources, move those VM instances to the corresponding module addresses in the existing Platform Ops state before planning the affected environment. Pause automation during the approved state transfer, back up both states, and review both plans for unintended VM deletion or recreation. The Network workflow stops when it finds legacy VM resources. Default blueprints start disabled and need no transfer.
 
 ### Shared image state cutover
 
@@ -197,7 +205,7 @@ done
 
 In repository settings, ensure `prod-apply` requires reviewers and restrict both `test` and `prod` deployment environments to the trusted branches used for dispatch. The PR plan environments have access to the deployment identities in the shipped setup. Require a trusted reviewer to approve those jobs before they run and disable administrator bypass where supported. Verify your GitHub plan supports required reviewers before introducing live deployment identities. Protect `main` with pull requests, required CI checks and CODEOWNERS review. [GitHub deployment environment protection](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
 
-For tenant roots, create the `tenant` environment and run `bash bootstrap/02-setup-github-oidc.sh --target tenant -o "$org" -r "$repo"`. Set the reported `AZURE_TENANT_CLIENT_ID` repository variable. Assign its service principal Storage Blob Data Contributor on the production state container as shown above. Confirm your emergency access accounts and Conditional Access report-only mode before merging changes to `environments/tenant/01-identity-security.yaml`.
+For tenant roots, create the `tenant` environment and run `bash bootstrap/02-setup-github-oidc.sh --target tenant -o "$org" -r "$repo"`. Set the reported `AZURE_TENANT_CLIENT_ID` repository variable. Assign its service principal Storage Blob Data Contributor on the production state container as shown above. Confirm your emergency access accounts and Conditional Access report-only mode before merging changes to `environments/tenant/00-identity-security/`.
 
 ## B. Fill in the environment files
 
@@ -206,7 +214,7 @@ For tenant roots, create the `tenant` environment and run `bash bootstrap/02-set
 | `__TENANT_ID__` | tenant, test, prod | Entra tenant ID from `az account show --query tenantId -o tsv` after signing into the intended directory. |
 | `__SUBSCRIPTION_ID__` | test, prod | The corresponding subscription ID from `az account list -o table`. |
 | `__COMPANY_CODE__` | tenant, test, prod | Your approved short lowercase alphanumeric naming prefix. |
-| `__COUNTRY_CODE__` | tenant | Your organizationÃ¢â‚¬â„¢s two-letter country code for tenant configuration. |
+| `__COUNTRY_CODE__` | tenant | Your organization's two-letter country code for tenant configuration. |
 | `__COST_CENTER__` | tenant, test, prod | Your finance or chargeback identifier. |
 | `__OWNER_EMAIL__` | tenant, test, prod | The accountable team or service owner email address. |
 | `__PRIMARY_LOCATION__` | test, prod | Primary Azure region in `global.location` for Platform Ops and initial backend provisioning. |
@@ -227,12 +235,12 @@ Resolve the emergency account UPN placeholders and review the enabled tenant sta
 
 For cost alerts before workload testing, set the monitored mailbox in `global.contacts.budget_alert_emails` and set `global.platform_management.budgets.enabled: true` in the environment's `00-global.yaml`. Plan and apply **platform-ops** before enabling AVD or W365. The budget can run independently of the optional platform add-ons. An existing deployment identity needs the updated budget permissions from the custom role.
 
-The default subscription budget is 500 monthly with actual-spend email alerts at 80% and 100%. Azure uses the subscription billing currency, so the default is ?500 on an EUR-billed subscription. Budgets send notifications and Azure continues running resources after thresholds are reached. Review eligibility and cost visibility for the subscription before rollout. [Microsoft Cost Management budgets](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets).
+The default subscription budget is 500 monthly with actual-spend email alerts at 80% and 100%. Azure uses the subscription billing currency, so the default is EUR 500 on a euro-billed subscription. Budgets send notifications and Azure continues running resources after thresholds are reached. Review eligibility and cost visibility for the subscription before rollout. [Microsoft Cost Management budgets](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets).
 
 Before Wave 1, run `bash scripts/verify-live-readiness.sh` from the repository root. It checks Azure CLI 2.30.0 or later, Terraform 1.9.5 or later, and reports unresolved placeholders with their YAML paths for enabled stacks and their shared settings. Disabled feature templates may retain placeholders. Deployment discovery runs this same check before Terraform initialization and stops on unresolved enabled-scope values. Pass `test` to check just the test rollout and its shared tenant settings. Use `all` or omit the argument to check all scopes. This is a local check of tool versions and configuration values. Azure authentication and permissions are exercised by the first live plan. [Azure CLI OIDC minimum](https://github.com/Azure/login/blob/master/README.md).
 
-1. Enable the West Europe hub and spoke in `environments/test/01-network.yaml`. Review address ranges and resolve each `hub_ref`. Merge and wait for both peerings and baseline subnet NSGs. Check diagnostic delivery if you set `diagnostic_workspace_id`. A subnet with `route_via_firewall: true` requires a local firewall or an enabled referenced hub firewall. Validate next hops and firewall policy before onboarding hosts.
-2. In `environments/test/04-avd.yaml`, enable the test AVD host pool, app group and workspace together. Set a valid future UTC registration expiration and review start-on-connect and scaling permissions for the Azure Virtual Desktop service principal. For optional session hosts, supply a subnet reference and `session_hosts.image_source` with either the Compute Gallery image version resource ID (`type: gallery`) or complete Marketplace coordinates (`type: marketplace`). For FSLogix, supply a globally unique Premium Files account name, share identity settings, an endpoint subnet reference, and a linked private DNS zone ID. Verify DNS, SMB, share permissions, profile creation and login with a pilot account. In `environments/test/05-w365.yaml`, enable W365 with a validated image and join configuration, then add the pilot group after checking the policy in Intune. Verify licensing, Cloud PC provisioning, and SSO.
+1. Enable the West Europe hub and spoke in `environments/test/01-network/`. Review address ranges and resolve each `hub_ref`. Merge and wait for both peerings and baseline subnet NSGs. Check diagnostic delivery if you set `diagnostic_workspace_id`. A subnet with `route_via_firewall: true` requires a local firewall or an enabled referenced hub firewall. Validate next hops and firewall policy before onboarding hosts.
+2. In `environments/test/06-avd/`, enable the test AVD host pool, app group and workspace together. Set a valid future UTC registration expiration and review start-on-connect and scaling permissions for the Azure Virtual Desktop service principal. For optional session hosts, supply a subnet reference and `session_hosts.image_source` with either the Compute Gallery image version resource ID (`type: gallery`) or complete Marketplace coordinates (`type: marketplace`). For FSLogix, supply a globally unique Premium Files account name, share identity settings, an endpoint subnet reference, and a linked private DNS zone ID. Verify DNS, SMB, share permissions, profile creation and login with a pilot account. In `environments/test/07-w365/`, enable W365 with a validated image and join configuration, then add the pilot group after checking the policy in Intune. Verify licensing, Cloud PC provisioning, and SSO.
 3. Repeat the rollout using the corresponding files in `environments/prod/`, with production IDs, CIDRs, and group assignments. Review the advisory PR plan and the intended changes in YAML. The `prod-apply` gate controls access to the production job, which plans against main and applies that saved plan. Confirm successful runs and smoke-test both regions before expanding access.
 
 ## D. Operate the platform
@@ -245,13 +253,13 @@ Use `hub-1` or `pool-finance` for a same-region reference and `northeurope.hub-1
 
 ### Enable optional platform services
 
-In `02-platform-ops.yaml`, set `platform_ops.enabled: true` and select the features you need. Logging provisions a workspace and Key Vault. Data collection rules and Sentinel require logging. Defender pricing is subscription-wide. Guardrails require an explicit management-group ID and policy assignment permissions at that scope. Assign ownership of a management group to one Terraform state. Enterprise AI resolves its endpoint subnet and VNet from the Network state. Enable Azure OpenAI, individual model deployments, and Azure AI Search with their respective switches. Both services use Private Link and Microsoft Entra authentication. Search requires Basic or higher. Confirm model versions, quotas, and RAI policy availability before activation. An authorized identity with scoped role-assignment rights must deploy the optional OpenAI grantees.
+In `02-platform-ops/`, set `platform_ops.enabled: true` and select the features you need. Logging provisions a workspace and Key Vault. Data collection rules and Sentinel require logging. Defender pricing is subscription-wide. Guardrails require an explicit management-group ID and policy assignment permissions at that scope. Assign ownership of a management group to one Terraform state. Enterprise AI resolves its endpoint subnet and VNet from the Network state. Enable Azure OpenAI, individual model deployments, and Azure AI Search with their respective switches. Both services use Private Link and Microsoft Entra authentication. Search requires Basic or higher. Confirm model versions, quotas, and RAI policy availability before activation. An authorized identity with scoped role-assignment rights must deploy the optional OpenAI grantees.
 
 Before enabling the corresponding services, register the required providers in the destination subscription and update the deployment identity's platform RBAC. Use `Microsoft.Security` for Defender, `Microsoft.SecurityInsights` for Sentinel, and `Microsoft.CognitiveServices` and `Microsoft.Search` for AI. Review plan changes for existing Defender plans, policy assignments, or Azure resources before taking ownership. Platform operations use their own `platform-ops.tfstate` key. [Azure resource provider namespaces](https://learn.microsoft.com/en-us/azure/azure-resource-manager/azure-services-resource-providers).
 
 ### Pin, publish, and roll back VM images
 
-An image key identifies an existing Azure Compute Gallery image definition. Put the definition ARM ID in `compute_gallery.images.<key>.definition_id` in `03-shared-images.yaml` and enable the catalog. Existing `avd.gallery_images` entries remain compatible. Set `session_hosts.image_source.type: gallery`, `gallery_image_key: office-worker` and `version: "1.0.2"` on the host pool. With `version: latest`, Terraform selects the latest eligible Gallery version. A Marketplace image uses `type: marketplace`, `publisher`, `offer`, `sku`, and `version`. [AzureRM Gallery version selection](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/shared_image_version).
+An image key identifies an existing Azure Compute Gallery image definition. Put the definition ARM ID in `compute_gallery.images.<key>.definition_id` in `03-shared-images/` and enable the catalog. Existing `avd.gallery_images` entries remain compatible. Set `session_hosts.image_source.type: gallery`, `gallery_image_key: office-worker` and `version: "1.0.2"` on the host pool. With `version: latest`, Terraform selects the latest eligible Gallery version. A Marketplace image uses `type: marketplace`, `publisher`, `offer`, `sku`, and `version`. [AzureRM Gallery version selection](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/shared_image_version).
 
 To publish and control eligibility in YAML, add a version below the definition:
 
@@ -309,7 +317,7 @@ done
 
 Set environment defaults in `00-global.yaml` under `global.runner_defaults`.
 Override a threshold for the pool under `platform_ops.github_vmss_runners`
-in `02-platform-ops.yaml`. Defaults are five instances in test and fifteen in
+in `02-platform-ops/`. Defaults are five instances in test and fifteen in
 production, a 15-minute queue threshold, a 30-day pinned-image age limit and
 30 days of Log Analytics retention. The queue threshold alerts on waiting
 jobs and leaves them queued. The initial five-instance Canary remains the
@@ -342,18 +350,20 @@ by `01-setup-azure-backend.sh`, `02-setup-github-oidc.sh` and
 `03-setup-github-repo.sh`. Run `04-setup-runner-rbac.sh` separately in the
 authorized runner provisioning process.
 
-The test Test Spoke 1 contract records the existing `10.10.2.0/24` VNet. The six
-segments use /27 prefixes.
+The West Europe test Spoke 1 plan uses `10.12.0.0/16`. Verify the
+currently applied VNet and endpoint subnets before activating the runner.
 
-| Subnet | CIDR |
+| Subnet | Address |
 | --- | --- |
-| `we-test-snet-endpoints` | `10.10.2.0/27` |
-| `we-test-snet-frontend` | `10.10.2.32/27` |
-| `we-test-snet-functions` | `10.10.2.64/27` |
-| `we-test-snet-applayer` | `10.10.2.96/27` |
-| `we-test-snet-backend` | `10.10.2.128/27` |
-| `we-test-snet-runners` | `10.10.2.160/27` |
-| Reserved `we-test-snet-nva` | `10.10.2.192/27` |
+| `we-test-snet-workload` | `10.12.1.0/24` |
+| `we-test-snet-storage-pe` | `10.12.2.0/24` |
+| `we-test-snet-endpoints` | `10.12.3.0/27` |
+| `we-test-snet-runners` | `10.12.4.0/24` |
+| `we-test-snet-functions` | `10.12.5.0/26` |
+| `we-test-snet-frontend` | `10.12.6.0/27` |
+| `we-test-snet-applayer` | `10.12.7.0/27` |
+| `we-test-snet-backend` | `10.12.8.0/27` |
+| Reserved `we-test-snet-nva` | `10.12.9.0/27` |
 
 The managed Test Spoke 1 entry is disabled and its egress mode is `none`. Fill in
 the external VNet and resource group references before the runner Canary.
@@ -368,7 +378,7 @@ The network and bootstrap verification passed 127 offline tests
 
 ### Turn on a hub service and select it from a spoke
 
-1. In `01-network.yaml`, enable the target hub and the required `firewall`,
+1. In `01-network/`, enable the target hub and the required `firewall`,
    `nat_gateway`, `nva` or `vpn_gateway` block. Keep unused blocks disabled.
    Use the CAF `<region>-<environment>-snet-<purpose>` keys for workload
    subnets. Existing subnet keys in state require a reviewed migration
@@ -396,7 +406,7 @@ The network and bootstrap verification passed 127 offline tests
    use named profiles or existing policy IDs dedicated to this assignment workflow. Populate the
    tenant host configuration and its explicit target and exclusion groups.
    An Intune assign action sends the full assignment list for that profile.
-2. Select the groups for each persona and each region in `05-w365.yaml`.
+2. Select the groups for each persona and each region in `07-w365/`.
    Provision the correct Windows 365 licenses through the referenced license
    groups. Keep licensed users and assignments disjoint across test and prod.
    Supply the image ID, reviewed UTC `image_published_at`, and the privileged
@@ -415,12 +425,12 @@ The network and bootstrap verification passed 127 offline tests
    workspace. Check a standard and a privileged user in each enabled
    region. Observe effective status after Intune sync before widening scope.
 
-## Hybrid-ID-Integration
+## Hybrid identity integration
 
 Cloud-only is the default. With `join_type: entra_id`, session hosts and
 Cloud PCs require no AD domain, OU or join secret. For an approved hybrid
 rollout, enable the tenant `identity.hybrid_identity` contract in
-`environments/tenant/01-identity-security.yaml` under the identity stack.
+`environments/tenant/00-identity-security/` under the identity stack.
 Choose `entra_connect_sync` or `cloud_sync` and verify that the selected
 deployment synchronizes device objects in the target OU. Configure device
 registration and domain-controller connectivity before enabling workloads.
@@ -449,7 +459,7 @@ workload. The Standard SSD OS disk, Standard LRS Azure Files and
 Standard LRS Gallery replication are explicit template defaults.
 [Trusted Launch VM requirements](https://learn.microsoft.com/en-us/azure/virtual-machines/trusted-launch-faq)
 
-## Hub-Identity-, Domain-Controller- & UDR-Design
+## Hub identity, domain controllers, and routes
 
 Select a managed hub and its identity subnet before enabling `dc-01`.
 Supply a versioned VM administrator Key Vault URI and matching vault ARM ID.
@@ -500,4 +510,4 @@ scope. The eight profiles and their assignments are disabled by default.
 [Windows feature update policies](https://learn.microsoft.com/en-us/intune/device-updates/windows/configure-feature-update-policy)
 
 
-The Test West Europe `10.10.2.0/24` spoke uses the logical key `spoke-1`. The separate `10.142.0.0/16` spoke uses `spoke-2`. Before enabling either managed spoke on an existing deployment, reconcile Terraform addresses and physical subnet names against the current state and review the plan for replacements. The external spoke reference expects the configured CAF subnet names to exist in Azure.
+Test West Europe uses `10.12.0.0/16` for `spoke-1` and `10.13.0.0/16` for the existing logical `spoke-2`. Before enabling either managed spoke on an existing deployment, reconcile Terraform addresses and physical subnet names against the current state and review the plan for replacements. The external spoke reference expects the configured CAF subnet names to exist in Azure.

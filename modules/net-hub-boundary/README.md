@@ -6,7 +6,7 @@ associated (no subnet can be left without an NSG). Optionally deploys an
 Azure Firewall plus a forced-tunneling route table, for use as the hub
 network's physical boundary (previously named `network-standard`, then
 `network-boundary`, then `01-core-network`; renamed again to
-`net-hub-boundary` as part of the v3 modular system module renaming — see
+`net-hub-boundary` as part of the v3 modular system module renaming - see
 [docs/architecture-guide.md](../../docs/architecture-guide.md)).
 
 ## Usage
@@ -17,14 +17,14 @@ module "hub_network" {
   name                = "vnet-${local.config.global.naming.workloads.hub}-${local.config.global.environment}-${local.config.global.location_short}-${local.config.global.naming.instances.platform_connectivity}"
   resource_group_name = azurerm_resource_group.this.name
   location            = azurerm_resource_group.this.location
-  address_space       = ["10.0.0.0/16"]
+  address_space       = ["10.40.0.0/16"]
 
   enable_firewall                 = true
-  firewall_subnet_address_prefix = "10.0.0.0/26"
+  firewall_subnet_address_prefix = "10.40.1.0/26"
 
   subnets = {
     "snet-shared-services" = {
-      address_prefixes  = ["10.0.1.0/24"]
+      address_prefixes  = ["10.40.4.0/24"]
       route_via_firewall = true
       nsg_rules = [
         {
@@ -41,7 +41,7 @@ module "hub_network" {
       ]
     }
     "snet-gateway" = {
-      address_prefixes = ["10.0.255.0/27"]
+      address_prefixes = ["10.40.5.0/27"]
     }
   }
 
@@ -74,7 +74,7 @@ When `enable_firewall = true`, the module creates the mandatory
 `AzureFirewallSubnet`, a Standard (or Premium) SKU Azure Firewall, and a
 route table sending `0.0.0.0/0` to the firewall's private IP. Any subnet in
 `var.subnets` with `route_via_firewall = true` gets that route table
-associated — typically every subnet except the gateway/firewall subnets
+associated - typically every subnet except the gateway/firewall subnets
 themselves. Spoke VNets (workload stacks) do not enable the firewall
 locally; they peer to the hub and rely on this hub-side firewall plus their
 own route table pointing at `firewall_private_ip` (see

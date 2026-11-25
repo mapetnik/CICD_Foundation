@@ -14,6 +14,12 @@ TOKEN = re.compile(r"[a-z][a-z0-9_-]*")
 def moves(domain, resources):
     result = {}
 
+    if domain == "network" and any(
+        resource.get("mode") == "managed" and resource.get("module", "").startswith("module.virtual_machines[")
+        for resource in resources
+    ):
+        raise ValueError("Transfer existing Windows VM state to Platform Ops before planning Network.")
+
     def add(address, module_or_type, new_key):
         result[address] = f'{module_or_type}[{json.dumps(new_key)}]'
 
@@ -59,7 +65,10 @@ def main():
     parser.add_argument("domain", choices=("network", "avd", "w365"))
     args = parser.parse_args()
     raw = sys.stdin.read()
-    mapping = moves(args.domain, json.loads(raw)["resources"]) if raw.strip() else {}
+    try:
+        mapping = moves(args.domain, json.loads(raw)["resources"]) if raw.strip() else {}
+    except ValueError as exc:
+        parser.exit(1, f"{exc}\n")
     generated = Path("domain-state-moves.generated.tf")
     if mapping:
         generated.write_text(

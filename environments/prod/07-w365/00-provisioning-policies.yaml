@@ -1,0 +1,85 @@
+# ==============================================================================
+# === PROD - W365 / PROVISIONING-POLICIES (STACK: 05-w365)                   ===
+# === Purpose: Defines provisioning policies settings.                       ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. Provisioning Policies Settings                                      ---
+# ------------------------------------------------------------------------------
+w365:
+  provisioning_policies:
+    # ------------------------------------------------------------------------------
+    # --- 2. West Europe                                                         ---
+    # ------------------------------------------------------------------------------
+    westeurope:
+      policy-standard:
+        enabled: false # Resource switch | Options: false, true
+        display_name: "Prod westeurope Standard Cloud PC" # Policy display label | Options: descriptive Intune policy name
+        persona: standard # Policy workload | Options: standard, privileged
+        join_type: entra_id # Cloud PC join | Options: entra_id, hybrid_ad
+        external_network_connection_id: null # Existing hybrid ANC UUID when hybrid_ad is selected | Options: null or existing hybrid ANC UUID
+        autopatch_enabled: true # Windows Autopatch | Options: false, true
+        autopatch_group_id: "__STANDARD_AUTOPATCH_GROUP_ID__" # Update scope | Options: Entra object UUID
+        license_group_id: "__W365_STANDARD_LICENSE_GROUP_ID__" # Licensing scope | Options: Entra object UUID
+        exclusion_group_ids: [] # Excluded users or devices | Options: list of Entra group UUIDs
+        image_id: "__CLOUD_PC_IMAGE_ID__" # Cloud PC image | Options: tenant gallery or custom image identifier
+        image_type: gallery # Cloud PC image type | Options: gallery, custom
+        image_published_at: null # Image freshness timestamp | Options: UTC ISO 8601 timestamp
+        sso_enabled: true # Cloud PC single sign-on | Options: false, true
+        local_admin_enabled: false # Local administration | Options: false, true
+        assignment_group_ids: [] # Policy targets | Options: list of Entra group UUIDs
+      policy-privileged:
+        enabled: false # Resource switch | Options: false, true
+        persona: privileged # Policy workload | Options: standard, privileged
+        join_type: entra_id # Cloud PC join | Options: entra_id, hybrid_ad
+        external_network_connection_id: null # Existing hybrid ANC UUID when hybrid_ad is selected | Options: null or existing hybrid ANC UUID
+        display_name: "Prod westeurope Privileged Cloud PC" # Policy display label | Options: descriptive Intune policy name
+        image_id: "__PRIVILEGED_CLOUD_PC_IMAGE_ID__" # Cloud PC image | Options: tenant gallery or custom image identifier
+        image_type: custom # Cloud PC image type | Options: gallery, custom
+        image_published_at: null # Image freshness timestamp | Options: UTC ISO 8601 timestamp
+        compute_tier: "4 vCPU / 16 GB / 128 GB" # License planning tier | Options: match the purchased Windows 365 tier
+        license_group_id: "__W365_PRIVILEGED_LICENSE_GROUP_ID__" # Licensing scope | Options: Entra object UUID
+        sso_enabled: true # Cloud PC single sign-on | Options: false, true
+        local_admin_enabled: true # Local administration | Options: false, true
+        autopatch_enabled: false # Windows Autopatch | Options: false, true
+        assignment_group_ids: [] # Policy targets | Options: list of Entra group UUIDs
+        exclusion_group_ids: [] # Excluded users or devices | Options: list of Entra group UUIDs
+
+    # ------------------------------------------------------------------------------
+    # --- 3. North Europe                                                        ---
+    # ------------------------------------------------------------------------------
+    northeurope:
+      policy-standard:
+        enabled: false # Resource switch | Options: false, true
+        display_name: "Prod northeurope Standard Cloud PC" # Policy display label | Options: descriptive Intune policy name
+        persona: standard # Policy workload | Options: standard, privileged
+        join_type: entra_id # Cloud PC join | Options: entra_id, hybrid_ad
+        external_network_connection_id: null # Existing hybrid ANC UUID when hybrid_ad is selected | Options: null or existing hybrid ANC UUID
+        autopatch_enabled: true # Windows Autopatch | Options: false, true
+        autopatch_group_id: "__STANDARD_AUTOPATCH_GROUP_ID__" # Update scope | Options: Entra object UUID
+        license_group_id: "__W365_STANDARD_LICENSE_GROUP_ID__" # Licensing scope | Options: Entra object UUID
+        exclusion_group_ids: [] # Excluded users or devices | Options: list of Entra group UUIDs
+        image_id: "__CLOUD_PC_IMAGE_ID__" # Cloud PC image | Options: tenant gallery or custom image identifier
+        image_type: gallery # Cloud PC image type | Options: gallery, custom
+        image_published_at: null # Image freshness timestamp | Options: UTC ISO 8601 timestamp
+        sso_enabled: true # Cloud PC single sign-on | Options: false, true
+        local_admin_enabled: false # Local administration | Options: false, true
+        assignment_group_ids: [] # Policy targets | Options: list of Entra group UUIDs
+      policy-privileged:
+        enabled: false # Resource switch | Options: false, true
+        persona: privileged # Policy workload | Options: standard, privileged
+        join_type: entra_id # Cloud PC join | Options: entra_id, hybrid_ad
+        external_network_connection_id: null # Existing hybrid ANC UUID when hybrid_ad is selected | Options: null or existing hybrid ANC UUID
+        display_name: "Prod northeurope Privileged Cloud PC" # Policy display label | Options: descriptive Intune policy name
+        image_id: "__PRIVILEGED_CLOUD_PC_IMAGE_ID__" # Cloud PC image | Options: tenant gallery or custom image identifier
+        image_type: custom # Cloud PC image type | Options: gallery, custom
+        image_published_at: null # Image freshness timestamp | Options: UTC ISO 8601 timestamp
+        compute_tier: "4 vCPU / 16 GB / 128 GB" # License planning tier | Options: match the purchased Windows 365 tier
+        license_group_id: "__W365_PRIVILEGED_LICENSE_GROUP_ID__" # Licensing scope | Options: Entra object UUID
+        sso_enabled: true # Cloud PC single sign-on | Options: false, true
+        local_admin_enabled: true # Local administration | Options: false, true
+        autopatch_enabled: false # Windows Autopatch | Options: false, true
+        assignment_group_ids: [] # Policy targets | Options: list of Entra group UUIDs
+        exclusion_group_ids: [] # Excluded users or devices | Options: list of Entra group UUIDs
+  policy_steering:
+    enabled: false # Resource switch | Options: false, true

@@ -3,7 +3,7 @@
 # 03-setup-github-repo.sh
 #
 # Configures GitHub repository settings that cannot be expressed as files in
-# this repo, for all THREE OIDC identities (tenant, test, prod — see
+# this repo, for all THREE OIDC identities (tenant, test, prod - see
 # docs/security-and-permissions.md):
 #   - Repository Variables (not Secrets) for each of the three Service
 #     Principal / Entra ID App identities
@@ -84,7 +84,7 @@ fi
 
 REPO="${GITHUB_ORG}/${GITHUB_REPO}"
 
-echo "==> Setting repository variables on ${REPO} (not secrets — OIDC needs no client secret)"
+echo "==> Setting repository variables on ${REPO} (not secrets - OIDC needs no client secret)"
 gh variable set AZURE_TENANT_CLIENT_ID --repo "${REPO}" --body "${TENANT_CLIENT_ID}"
 gh variable set AZURE_TENANT_TENANT_ID --repo "${REPO}" --body "${TENANT_TENANT_ID}"
 
@@ -127,7 +127,7 @@ EOF
 }
 
 # 'tenant' and 'test' have no required reviewers (fast-follow deploys);
-# 'prod' is gated by PROD_REVIEWERS — see docs/security-and-permissions.md.
+# 'prod' is gated by PROD_REVIEWERS - see docs/security-and-permissions.md.
 create_environment "tenant" "false"
 create_environment "test" "false"
 create_environment "prod" "true"

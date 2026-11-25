@@ -4,14 +4,14 @@
 #
 # Post-deploy validation for stacks/01-tenant-intune-mgmt: checks whether any
 # of the pushed device configuration policies (compliance-w11,
-# update-ring-w365, security-baseline — the deviceConfigurations/
+# update-ring-w365, security-baseline - the deviceConfigurations/
 # groupPolicyConfigurations/deviceCompliancePolicies objects) are reported
 # by Intune as being in conflict with another assigned policy, and reports
 # assignment failures on test devices. Closes the "Policy-Tests
 # (Tenant-Tests)" item in the masterplan's Phase 6.
 #
 # Two independent checks are performed:
-#   1. deviceConfigurationConflictSummary — Intune's own list of settings
+#   1. deviceConfigurationConflictSummary - Intune's own list of settings
 #      that multiple assigned configurations disagree on (e.g. two update
 #      rings targeting the same device with different deferral periods).
 #   2. Per-device compliance/configuration state for an optional list of
@@ -39,7 +39,7 @@ CONFLICT_COUNT=$(echo "${CONFLICTS}" | jq '.value | length')
 
 if [[ "${CONFLICT_COUNT}" -gt 0 ]]; then
   echo "Error: ${CONFLICT_COUNT} device configuration conflict(s) detected:" >&2
-  echo "${CONFLICTS}" | jq -r '.value[] | "   - conflicting policies: " + ((.conflictingDeviceConfigurations | map(.displayName)) | join(", ")) + " — \(.deviceCheckinsImpacted) device check-in(s) impacted"' >&2
+  echo "${CONFLICTS}" | jq -r '.value[] | "   - conflicting policies: " + ((.conflictingDeviceConfigurations | map(.displayName)) | join(", ")) + " - \(.deviceCheckinsImpacted) device check-in(s) impacted"' >&2
   EXIT_CODE=1
 else
   echo "==> No device configuration conflicts reported."
@@ -79,7 +79,7 @@ fi
 if [[ "${EXIT_CODE}" -eq 0 ]]; then
   echo "==> Intune policy conflict/assignment validation succeeded."
 else
-  echo "==> Intune policy conflict/assignment validation FAILED — see errors above." >&2
+  echo "==> Intune policy conflict/assignment validation FAILED - see errors above." >&2
 fi
 
 exit "${EXIT_CODE}"

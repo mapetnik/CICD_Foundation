@@ -1,0 +1,34 @@
+# ==============================================================================
+# === TEST - W365 / HOST-CONFIGURATION (STACK: 05-w365)                      ===
+# === Purpose: Defines host configuration settings.                          ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. Host Configuration Settings                                         ---
+# ------------------------------------------------------------------------------
+w365:
+  host_configuration:
+    enabled: false # Resource switch | Options: false, true
+    os_baseline_version: "Windows 11 Enterprise 24H2" # OS baseline | Options: Windows 11 Enterprise 24H2 for image baseline, with 26H2 profile targeting
+    max_image_age_days: 30 # Maximum image age in days | Options: 1-365
+    trusted_launch_enabled: true # Secure Boot and vTPM baseline | Options: false, true
+    encryption_at_host_enabled: true # Host encryption baseline | Options: false, true
+    bitlocker_cipher: XTS-AES-256 # Encryption baseline | Options: XTS-AES-256
+    credential_guard_enabled: true # Credential Guard baseline | Options: false, true
+    security_baseline_ref: security-baseline # Security settings | Options: configured security profile key
+    defender_onboarding_ref: defender-onboarding # Defender settings | Options: configured onboarding profile key
+    asr_profile_ref: attack-surface-reduction # Attack-surface reduction | Options: configured ASR profile key
+    host_security_profile_ref: host-security # Device hardening | Options: configured host-security profile key
+    autopatch:
+      ring: broad # Windows Autopatch ring | Options: broad, fast
+      profile_ref: autopatch-broad # Profile selection | Options: autopatch-broad, autopatch-fast
+    session_profile_ref: windows-session # Session controls | Options: Windows session profile key
+    diagnostics_profile_ref: diagnostics # Telemetry settings | Options: configured diagnostics profile key
+    timezone: "W. Europe Standard Time" # Windows timezone identifier | Options: supported Windows timezones
+    language_pack: en-US # Windows locale | Options: supported BCP 47 language tags
+    rdp_device_redirection:
+      clipboard: false # Clipboard redirection | Options: false, true
+      drive: false # Drive redirection | Options: false, true
+      usb: false # USB redirection | Options: false, true
+    idle_session_timeout_minutes: 30 # Idle timeout | Options: 1-1440 minutes
+    log_analytics_workspace_id: "__CENTRAL_LOG_ANALYTICS_WORKSPACE_ID__" # Telemetry destination | Options: Log Analytics workspace ARM ID

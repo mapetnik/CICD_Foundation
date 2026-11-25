@@ -7,7 +7,7 @@ updates:
   # requires manual review per that doc before merging.
   - package-ecosystem: "terraform"
     # Dependabot's terraform ecosystem only scans the root directory of
-    # each configured entry — list every modules/*/ and stacks/*/ folder
+    # each configured entry - list every modules/*/ and stacks/*/ folder
     # that declares its own required_providers block.
     directories:
       - "/modules/net-hub-boundary"

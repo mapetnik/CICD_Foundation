@@ -1,5 +1,5 @@
 variable "break_glass_group_object_ids" {
-  description = "Object IDs of Entra ID group(s) holding break-glass/emergency-access accounts, excluded from every policy in this module. MUST NOT be empty in production — an unexcluded break-glass account defeats its purpose."
+  description = "Object IDs of Entra ID group(s) holding break-glass/emergency-access accounts, excluded from every policy in this module. MUST NOT be empty in production - an unexcluded break-glass account defeats its purpose."
   type        = list(string)
   default     = []
 }

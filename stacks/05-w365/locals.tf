@@ -1,5 +1,5 @@
 locals {
-  hybrid_identity     = try(yamldecode(file("${path.module}/../../environments/tenant/01-identity-security.yaml")).stacks.tenant_identity_sec.identity.hybrid_identity, {})
+  hybrid_identity     = try(yamldecode(file("${path.module}/../../environments/tenant/00-identity-security/01-hybrid-identity.yaml")).stacks.tenant_identity_sec.identity.hybrid_identity, {})
   tenant              = yamldecode(file("${path.module}/../../environments/tenant/00-tenant-global.yaml")).tenant
   naming              = local.tenant.naming_standards
   region_codes        = local.naming.region_short_codes
@@ -12,10 +12,13 @@ locals {
   ])
 
   environment_dir = "${path.module}/../../environments/${var.environment}"
-  config = merge(concat([
-    for file_name in sort(tolist(fileset(local.environment_dir, "*.yaml"))) :
-    yamldecode(file("${local.environment_dir}/${file_name}")) if var.config_path == null
-  ], [for config_path in var.config_path[*] : yamldecode(file(config_path))])...)
+  fragments = concat([
+    for name in sort(concat(["00-global.yaml"], tolist(fileset(local.environment_dir, "07-w365/**/*.yaml")))) :
+    yamldecode(file("${local.environment_dir}/${name}")) if var.config_path == null
+  ], [for path in var.config_path[*] : yamldecode(file(path))])
+  config = merge(merge(local.fragments...), {
+    w365 = merge([for fragment in local.fragments : try(fragment.w365, {})]...)
+  })
   policy_config = try(local.config.w365.provisioning_policies, local.config.w365)
   policies = flatten([
     for region in try(keys(local.policy_config), []) : [

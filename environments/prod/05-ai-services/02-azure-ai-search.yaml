@@ -1,0 +1,17 @@
+# ==============================================================================
+# === PROD - AI-SERVICES / AZURE-AI-SEARCH (STACK: 03-platform-ops)          ===
+# === Purpose: Defines azure ai search settings.                             ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. Azure AI Search Settings                                            ---
+# ------------------------------------------------------------------------------
+platform_ops:
+  ai:
+    search_enabled: false # Azure AI Search | Options: false, true
+    search_sku: "basic" # Search tier with Private Link | Options: basic, standard, standard2 (Free lacks Private Link)
+    search_public_network_access_enabled: false # Require Private Link | Options: false (required)
+    search_local_auth_enabled: false # Require Microsoft Entra authentication | Options: false (required)
+    search_semantic_sku: free # Semantic ranker | Options: null, free, standard
+    search_diagnostics_enabled: true # Send operations and metrics to Platform Ops logging when Search is enabled | Options: false, true
+    search_index_reader_principal_ids: [] # Search Index Data Reader assignments | Options: Microsoft Entra principal UUIDs

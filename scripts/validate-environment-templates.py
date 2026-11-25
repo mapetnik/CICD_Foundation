@@ -1,11 +1,15 @@
 """Check placeholder syntax, AVD template fields and the hybrid identity contract."""
 
+from ipaddress import ip_network
+from itertools import combinations
 from pathlib import Path
 import re
 import sys
 from urllib.parse import urlsplit
 
 import yaml
+
+from environment_config import load_config
 
 
 TOKEN = re.compile(r"__[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*__")
@@ -100,7 +104,9 @@ def validate_enterprise_ai(platform, network, region):
     for name in ("enabled", "search_enabled", "public_network_access_enabled", "local_auth_enabled"):
         if type(ai[name]) is not bool:
             raise ValueError(f"ai.{name} must be a boolean")
-    if ai["public_network_access_enabled"] or ai["local_auth_enabled"]:
+    if any(ai.get(key, False) is not False for key in (
+            "public_network_access_enabled", "local_auth_enabled",
+            "search_public_network_access_enabled", "search_local_auth_enabled")):
         raise ValueError("Enterprise AI requires private access and Microsoft Entra authentication")
     spoke, subnet = ai["private_endpoint_subnet_ref"].split(".")
     managed = network["spokes"][region][spoke]
@@ -110,8 +116,18 @@ def validate_enterprise_ai(platform, network, region):
     if ai["enabled"] and (not platform["enabled"] or not (
             managed["enabled"] or subnet in external.get("subnets", []))):
         raise ValueError("Active AI requires active Platform Ops and an available Network state subnet")
-    if ai["openai_sku_name"] != "S0" or ai["search_sku"] not in {"basic", "standard", "standard2"}:
+    if ai["openai_sku_name"] != "S0" or ai["search_sku"] not in {
+            "basic", "standard", "standard2", "standard3", "storage_optimized_l1", "storage_optimized_l2"}:
         raise ValueError("Select a supported OpenAI tier and a Search tier with Private Link")
+    if ai.get("search_semantic_sku") not in {None, "free", "standard"}:
+        raise ValueError("Invalid Search semantic ranker tier")
+    search_principals = ai.get("search_index_reader_principal_ids", [])
+    if not isinstance(search_principals, list) or not all(re.fullmatch(GUID, item) for item in search_principals):
+        raise ValueError("Search Index Data Reader assignments require Entra object IDs")
+    diagnostics = ai.get("search_diagnostics_enabled", False)
+    if type(diagnostics) is not bool or (ai["enabled"] and ai["search_enabled"] and diagnostics
+                                        and not platform["logging"]["enabled"]):
+        raise ValueError("Search diagnostics require enabled Platform Ops logging")
     role = ai["rbac_assignments"]
     if role["role"] != "Cognitive Services OpenAI User" or not isinstance(role["principal_ids"], list):
         raise ValueError("Use the Cognitive Services OpenAI User role with a principal ID list")
@@ -127,42 +143,99 @@ def validate_enterprise_ai(platform, network, region):
             raise ValueError(f"Invalid deployment settings for {model}")
 
 
+def audit_yaml_documentation(path):
+    text = path.read_text(encoding="ascii")
+    lines = text.splitlines()
+    border = "# " + "=" * 78
+    if (len(lines) < 4 or lines[0] != border or lines[3] != border or len(lines[1]) != 80
+            or len(lines[2]) != 80 or not re.fullmatch(r"# === .+ \(STACK: [a-z0-9-]+\) +===", lines[1])
+            or not re.fullmatch(r"# === Purpose: .+ +===", lines[2])):
+        raise ValueError("Start with the four-line scope, stack, and purpose banner")
+    sections = 0
+    for index, line in enumerate(lines):
+        section = re.fullmatch(r"( *)# --- (\d+)\. .+ +---", line)
+        if section:
+            sections += 1
+            indent, number = section.groups()
+            separator = indent + "# " + "-" * 78
+            if (int(number) != sections or len(line) - len(indent) != 80
+                    or lines[index - 1:index] != [separator] or lines[index + 1:index + 2] != [separator]):
+                raise ValueError(f"Invalid three-line section heading at line {index + 1}")
+    if not sections:
+        raise ValueError("Include a numbered three-line section heading")
+
+    def visit(node):
+        if isinstance(node, yaml.MappingNode):
+            for key, value in node.value:
+                if ((isinstance(value, yaml.MappingNode) and value.value)
+                        or (isinstance(value, yaml.SequenceNode) and any(isinstance(item, yaml.MappingNode) for item in value.value))):
+                    visit(value)
+                    continue
+                line = lines[key.start_mark.line]
+                metadata = line.partition(" | Options: ")[2].strip()
+                if not metadata or metadata.lower() in {
+                    "configured mapping", "environment-specific value", "supported regional skus",
+                }:
+                    raise ValueError(f"Line {key.start_mark.line + 1}: document concrete options for {key.value}")
+                visit(value)
+        elif isinstance(node, yaml.SequenceNode):
+            for item in node.value:
+                visit(item)
+
+    visit(yaml.compose(text))
+
+
+def validate_vnet_overlap(documents):
+    spaces = []
+    for scope, document in documents.items():
+        for kind in ("hubs", "spokes"):
+            for region, networks in document["network"][kind].items():
+                for name, network in networks.items():
+                    label = f"{scope}.{kind}.{region}.{name}"
+                    spaces.extend((label, ip_network(prefix)) for prefix in network["address_space"])
+    for (left, source), (right, target) in combinations(spaces, 2):
+        if source.overlaps(target):
+            raise ValueError(f"Overlapping VNet ranges: {left} {source} and {right} {target}")
+
+
 def main():
     root = Path("environments")
     files = sorted(root.rglob("*.yaml"), key=lambda p: (p.name[:2], str(p)))
-    parsed = {}
     for path in files:
         try:
-            parsed[path] = yaml.safe_load(path.read_text(encoding="utf-8"))
-            audit_placeholders(parsed[path])
+            audit_yaml_documentation(path)
+            audit_placeholders(load_config(path))
         except ValueError as exc:
             raise ValueError(f"{path}: {exc}") from exc
-    tenant = parsed[root / "tenant/01-identity-security.yaml"]["stacks"]["tenant_identity_sec"]
-    identity = tenant.get("identity", {}).get("hybrid_identity", {})
+    tenant = load_config(root / "tenant")
+    identity = tenant["stacks"]["tenant_identity_sec"].get("identity", {}).get("hybrid_identity", {})
     if identity:
         validate_identity(identity)
-    naming = parsed[root / "tenant/00-tenant-global.yaml"]["tenant"]["naming_standards"]
+    naming = tenant["tenant"]["naming_standards"]
     codes = naming["region_short_codes"]
     if not {"westeurope", "northeurope", "germanywestcentral"} <= codes.keys():
         raise ValueError("Missing required regional naming shortcodes")
     if naming.get("subnet_region_short_codes") != {"westeurope": "we", "northeurope": "ne", "germanywestcentral": "gwc"}:
         raise ValueError("CAF subnet shortcodes must be we, ne and gwc")
-    for scope in ("test", "prod"):
-        directory = root / scope
-        validate_avd(parsed[directory / "04-avd.yaml"]["avd"] or {}, identity)
-        config = parsed[directory / "05-w365.yaml"]["w365"] or {}
+    documents = {scope: load_config(root / scope) for scope in ("test", "prod")}
+    validate_vnet_overlap(documents)
+    for scope, document in documents.items():
+        if document["global"]["region_short_codes"] != naming["subnet_region_short_codes"]:
+            raise ValueError(f"{scope} region shortcodes must match the tenant CAF subnet shortcodes")
+        validate_avd(document["avd"], identity)
+        config = document["w365"]
         for policies in (config.get("provisioning_policies") or {}).values():
             for policy in (policies or {}).values():
                 validate_join(policy, identity, active=policy["enabled"], w365=True)
         validate_enterprise_ai(
-            parsed[directory / "02-platform-ops.yaml"]["platform_ops"],
-            parsed[directory / "01-network.yaml"]["network"],
-            parsed[directory / "00-global.yaml"]["global"]["location"],
+            document["platform_ops"],
+            document["network"],
+            document["global"]["location"],
         )
-        gallery = parsed[directory / "03-shared-images.yaml"]["compute_gallery"]
+        gallery = document["compute_gallery"]
         if gallery.get("replication_storage_sku", "Standard_LRS") not in {"Standard_LRS", "Standard_ZRS", "Premium_LRS"}:
             raise ValueError("Unsupported Gallery replication storage SKU")
-    print(f"Audited {len(files)} environment YAML files in 00â€“05 order")
+    print(f"Audited {len(files)} environment YAML files in the tenant, test, and prod trees")
 
 
 if __name__ == "__main__":

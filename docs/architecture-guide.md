@@ -1,6 +1,6 @@
 # Platform architecture
 
-Platform Ops owns shared Gallery publications and the associated configuration. AVD resolves versions from the Gallery. Prod includes disabled domain controllers in zones 1 and 2 with separate static addresses. [Foundation deployment order](deployment-guide.md#foundation-deployment-order)
+Platform Ops owns shared Gallery publications, Windows VMs, and private AI. AVD resolves versions from the Gallery. Prod includes disabled domain controllers in zones 1 and 2 with separate static addresses. [Foundation deployment order](deployment-guide.md#foundation-deployment-order)
 
 Each subscription environment has four Terraform roots and independent state for Network, AVD, Windows 365, and optional Platform Operations. The tenant roots own Conditional Access and Intune. For the bootstrap, backend keys, and deployment sequence, see the [deployment runbook](deployment-guide.md).
 
@@ -11,7 +11,7 @@ Each subscription environment has four Terraform roots and independent state for
 | `network` | Regional hub and spoke VNets, subnet NSGs, peerings, optional firewall routing, diagnostics and scoped delete locks |
 | `avd` | Host pools, application groups, workspaces, session hosts, optional scaling and FSLogix |
 | `w365` | Cloud PC provisioning policies and group assignments via Graph, with optional Azure Files storage |
-| `platform-ops` | Optional logging, Key Vault, policy guardrails, Defender pricing, DCRs, Sentinel, and private AI |
+| `platform-ops` | Optional logging, Key Vault, policy guardrails, Defender pricing, DCRs, Sentinel, Gallery publications, Windows VMs, and private AI |
 
 The YAML region key drives regional ARM placement and the naming short code. Each domain owns its own Azure resource groups. Windows 365 Graph policies are tenant resources, and their optional Azure storage is scoped to a regional resource group.
 
@@ -53,9 +53,10 @@ including nested Entra groups. The tenant Intune state owns assignments of
 the named Settings Catalog profiles and existing overrides. Each W365 state owns its regional Cloud PC
 policies. Existing policy instances and outputs retain their addresses.
 
-## Hub-Identity-, Domain-Controller- & UDR-Design
+## Hub identity, domain controllers, and routes
 
-The Network root owns optional route tables and private Windows VMs. UDRs
+The Network root owns optional route tables. Platform Ops owns private Windows
+VMs and resolves their hub subnet IDs from Network state. UDRs
 attach to local subnet keys and coexist with the existing network model.
 Each subnet has one route-table owner, including appliance routing.
 
@@ -67,3 +68,18 @@ steps. The AD domain and DSRM reference describe the promotion inputs.
 Test shutdown is enabled in the dormant template. Leave shutdown disabled
 for production domain controllers and verify DNS and replication resiliency
 before enabling an identity workload.
+
+## Environment address plan
+
+| Scope and region | Hub | Spoke 1 | Domain controllers |
+| --- | --- | --- | --- |
+| Test West Europe | `10.10.0.0/16` | `10.12.0.0/16` | `10.10.5.4` |
+| Test North Europe | `10.20.0.0/16` | `10.22.0.0/16` | Reserved identity subnet |
+| Prod West Europe | `10.40.0.0/16` | `10.42.0.0/16` | `10.40.5.4`, `10.40.5.5` |
+| Prod North Europe | `10.50.0.0/16` | `10.52.0.0/16` | Reserved identity subnet |
+
+Within each hub, `GatewaySubnet` uses third octet 0 with /27, firewall uses 1 with /26, Bastion uses 2 with /26, NVA uses 3 with /27, shared uses 4 with /24, and identity uses 5 with /27. The optional firewall management range starts at host offset 64 in third octet 1 with /26. The network creates the dedicated Bastion subnet with the hub. [Azure Bastion subnet configuration](https://learn.microsoft.com/en-us/azure/bastion/configuration-settings)
+
+Within Spoke 1, workload, storage private endpoints, and shared endpoints use third octets 1, 2, and 3 with /24, /24, and /27 respectively. West Europe also allocates third octet 4 with /24 for runners and third octet 5 with /26 for Functions. Test West Europe's additional `spoke-2` uses `10.13.0.0/16` and retains its AVD and FSLogix references.
+
+Review any existing VNet, peering, subnet, or NIC changes in a plan before rollout. Verify externally managed networks against the proposed address plan with their owners.

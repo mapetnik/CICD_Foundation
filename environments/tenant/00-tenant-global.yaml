@@ -1,9 +1,11 @@
-# === TENANT GOVERNANCE AND NAMING ===
+# ==============================================================================
+# === TENANT - GLOBAL / TENANT-GLOBAL (STACK: shared)                        ===
+# === Purpose: Defines tenant global settings.                               ===
+# ==============================================================================
 
-
-# ----------------------------------------------------------------------------
-# --- 1. TENANT IDENTITY & NAMING ---
-# ----------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
+# --- 1. Tenant Identity & Naming                                            ---
+# ------------------------------------------------------------------------------
 tenant:
   tenant_id: &tenant_id "__TENANT_ID__" # Directory identifier | Options: Microsoft Entra tenant UUID
   company_code: &company_code "__COMPANY_CODE__" # Organization prefix | Options: approved company code
@@ -30,12 +32,11 @@ tenant:
       storage: st # Storage prefix | Options: lowercase alphanumeric naming prefix
       key_vault: kv # Key Vault prefix | Options: approved naming prefix
 
-# === TENANT METADATA AND BACKEND ===
 
 
-# ----------------------------------------------------------------------------
-# --- 2. TENANT ROOT SETTINGS & BOOTSTRAP ---
-# ----------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
+# --- 2. Tenant Root Settings & Bootstrap                                    ---
+# ------------------------------------------------------------------------------
 global:
   environment: "tenant" # Configuration scope | Options: tenant, test, prod
   tenant_id: *tenant_id # Directory identifier | Options: Microsoft Entra tenant UUID
@@ -50,5 +51,5 @@ global:
       org: "__GITHUB_ORG__" # Repository owner | Options: GitHub organization login
       repo: "__GITHUB_REPO__" # Repository slug | Options: GitHub repository name
       default_branch: "main" # Protected deploy branch | Options: configured default branch name
-      prod_reviewers:
+      prod_reviewers: # Prod reviewers | Options: [] or a list of entries with __PROD_REVIEWER_USERNAME__
         - "__PROD_REVIEWER_USERNAME__"

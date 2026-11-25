@@ -3,7 +3,7 @@
 # 02-setup-github-oidc.sh
 #
 # One-time bootstrap script for ONE of this repository's three separate
-# Terraform CI/CD identities — see docs/security-and-permissions.md for
+# Terraform CI/CD identities - see docs/security-and-permissions.md for
 # why 'tenant', 'test', and 'prod' each get their own App Registration
 # rather than sharing one. Run this once per --target.
 #
@@ -16,14 +16,14 @@
 # For --target test|prod only, additionally:
 #   - Creates (or updates) a least-privilege custom RBAC role from
 #     azure-custom-role.json and assigns it at the target subscription
-#     scope — NOT subscription-wide Contributor.
+#     scope - NOT subscription-wide Contributor.
 #
 # For --target tenant only, additionally grants the following Microsoft
-# Graph application permissions (with admin consent) — no Azure RBAC role
+# Graph application permissions (with admin consent) - no Azure RBAC role
 # is assigned, since this identity never touches Azure Resource Manager:
-#   - Policy.ReadWrite.ConditionalAccess          — stacks/00-tenant-identity-sec
-#   - DeviceManagementConfiguration.ReadWrite.All — stacks/01-tenant-intune-mgmt
-#   - Group.Read.All                              — reads the break-glass group in stacks/00-tenant-identity-sec
+#   - Policy.ReadWrite.ConditionalAccess          - stacks/00-tenant-identity-sec
+#   - DeviceManagementConfiguration.ReadWrite.All - stacks/01-tenant-intune-mgmt
+#   - Group.Read.All                              - reads the break-glass group in stacks/00-tenant-identity-sec
 # For test and prod, grants the CloudPC.ReadWrite.All Graph application role.
 #
 # Usage:
@@ -31,11 +31,11 @@
 #       [-a <app-display-name>] [-b <default-branch>] [-s <subscription-id>]
 #
 # Requires: az CLI logged in (az login) with:
-#   - Application Administrator (or similar) — to create the App Registration
+#   - Application Administrator (or similar) - to create the App Registration
 #     and (for --target tenant) grant Graph API permissions
-#   - Owner or User Access Administrator on the subscription — to create and
+#   - Owner or User Access Administrator on the subscription - to create and
 #     assign the custom RBAC role (--target test|prod only)
-#   - Privileged Role Administrator / Global Administrator in Entra ID — to
+#   - Privileged Role Administrator / Global Administrator in Entra ID - to
 #     grant admin consent for the Graph permissions (--target tenant only)
 
 set -euo pipefail
@@ -54,7 +54,7 @@ ROLE_ONLY=false
 # Microsoft Graph application (client) ID is a well-known constant.
 GRAPH_RESOURCE_ID="00000003-0000-0000-c000-000000000000"
 # App role (application permission) IDs, from Microsoft's Graph permissions
-# reference — verify against `az ad sp show --id ${GRAPH_RESOURCE_ID}
+# reference - verify against `az ad sp show --id ${GRAPH_RESOURCE_ID}
 # --query "appRoles[?value=='<permission>']"` if Microsoft ever rotates them,
 # and cross-check the CloudPC.* vs DeviceManagementConfiguration.* resource
 # family against Microsoft Learn/Entra docs (see the header comment above).
@@ -227,7 +227,7 @@ VAR_PREFIX=$(echo "${TARGET}" | tr '[:lower:]' '[:upper:]')
 cat <<EOF
 
 ==> [${TARGET}] Done. Add the following as GitHub Actions repository VARIABLES
-    (Settings > Secrets and variables > Actions > Variables tab — these are
+    (Settings > Secrets and variables > Actions > Variables tab - these are
     not secrets, since OIDC needs no client secret):
 
 AZURE_${VAR_PREFIX}_CLIENT_ID       = ${APP_ID}
@@ -248,7 +248,7 @@ else
   cat <<EOF
 Microsoft Graph Policy.Read.All, Policy.ReadWrite.ConditionalAccess,
 DeviceManagementConfiguration.ReadWrite.All, and Group.Read.All (all
-application permissions) were granted with admin consent — see
+application permissions) were granted with admin consent - see
 docs/security-and-permissions.md for what each one is used for.
 EOF
 fi

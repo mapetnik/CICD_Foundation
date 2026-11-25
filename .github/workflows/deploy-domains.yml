@@ -31,6 +31,7 @@ on:
       - "modules/mw-fslogix/**"
       - "modules/domain-w365-policy/**"
       - "modules/mw-w365/**"
+      - "scripts/environment_config.py"
       - "scripts/domain-matrix.sh"
       - "scripts/resolve-domain-runners.sh"
       - "scripts/runner-topology.jq"

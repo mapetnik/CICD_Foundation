@@ -4,8 +4,8 @@ Provisions subscription/management-group-scoped governance guardrails on
 top of the custom-policy support already in
 [`gov-policy-guardrails`](/modules/gov-policy-guardrails/README.md):
 
-- Assignments of Azure's **built-in** policy definitions — "Allowed
-  locations" and "Allowed virtual machine size SKUs" — resolved by
+- Assignments of Azure's **built-in** policy definitions - "Allowed
+  locations" and "Allowed virtual machine size SKUs" - resolved by
   `display_name` via `data "azurerm_policy_definition"` rather than
   hardcoded GUIDs, so the assignment always targets whichever definition
   version Azure currently publishes.
@@ -46,12 +46,12 @@ stacks:
         StorageAccounts: "Standard"
 ```
 
-- `builtin_guardrails.enabled` — main switch; skipped entirely when
+- `builtin_guardrails.enabled` - main switch; skipped entirely when
   `false` or when the block is absent.
-- `builtin_guardrails.allowed_locations` / `allowed_vm_skus` — each is
+- `builtin_guardrails.allowed_locations` / `allowed_vm_skus` - each is
   independently optional; an empty list skips that specific assignment
   even while `builtin_guardrails.enabled` is `true`.
-- `defender_for_cloud.plans` — map of
+- `defender_for_cloud.plans` - map of
   `azurerm_security_center_subscription_pricing` `resource_type` to tier
   (`"Free"` or `"Standard"`), applied at subscription scope.
 
@@ -61,6 +61,6 @@ See [variables.tf](./variables.tf) and [outputs.tf](./outputs.tf).
 
 ## Consumers
 
-- `stacks/02-platform-core` — instantiates this module as
+- `stacks/02-platform-core` - instantiates this module as
   `module.governance_extras`, gated by
   `stacks.governance.builtin_guardrails`/`defender_for_cloud`.

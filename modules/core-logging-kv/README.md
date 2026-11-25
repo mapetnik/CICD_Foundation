@@ -19,7 +19,7 @@ See [variables.tf](./variables.tf) and [outputs.tf](./outputs.tf).
 
 ## Consumers
 
-- `stacks/02-platform-core` — the only current caller. Other stacks read
+- `stacks/02-platform-core` - the only current caller. Other stacks read
   `log_analytics_workspace_id` via `terraform_remote_state` (e.g.
   `stacks/04-lz-modern-workplace-infra`'s AVD host pool diagnostic
   setting), not by calling this module a second time.

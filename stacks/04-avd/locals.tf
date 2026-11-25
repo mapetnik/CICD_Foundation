@@ -11,10 +11,14 @@ locals {
   ])
 
   environment_dir = "${path.module}/../../environments/${var.environment}"
-  config = merge(concat([
-    for file_name in ["00-global.yaml", "04-avd.yaml", "03-shared-images.yaml"] :
-    yamldecode(file("${local.environment_dir}/${file_name}")) if var.config_path == null
-  ], [for config_path in var.config_path[*] : yamldecode(file(config_path))])...)
+  fragments = concat([
+    for name in sort(concat(["00-global.yaml"], tolist(fileset(local.environment_dir, "03-shared-images/**/*.yaml")), tolist(fileset(local.environment_dir, "06-avd/**/*.yaml")))) :
+    yamldecode(file("${local.environment_dir}/${name}")) if var.config_path == null
+  ], [for path in var.config_path[*] : yamldecode(file(path))])
+  config = merge(merge(local.fragments...), {
+    avd             = merge([for fragment in local.fragments : try(fragment.avd, {})]...)
+    compute_gallery = merge([for fragment in local.fragments : try(fragment.compute_gallery, {})]...)
+  })
   instances = flatten([
     for kind in ["hostpools", "appgroups", "workspaces"] : [
       for region in try(local.config.avd[kind], null) == null ? [] : keys(local.config.avd[kind]) : [

@@ -17,12 +17,13 @@ class RunnerRoutingTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         (self.root / "scripts").mkdir()
+        shutil.copy(ROOT / "scripts/environment_config.py", self.root / "scripts")
         shutil.copy(ROOT / "scripts/verify-live-readiness.sh", self.root / "scripts")
         for scope in ("test", "prod"):
-            (self.root / "environments" / scope).mkdir(parents=True)
+            (self.root / "environments" / scope / "02-platform-ops").mkdir(parents=True)
 
     def config(self, scope, enabled, suspended):
-        (self.root / "environments" / scope / "02-platform-ops.yaml").write_text(
+        (self.root / "environments" / scope / "02-platform-ops/00-github-runners.yaml").write_text(
             "platform_ops:\n  enabled: false\n  github_vmss_runners:\n"
             f"    enabled: {str(enabled).lower()}\n"
             f"    suspend_compute: {str(suspended).lower()}\n"
@@ -65,7 +66,7 @@ source ./scripts/verify-live-readiness.sh test
         subscription = "11111111-1111-1111-1111-111111111111"
         dns_subscription = "22222222-2222-2222-2222-222222222222"
         global_path = self.root / "environments/test/00-global.yaml"
-        settings_path = self.root / "environments/test/02-platform-ops.yaml"
+        settings_path = self.root / "environments/test/02-platform-ops/00-github-runners.yaml"
         global_config = {"global": {
             "subscription_id": subscription,
             "tags": {"cost_center": "ci", "owner": "platform"},

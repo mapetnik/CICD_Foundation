@@ -1,7 +1,7 @@
 name: Plan Stack (PR preview)
 
 # Advisory plan-and-comment workflow for human PR review. Deliberately
-# NOT consumed by deploy-stack.yml's apply job — see docs/ci-cd-guide.md's
+# NOT consumed by deploy-stack.yml's apply job - see docs/ci-cd-guide.md's
 # "Saved plan artifacts" section for why the real deploy always re-plans
 # fresh against main at merge time instead of reusing this PR-stage plan.
 
@@ -88,7 +88,7 @@ jobs:
             ${process.env.PLAN_STDERR}
             \`\`\`
             This is an advisory plan computed against this PR's merge preview.
-            The actual deploy re-plans fresh at merge time — see docs/ci-cd-guide.md.
+            The actual deploy re-plans fresh at merge time - see docs/ci-cd-guide.md.
             `;
             github.rest.issues.createComment({
               issue_number: context.issue.number,

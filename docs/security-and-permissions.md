@@ -102,7 +102,7 @@ separate. Record host posture evidence and the reviewed licensing tier before
 production expansion. Disable or remove existing assignments only through
 the separately approved offboarding process.
 
-## Hybrid-ID-Berechtigungen und Cloud Kerberos Trust
+## Hybrid Identity Permissions and Cloud Kerberos Trust
 
 Delegate the AVD domain-join account to the target OU. Give the account only
 the permissions needed to create or reuse the intended computer objects.

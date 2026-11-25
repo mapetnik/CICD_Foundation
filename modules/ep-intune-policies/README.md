@@ -9,7 +9,7 @@ reusable building block that
 can call with its own `environments/<environment>.yaml`-sourced
 parameters.
 
-This module has no `azurerm_*` resources — Intune configuration lives
+This module has no `azurerm_*` resources - Intune configuration lives
 entirely in Microsoft Graph (`deviceManagement/*`), outside Azure Resource
 Manager scope. The caller's CD pipeline OIDC login still leaves the `az`
 CLI authenticated for the `az rest` calls here.

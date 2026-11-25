@@ -1,13 +1,17 @@
 mock_provider "azurerm" {}
 
 variables {
-  name_prefix                = "ai-test"
-  resource_group_name        = "test"
-  location                   = "westeurope"
-  search_sku                 = "basic"
-  private_endpoint_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.Network/virtualNetworks/spoke/subnets/endpoints"
-  virtual_network_id         = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.Network/virtualNetworks/spoke"
-  openai_user_principal_ids  = ["00000000-0000-0000-0000-000000000001"]
+  name_prefix                       = "ai-test"
+  resource_group_name               = "test"
+  location                          = "westeurope"
+  search_sku                        = "basic"
+  private_endpoint_subnet_id        = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.Network/virtualNetworks/spoke/subnets/endpoints"
+  virtual_network_id                = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.Network/virtualNetworks/spoke"
+  openai_user_principal_ids         = ["00000000-0000-0000-0000-000000000001"]
+  search_index_reader_principal_ids = ["00000000-0000-0000-0000-000000000001"]
+  search_semantic_sku               = "free"
+  search_diagnostics_enabled        = true
+  search_log_analytics_workspace_id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.OperationalInsights/workspaces/platform"
   deployments = {
     gpt-4o-mini = {
       enabled         = true
@@ -41,6 +45,10 @@ run "both_services_are_private_and_keyless" {
     condition     = azurerm_role_assignment.openai_user["00000000-0000-0000-0000-000000000001"].role_definition_name == "Cognitive Services OpenAI User"
     error_message = "The assignment must use the OpenAI inference role."
   }
+  assert {
+    condition     = azurerm_search_service.this[0].identity[0].type == "SystemAssigned" && azurerm_search_service.this[0].semantic_search_sku == "free" && contains([for log in azurerm_monitor_diagnostic_setting.search[0].enabled_log : log.category], "OperationLogs") && azurerm_role_assignment.search_index_reader["00000000-0000-0000-0000-000000000001"].role_definition_name == "Search Index Data Reader"
+    error_message = "Search must support managed identity, semantic ranking, diagnostics, and data-plane RBAC."
+  }
 }
 
 run "disabled_search_has_no_search_resources" {
@@ -50,7 +58,7 @@ run "disabled_search_has_no_search_resources" {
   }
 
   assert {
-    condition     = length(azurerm_search_service.this) == 0 && length(azurerm_private_endpoint.search) == 0 && length(azurerm_private_dns_zone.search) == 0
+    condition     = length(azurerm_search_service.this) == 0 && length(azurerm_private_endpoint.search) == 0 && length(azurerm_private_dns_zone.search) == 0 && length(azurerm_monitor_diagnostic_setting.search) == 0 && length(azurerm_role_assignment.search_index_reader) == 0
     error_message = "A disabled Search service must create no Search resources."
   }
 }

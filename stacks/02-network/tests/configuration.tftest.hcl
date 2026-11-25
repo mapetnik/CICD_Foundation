@@ -93,7 +93,10 @@ run "loads_split_environment" {
     environment = "test"
   }
   assert {
-    condition     = local.config.global.environment == "test" && can(local.config.network.hubs.westeurope) && can(local.config.avd.hostpools.westeurope) && can(local.config.w365.provisioning_policies.westeurope) && can(local.config.avd.defaults.registration_token_expiration)
-    error_message = "The default loader must merge global and all three domain parameter files."
+    condition = local.config.global.environment == "test" && alltrue([
+      for field in ["subnets", "route_tables", "firewall", "nat_gateway", "vpn_gateway"] :
+      contains(keys(local.config.network.hubs.westeurope["hub-1"]), field)
+    ])
+    error_message = "The Network loader must join hub properties from all resource fragments."
   }
 }
