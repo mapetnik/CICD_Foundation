@@ -1,0 +1,36 @@
+# ==============================================================================
+# === TEST - NETWORK / NORTH EUROPE HUB VNET (STACK: 02-network)             ===
+# === Purpose: Defines the VNet and subnet bindings.                         ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. NORTH EUROPE HUB VNET                                               ---
+# ------------------------------------------------------------------------------
+network:
+  hubs:
+    northeurope:
+      hub-1:
+        enabled: false # Resource switch | Options: false, true
+        delete_lock: false # CanNotDelete resource lock | Options: false, true
+        address_space: ["10.100.0.0/23"] # VNet range | Options: 10.100.0.0/23
+        subnets:
+          ne-test-snet-frontend:
+            address_prefixes: ["10.100.0.32/27"] # Subnet range | Options: 10.100.0.32/27
+            nsg_ref: nsg-frontend # Regional NSG | Options: nsg-frontend
+            route_table_ref: null # Regional route table | Options: null
+          ne-test-snet-applayer:
+            address_prefixes: ["10.100.0.96/27"] # Subnet range | Options: 10.100.0.96/27
+            nsg_ref: nsg-applayer # Regional NSG | Options: nsg-applayer
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          ne-test-snet-backend:
+            address_prefixes: ["10.100.0.128/27"] # Subnet range | Options: 10.100.0.128/27
+            nsg_ref: nsg-backend # Regional NSG | Options: nsg-backend
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          ne-test-snet-shared:
+            address_prefixes: ["10.100.1.0/25"] # Subnet range | Options: 10.100.1.0/25
+            nsg_ref: nsg-shared # Regional NSG | Options: nsg-shared
+            route_table_ref: null # Regional route table | Options: null
+          AzureBastionSubnet:
+            address_prefixes: ["10.100.1.192/26"] # Subnet range | Options: 10.100.1.192/26
+            nsg_ref: nsg-bastion # Regional NSG | Options: nsg-bastion
+            route_table_ref: null # Regional route table | Options: null

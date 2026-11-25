@@ -28,17 +28,29 @@ locals {
           ]...)
         }
       }
+      }, {
+      for kind in ["security_groups", "route_tables"] : kind => {
+        for region in distinct(flatten([
+          for fragment in local.fragments : try(keys(fragment.network[kind]), [])
+          ])) : region => merge([
+          for fragment in local.fragments : try(fragment.network[kind][region], {})
+        ]...)
+      }
     })
   })
   networks = flatten([
     for kind in ["hubs", "spokes"] : [
       for region in try(local.config.network[kind], null) == null ? [] : keys(local.config.network[kind]) : [
         for name in local.config.network[kind][region] == null ? [] : keys(local.config.network[kind][region]) : {
-          key      = "${region}.${name}"
-          kind     = kind
-          region   = region
-          name     = name
-          settings = local.config.network[kind][region][name]
+          key    = "${region}.${name}"
+          kind   = kind
+          region = region
+          name   = name
+          settings = merge(local.config.network[kind][region][name],
+            try(local.config.network[kind][region][name].azure_firewall, null) == null ? {} : {
+              firewall = local.config.network[kind][region][name].azure_firewall
+            }
+          )
         }
       ]
     ]
@@ -46,7 +58,7 @@ locals {
   hubs            = { for item in local.networks : item.key => item if item.kind == "hubs" && coalesce(try(item.settings.enabled, null), false) == true }
   spokes          = { for item in local.networks : item.key => item if item.kind == "spokes" && coalesce(try(item.settings.enabled, null), false) == true }
   active_networks = concat(values(local.hubs), values(local.spokes))
-  regions         = toset([for item in local.active_networks : item.region])
+  regions         = setunion(toset([for item in local.active_networks : item.region]), local.nsg_regions)
   locked_regions  = toset([for item in local.active_networks : item.region if try(item.settings.delete_lock, false) == true])
   spoke_hubs = {
     for key, item in local.spokes :

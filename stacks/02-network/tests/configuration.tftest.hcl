@@ -1,4 +1,8 @@
 mock_provider "azurerm" {
+  alias = "central_dns"
+}
+
+mock_provider "azurerm" {
   mock_resource "azurerm_virtual_network" {
     defaults = {
       id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/test/providers/Microsoft.Network/virtualNetworks/test"
@@ -94,7 +98,7 @@ run "loads_split_environment" {
   }
   assert {
     condition = local.config.global.environment == "test" && alltrue([
-      for field in ["subnets", "route_tables", "firewall", "nat_gateway", "vpn_gateway"] :
+      for field in ["subnets", "route_tables", "azure_firewall", "nat_gateway", "vpn_gateway", "bastion"] :
       contains(keys(local.config.network.hubs.westeurope["hub-1"]), field)
     ])
     error_message = "The Network loader must join hub properties from all resource fragments."

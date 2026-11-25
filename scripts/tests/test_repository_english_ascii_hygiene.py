@@ -21,6 +21,10 @@ GERMAN_VOCABULARY = re.compile(
     re.IGNORECASE | re.ASCII,
 )
 ENCODING_ARTIFACT = re.compile(r"(?<=\d)\?(?=\d)")
+RETIRED_REFERENCES = re.compile(
+    r"ena[4]|\bCAF\s+Rove[r]\b|\b10\.(?:20|40|50)\.\d{1,3}\.\d{1,3}\b|"
+    r"__PROD_[A-Z0-9_]+_IMAGE_DEFINITION_ID__", re.IGNORECASE | re.ASCII,
+)
 
 
 class RepositoryHygieneTest(unittest.TestCase):
@@ -33,7 +37,7 @@ class RepositoryHygieneTest(unittest.TestCase):
             path = ROOT / entry
             if not path.is_file():
                 continue
-            if not entry.isascii() or GERMAN_VOCABULARY.search(entry):
+            if not entry.isascii() or GERMAN_VOCABULARY.search(entry) or RETIRED_REFERENCES.search(entry):
                 problems.append(f"{entry}: language or encoding match in path")
             for number, line in enumerate(path.read_bytes().splitlines(), 1):
                 try:
@@ -41,7 +45,7 @@ class RepositoryHygieneTest(unittest.TestCase):
                 except UnicodeDecodeError as exc:
                     problems.append(f"{entry}:{number}: non-ASCII byte 0x{line[exc.start]:02x}")
                     continue
-                match = GERMAN_VOCABULARY.search(text) or ENCODING_ARTIFACT.search(text)
+                match = GERMAN_VOCABULARY.search(text) or ENCODING_ARTIFACT.search(text) or RETIRED_REFERENCES.search(text)
                 if match:
                     problems.append(f"{entry}:{number}: language or encoding match {match[0]!r}")
         self.assertFalse(problems, "\n".join(problems))
@@ -53,22 +57,35 @@ class EnvironmentTreeTest(unittest.TestCase):
         self.assertIn("hybrid_identity", tenant["stacks"]["tenant_identity_sec"]["identity"])
         self.assertEqual(len(tenant["stacks"]["tenant_intune_mgmt"]["host_configuration"]["profiles"]), 8)
         scopes = [ROOT / "environments" / scope for scope in ("test", "prod")]
-        layout = {
-            "01-network": ("egress-profiles", "hubs", "spokes", "udr-route-tables", "firewall-nva", "nat-vpn-gateways"),
-            "02-platform-ops": ("github-runners", "logging-monitoring", "governance-guardrails"),
-            "03-shared-images": ("compute-gallery", "image-definitions"),
-            "04-compute-vms": ("domain-controllers", "management-hosts"),
-            "05-ai-services": ("azure-openai", "openai-deployments", "azure-ai-search"),
-            "06-avd": ("defaults", "hostpools", "appgroups", "workspaces"),
-            "07-w365": ("provisioning-policies", "user-settings", "host-configuration"),
+        expected = {
+            "00-global.yaml", "01-network/network.yaml", "01-network/egress-profiles.yaml",
+            "02-platform-ops/00-logging-monitoring.yaml", "02-platform-ops/01-governance-guardrails.yaml",
+            "02-platform-ops/runners/we/runner-01/00-runner.yaml",
+            "03-shared-images/00-compute-gallery.yaml", "03-shared-images/definitions/01-win11-avd-26h2.yaml",
+            "04-compute-vms/domain-controllers/we/dc-01/00-vm.yaml",
+            "04-compute-vms/management-hosts/we/mgmt-01/00-vm.yaml",
+            "05-ai-services/00-ai-foundations.yaml", "05-ai-services/we/openai-01/00-openai.yaml",
+            "05-ai-services/we/search-01/00-search.yaml", "05-ai-services/we/private-endpoints/00-pe.yaml",
+            "06-avd/00-avd-global.yaml", "07-w365/00-w365-global.yaml", "07-w365/01-network-connections.yaml",
+            "07-w365/policies/policy-standard-01.yaml", "07-w365/policies/policy-privileged-01.yaml",
         }
-        expected = {"00-global.yaml"} | {
-            f"{directory}/{index:02}-{name}.yaml"
-            for directory, names in layout.items() for index, name in enumerate(names)
-        }
+        for region in ("we", "ne"):
+            expected.update(f"01-network/hubs/{region}/{name}.yaml"
+                            for name in ("00-vnet", "01-nsg", "02-routing", "03-edge"))
+            for role in ("01-identity-shared-services", "02-app-workloads-avd"):
+                expected.update(f"01-network/spokes/{role}/{region}/vnet-01/{name}.yaml"
+                                for name in ("00-vnet", "01-nsg", "02-routing"))
+            expected.update(f"06-avd/{region}/hp-01/{name}.yaml"
+                            for name in ("00-hostpool", "01-session-hosts", "02-appgroups-workspace", "03-fslogix"))
         for scope in scopes:
             with self.subTest(scope=scope.name):
-                self.assertEqual({path.relative_to(scope).as_posix() for path in scope.rglob("*.yaml")}, expected)
+                scope_files = expected | ({"04-compute-vms/domain-controllers/we/dc-02/00-vm.yaml"} if scope.name == "prod" else set())
+                if scope.name == "prod":
+                    scope_files = (scope_files - {"03-shared-images/definitions/01-win11-avd-26h2.yaml"}) | {
+                        "03-shared-images/definitions/01-win11-avd.yaml",
+                        "03-shared-images/definitions/02-github-runner-ubuntu.yaml",
+                    }
+                self.assertEqual({path.relative_to(scope).as_posix() for path in scope.rglob("*.yaml")}, scope_files)
                 network = load_config(scope / "01-network")["network"]
                 self.assertTrue({"virtual_machines", "domain_controllers", "management_hosts"}.isdisjoint(network))
                 ops = load_config(scope / "02-platform-ops")["platform_ops"]
@@ -77,32 +94,34 @@ class EnvironmentTreeTest(unittest.TestCase):
                 config = load_config(scope)
                 self.assertEqual(set(config), {
                     "global", "network", "platform_ops", "compute_gallery", "compute_vms", "avd", "w365",
-                })
+                } | ({"image_definitions"} if scope.name == "prod" else set()))
                 self.assertEqual(config["global"]["region_short_codes"],
                                  {"westeurope": "we", "northeurope": "ne", "germanywestcentral": "gwc"})
                 hub = config["network"]["hubs"]["westeurope"]["hub-1"]
-                self.assertTrue({"subnets", "route_tables", "firewall", "nat_gateway"} <= hub.keys())
+                self.assertTrue({"subnets", "route_tables", "azure_firewall", "nat_gateway"} <= hub.keys())
                 for region, code, base in zip(
                     ("westeurope", "northeurope"), ("we", "ne"),
-                    (10, 20) if scope.name == "test" else (40, 50), strict=True,
+                    (10, 100), strict=True,
                 ):
                     hub = network["hubs"][region]["hub-1"]
                     spoke = network["spokes"][region]["spoke-1"]
                     subnet = f"{code}-{scope.name}-snet"
-                    self.assertEqual(hub["address_space"], [f"10.{base}.0.0/16"])
-                    self.assertEqual(hub["vpn_gateway"]["subnet_prefix"], f"10.{base}.0.0/27")
-                    self.assertEqual(hub["firewall"]["subnet_prefix"], f"10.{base}.1.0/26")
-                    self.assertEqual(hub["nva"]["subnet_prefix"], f"10.{base}.3.0/27")
-                    for name, third, bits in (("AzureBastionSubnet", 2, 26), (f"{subnet}-shared", 4, 24),
-                                              (f"{subnet}-identity", 5, 27)):
-                        self.assertEqual(hub["subnets"][name]["address_prefixes"], [f"10.{base}.{third}.0/{bits}"])
-                    self.assertEqual(spoke["address_space"], [f"10.{base + 2}.0.0/16"])
-                    offsets = [("workload", 1, 24), ("storage-pe", 2, 24), ("endpoints", 3, 27)]
+                    base_ip = f"10.{base}"
+                    self.assertEqual(hub["address_space"], [f"{base_ip}.0.0/23"])
+                    self.assertEqual(hub["vpn_gateway"]["subnet_prefix"], f"{base_ip}.0.0/27")
+                    self.assertEqual(hub["azure_firewall"]["subnet_prefix"], f"{base_ip}.0.192/26")
+                    self.assertEqual(hub["nva"]["subnet_prefix"], f"{base_ip}.0.160/27")
+                    for name, cidr in (("AzureBastionSubnet", "1.192/26"),
+                                       (f"{subnet}-shared", "1.0/25")):
+                        self.assertEqual(hub["subnets"][name]["address_prefixes"], [f"{base_ip}.{cidr}"])
+                    self.assertEqual(spoke["address_space"], [f"{base_ip}.2.0/24"])
+                    self.assertEqual(network["spokes"][region]["spoke-2"]["address_space"], [f"{base_ip}.4.0/24"])
+                    ranges = [("identity", "0/27"), ("frontend", "32/27"), ("applayer", "96/27"), ("backend", "128/27"), ("storage-pe", "224/27"), ("endpoints", "160/27"), ("runners", "192/27")]
                     if code == "we":
-                        offsets.extend((("runners", 4, 24), ("functions", 5, 26)))
-                    for name, third, bits in offsets:
+                        ranges.append(("functions", "64/27"))
+                    for name, cidr in ranges:
                         prefixes = spoke["subnets"][f"{subnet}-{name}"]["address_prefixes"]
-                        self.assertEqual(prefixes, [f"10.{base + 2}.{third}.0/{bits}"])
+                        self.assertEqual(prefixes, [f"{base_ip}.2.{cidr}"])
 
     def test_duplicate_leaves_and_mapping_conflicts_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:

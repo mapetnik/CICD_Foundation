@@ -24,7 +24,7 @@ variable "location" {
 }
 
 variable "address_space" {
-  description = "Address space of the virtual network, e.g. [\"10.40.0.0/16\"]."
+  description = "Address space of the virtual network, e.g. [\"10.10.0.0/23\"]."
   type        = list(string)
 }
 
@@ -59,7 +59,9 @@ variable "subnets" {
       source_address_prefix      = string
       destination_address_prefix = string
     })), [])
-    route_via_firewall = optional(bool, false)
+    route_via_firewall                = optional(bool, false)
+    use_managed_nsg                   = optional(bool, false)
+    private_endpoint_network_policies = optional(string, "Disabled")
   }))
   default = {}
 }

@@ -1,11 +1,5 @@
 locals {
   connectivity = try(local.config.network.connectivity, {})
-  dns_suffixes = {
-    blob  = "privatelink.blob.core.windows.net"
-    queue = "privatelink.queue.core.windows.net"
-    table = "privatelink.table.core.windows.net"
-    sites = "privatelink.azurewebsites.net"
-  }
   network_subscriptions = {
     platform     = local.config.global.subscription_id
     connectivity = try(local.connectivity.subscription_id, null)
@@ -25,21 +19,22 @@ output "external_runner_spokes" {
   value = local.external_runner_spokes
 }
 
+module "private_dns" {
+  source        = "../../modules/network/private-dns"
+  profiles      = try(local.config.network.private_dns_zones, {})
+  subscriptions = local.network_subscriptions
+  zone_catalog  = try(local.config.network.private_dns_zone_catalog, [])
+}
+
+output "private_dns_zone_catalog" {
+  value = module.private_dns.zone_catalog
+}
+
 output "private_dns_zones" {
-  value = {
-    for key, profile in try(local.config.network.private_dns_zones, {}) : key => {
-      for service, zone in local.dns_suffixes : service =>
-      "/subscriptions/${local.network_subscriptions[profile.subscription_ref]}/resourceGroups/${profile.resource_group_name}/providers/Microsoft.Network/privateDnsZones/${zone}"
+  value = merge(module.private_dns.zone_ids, local.central_dns_enabled ? {
+    central = {
+      for service, prefix in { blob = "blob.core.windows.net", queue = "queue.core.windows.net", table = "table.core.windows.net", sites = "azurewebsites.net" } :
+      service => local.central_dns_zone_ids["privatelink.${prefix}"]
     }
-  }
-  precondition {
-    condition = alltrue([
-      for profile in values(try(local.config.network.private_dns_zones, {})) :
-      try(
-        can(regex("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$", local.network_subscriptions[profile.subscription_ref])) &&
-        trim(local.network_subscriptions[profile.subscription_ref], "0-") != "", false
-      )
-    ])
-    error_message = "Each DNS profile must reference a configured, nonzero Platform Ops or Connectivity subscription ID."
-  }
+  } : {})
 }

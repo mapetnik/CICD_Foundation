@@ -1,0 +1,13 @@
+# ==============================================================================
+# === TEST - AI FOUNDATIONS (STACK: 03-platform-ops)                         ===
+# === Purpose: Defines ai foundations settings.                              ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. AI FOUNDATIONS                                                      ---
+# ------------------------------------------------------------------------------
+platform_ops:
+  ai:
+    enabled: false # Enabled | Options: false, true
+    local_auth_enabled: false # Local auth enabled | Options: false, true
+    public_network_access_enabled: false # Public network access enabled | Options: false, true

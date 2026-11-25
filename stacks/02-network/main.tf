@@ -38,8 +38,68 @@ provider "azurerm" {
 resource "terraform_data" "validate" {
   lifecycle {
     precondition {
+      condition = alltrue([
+        for item in local.networks : !(
+          (try(item.settings.firewall.enabled, false) || try(item.settings.enable_firewall, false) ||
+          try(item.settings.egress.mode, "") == "azure_firewall") &&
+          (try(item.settings.nva.enabled, false) || try(item.settings.egress.mode, "") == "nva")
+        )
+      ])
+      error_message = "Azure Firewall and NVA cannot be enabled in the same hub."
+    }
+    precondition {
+      condition = alltrue(flatten([
+        for item in local.networks : [
+          for name, subnet in local.subnet_policies["${item.kind}.${item.key}"] :
+          (subnet.nsg_ref == null ? true : can(local.security_groups[item.region][subnet.nsg_ref])) &&
+          (subnet.route_table_ref == null ? true : can(local.vnet_route_tables["${item.kind}.${item.key}"][subnet.route_table_ref]))
+        ]
+      ]))
+      error_message = "A subnet has a dangling NSG or route table reference."
+    }
+    precondition {
+      condition = alltrue([
+        for item in local.networks : try(item.settings.nva.nsg_ref, null) == null ||
+        can(local.security_groups[item.region][item.settings.nva.nsg_ref])
+      ])
+      error_message = "An NVA subnet has a dangling NSG reference."
+    }
+    precondition {
+      condition = alltrue(flatten([
+        for item in local.networks : [
+          for name, subnet in merge(local.subnet_policies["${item.kind}.${item.key}"], {
+            for name, service in { GatewaySubnet = "vpn_gateway", AzureFirewallSubnet = "firewall" } : name => {
+              nsg_ref                            = try(item.settings[service].nsg_ref, null)
+              route_table_ref                    = try(item.settings[service].route_table_ref, null)
+            } if can(item.settings[service])
+          }) : subnet.nsg_ref == null && subnet.route_table_ref == null
+          if contains(["GatewaySubnet", "AzureFirewallSubnet"], name)
+        ]
+        ])) && alltrue(flatten([
+        for item in local.networks : [
+          for name, subnet in local.subnet_policies["${item.kind}.${item.key}"] : subnet.nsg_ref == null && subnet.route_table_ref == null
+          if contains(["GatewaySubnet", "AzureFirewallSubnet"], name)
+        ]
+        ])) && alltrue(flatten([
+        for tables in values(local.vnet_route_tables) : [
+          for table in values(tables) : length(setintersection(toset(table.subnet_keys), toset(["GatewaySubnet", "AzureFirewallSubnet"]))) == 0
+        ]
+      ]))
+      error_message = "GatewaySubnet and AzureFirewallSubnet cannot declare NSG or route table references."
+    }
+    precondition {
+      condition = alltrue(flatten([
+        for item in local.networks : [
+          for ref, table in local.vnet_route_tables["${item.kind}.${item.key}"] :
+          !anytrue([for route in table.routes : route.address_prefix == "0.0.0.0/0"])
+          if contains(table.subnet_keys, "AzureBastionSubnet") || try(item.settings.subnets.AzureBastionSubnet.route_table_ref == ref, false)
+        ]
+      ]))
+      error_message = "AzureBastionSubnet cannot use a route table containing an IPv4 default route."
+    }
+    precondition {
       condition = alltrue([for item in local.active_networks : alltrue(flatten([
-        for table in values(try(item.settings.route_tables, {})) : [
+        for table in values(local.vnet_route_tables["${item.kind}.${item.key}"]) : [
           for subnet in table.subnet_keys :
           !coalesce(try(item.settings.subnets[subnet].route_via_firewall, null), try(item.settings.route_via_firewall, null), false) &&
           !(contains(["azure_firewall", "nva"], try(item.settings.egress.mode, "")) && contains(try(item.settings.egress.subnet_names, []), subnet)) &&
@@ -128,7 +188,7 @@ resource "azurerm_management_lock" "network" {
 }
 
 module "hubs" {
-  source   = "../../modules/isolated-hub"
+  source   = "../../modules/network"
   for_each = local.hubs
 
   region              = each.value.region
@@ -139,12 +199,21 @@ module "hubs" {
   company             = local.company
   region_code         = lookup(local.region_codes, each.value.region, "invalid")
   resource_group_name = azurerm_resource_group.network[each.value.region].name
+  strict_topology     = var.config_path == null
+  bastion             = try(each.value.settings.bastion, { enabled = false })
   egress              = try(each.value.settings.egress, null)
-  route_tables        = try(each.value.settings.route_tables, {})
+  route_tables        = local.vnet_route_tables["${each.value.kind}.${each.key}"]
+  security_group_ids = {
+    for name, subnet in each.value.settings.subnets : name => module.network_security[each.value.region].security_group_ids["${each.value.region}.${subnet.nsg_ref}"]
+    if try(local.security_groups[each.value.region][subnet.nsg_ref].enabled, false)
+  }
   config = merge(each.value.settings, {
+    dns_servers = try(each.value.settings.dns_servers, local.config.network.defaults.dns_servers, [])
     subnets = {
       for name, subnet in each.value.settings.subnets : name => merge(subnet, {
-        route_via_firewall = coalesce(try(subnet.route_via_firewall, null), try(each.value.settings.route_via_firewall, null), false)
+        route_via_firewall                = coalesce(try(subnet.route_via_firewall, null), try(each.value.settings.route_via_firewall, null), false)
+        use_managed_nsg                   = try(local.security_groups[each.value.region][subnet.nsg_ref].enabled, false)
+        private_endpoint_network_policies = try(subnet.nsg_ref == "nsg-endpoints" && local.security_groups[each.value.region][subnet.nsg_ref].enabled, false) ? "NetworkSecurityGroupEnabled" : "Disabled"
       })
     }
   })
@@ -153,7 +222,7 @@ module "hubs" {
 }
 
 module "spokes" {
-  source   = "../../modules/isolated-hub"
+  source   = "../../modules/network"
   for_each = local.spokes
 
   region              = each.value.region
@@ -164,12 +233,21 @@ module "spokes" {
   company             = local.company
   region_code         = lookup(local.region_codes, each.value.region, "invalid")
   resource_group_name = azurerm_resource_group.network[each.value.region].name
+  strict_topology     = var.config_path == null
+  bastion             = try(each.value.settings.bastion, { enabled = false })
   egress              = try(each.value.settings.egress, null)
-  route_tables        = try(each.value.settings.route_tables, {})
+  route_tables        = local.vnet_route_tables["${each.value.kind}.${each.key}"]
+  security_group_ids = {
+    for name, subnet in each.value.settings.subnets : name => module.network_security[each.value.region].security_group_ids["${each.value.region}.${subnet.nsg_ref}"]
+    if try(local.security_groups[each.value.region][subnet.nsg_ref].enabled, false)
+  }
   config = merge(each.value.settings, {
+    dns_servers = try(each.value.settings.dns_servers, local.config.network.defaults.dns_servers, [])
     subnets = {
       for name, subnet in each.value.settings.subnets : name => merge(subnet, {
-        route_via_firewall = coalesce(try(subnet.route_via_firewall, null), try(each.value.settings.route_via_firewall, null), false)
+        route_via_firewall                = coalesce(try(subnet.route_via_firewall, null), try(each.value.settings.route_via_firewall, null), false)
+        use_managed_nsg                   = try(local.security_groups[each.value.region][subnet.nsg_ref].enabled, false)
+        private_endpoint_network_policies = try(subnet.nsg_ref == "nsg-endpoints" && local.security_groups[each.value.region][subnet.nsg_ref].enabled, false) ? "NetworkSecurityGroupEnabled" : "Disabled"
       })
     }
   })
@@ -185,7 +263,7 @@ resource "azurerm_virtual_network_peering" "spoke_to_hub" {
   virtual_network_name         = module.spokes[each.key].virtual_network_name
   remote_virtual_network_id    = module.hubs[local.spoke_hubs[each.key]].virtual_network_id
   allow_virtual_network_access = true
-  allow_forwarded_traffic      = true
+  allow_forwarded_traffic      = try(local.config.network.defaults.allow_forwarded_traffic, true)
   use_remote_gateways          = try(each.value.settings.use_remote_gateways, false)
   depends_on                   = [module.hub_vpn]
 }
@@ -198,7 +276,7 @@ resource "azurerm_virtual_network_peering" "hub_to_spoke" {
   virtual_network_name         = module.hubs[local.spoke_hubs[each.key]].virtual_network_name
   remote_virtual_network_id    = module.spokes[each.key].virtual_network_id
   allow_virtual_network_access = true
-  allow_forwarded_traffic      = true
+  allow_forwarded_traffic      = try(local.config.network.defaults.allow_forwarded_traffic, true)
   allow_gateway_transit        = try(each.value.settings.use_remote_gateways, false)
   depends_on                   = [module.hub_vpn]
 }

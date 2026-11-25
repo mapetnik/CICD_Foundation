@@ -8,7 +8,7 @@ network:
     westeurope:
       hub-1:
         enabled: true
-        address_space: ["10.40.0.0/16"]
+        address_space: ["10.10.0.0/23"]
         subnets: {}
 avd:
   hostpools:

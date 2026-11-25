@@ -10,6 +10,8 @@ from urllib.parse import urlsplit
 import yaml
 
 from environment_config import load_config
+from gallery_config import validate_managed_gallery
+from network_security import validate_central_private_dns
 
 
 TOKEN = re.compile(r"__[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*__")
@@ -145,6 +147,8 @@ def validate_enterprise_ai(platform, network, region):
 
 def audit_yaml_documentation(path):
     text = path.read_text(encoding="ascii")
+    if "\t" in text:
+        raise ValueError("Use spaces throughout environment YAML files")
     lines = text.splitlines()
     border = "# " + "=" * 78
     if (len(lines) < 4 or lines[0] != border or lines[3] != border or len(lines[1]) != 80
@@ -188,13 +192,15 @@ def audit_yaml_documentation(path):
 def validate_vnet_overlap(documents):
     spaces = []
     for scope, document in documents.items():
+        validate_central_private_dns(document, ("02", "03", "04"))
         for kind in ("hubs", "spokes"):
             for region, networks in document["network"][kind].items():
                 for name, network in networks.items():
                     label = f"{scope}.{kind}.{region}.{name}"
                     spaces.extend((label, ip_network(prefix)) for prefix in network["address_space"])
     for (left, source), (right, target) in combinations(spaces, 2):
-        if source.overlaps(target):
+        same_role_across_scopes = left != right and left.split(".", 1)[1] == right.split(".", 1)[1]
+        if source.overlaps(target) and not (same_role_across_scopes and source == target):
             raise ValueError(f"Overlapping VNet ranges: {left} {source} and {right} {target}")
 
 
@@ -232,6 +238,7 @@ def main():
             document["network"],
             document["global"]["location"],
         )
+        validate_managed_gallery(document)
         gallery = document["compute_gallery"]
         if gallery.get("replication_storage_sku", "Standard_LRS") not in {"Standard_LRS", "Standard_ZRS", "Premium_LRS"}:
             raise ValueError("Unsupported Gallery replication storage SKU")

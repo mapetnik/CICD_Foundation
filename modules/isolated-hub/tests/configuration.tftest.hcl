@@ -11,7 +11,7 @@ run "first_hub_has_its_own_names" {
     kind                = "hubs"
     tags                = {}
     config = {
-      address_space = ["10.40.0.0/16"]
+      address_space = ["10.10.0.0/16"]
       subnets       = {}
     }
   }

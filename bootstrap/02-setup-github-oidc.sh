@@ -103,7 +103,7 @@ ROLE_NAME="${ROLE_NAME_PREFIX} (${TARGET})"
 update_operator_role() {
   local definition role_id
   command -v jq >/dev/null || { echo "jq is required to update the operator role." >&2; return 1; }
-  definition=$(sed -e "s|__SUBSCRIPTION_ID__|${SUBSCRIPTION_ID}|g" -e "s|${ROLE_NAME_PREFIX}|${ROLE_NAME}|g" "${ROLE_TEMPLATE}")
+  definition=$(sed -e "s|__BOOTSTRAP_SUBSCRIPTION_ID__|${SUBSCRIPTION_ID}|g" -e "s|${ROLE_NAME_PREFIX}|${ROLE_NAME}|g" "${ROLE_TEMPLATE}")
   role_id=$(az role definition list --subscription "${SUBSCRIPTION_ID}" --name "${ROLE_NAME}" --query "[0].name" -o tsv)
   if [[ -n "$role_id" ]]; then
     jq --arg id "$role_id" '. + {Id: $id}' <<<"$definition" |

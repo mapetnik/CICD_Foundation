@@ -16,8 +16,26 @@ locals {
     yamldecode(file("${local.environment_dir}/${name}")) if var.config_path == null
   ], [for path in var.config_path[*] : yamldecode(file(path))])
   config = merge(merge(local.fragments...), {
-    avd             = merge([for fragment in local.fragments : try(fragment.avd, {})]...)
-    compute_gallery = merge([for fragment in local.fragments : try(fragment.compute_gallery, {})]...)
+    avd = merge(merge([for fragment in local.fragments : try(fragment.avd, {})]...), {
+      for kind in ["hostpools", "appgroups", "workspaces"] : kind => merge(
+        merge([for fragment in local.fragments : try(fragment.avd[kind], {})]...),
+        {
+          for region in distinct(flatten([
+            for fragment in local.fragments : try([
+              for key, value in try(fragment.avd[kind], {}) : key if can(keys(value))
+            ], [])
+            ])) : region => {
+            for key in distinct(flatten([
+              for fragment in local.fragments : try(keys(fragment.avd[kind][region]), [])
+              ])) : key => merge([
+              for fragment in local.fragments : try(fragment.avd[kind][region][key], {})
+            ]...)
+          }
+        }
+      )
+    })
+    compute_gallery   = merge([for fragment in local.fragments : try(fragment.compute_gallery, {})]...)
+    image_definitions = merge([for fragment in local.fragments : try(fragment.image_definitions, {})]...)
   })
   instances = flatten([
     for kind in ["hostpools", "appgroups", "workspaces"] : [

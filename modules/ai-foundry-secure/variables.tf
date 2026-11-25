@@ -90,3 +90,11 @@ variable "deployments" {
   }))
   default = {}
 }
+
+variable "central_dns_zone_ids" {
+  type = object({
+    openai = string
+    search = optional(string)
+  })
+  default = null
+}

@@ -178,14 +178,15 @@ cannot reuse the saved approval.
 
 ## Subscription, DNS and cost inputs
 
-In `01-network/` select a DNS profile subscription explicitly. Use
+Select a DNS profile subscription explicitly in `01-network/`. The example uses
+test. For prod, use `__PROD_CONNECTIVITY_SUBSCRIPTION_ID__`. Use
 `platform` for zones owned by `global.subscription_id` or `connectivity`
 for zones owned by `network.connectivity.subscription_id`.
 
 ```yaml
 network:
   connectivity:
-    subscription_id: "__CONNECTIVITY_SUBSCRIPTION_ID__"
+    subscription_id: "__TEST_CONNECTIVITY_SUBSCRIPTION_ID__"
   private_dns_zones:
     runner:
       subscription_ref: connectivity

@@ -62,3 +62,11 @@ session restrictions and diagnostic delivery are supplied by the approved
 profile definitions. Trusted Launch and encryption at host are managed
 Cloud PC platform requirements that need provider or pilot evidence.
 The Graph provisioning schema exposes no ARM switches for those controls.
+
+## Network composition
+
+The Network root merges the role-based fragments recursively into the existing state. `modules/network/main.tf` composes the VNet boundary, `hub` and `spoke` address contracts, `routing`, `firewall`, `network-security-group`, and `bastion`. The stack also wires `nat-gateway`, `vpn-gateway`, and `private-dns` to the existing hub, spoke, and DNS outputs. Routing, NAT, firewall, and VPN adapters delegate to the shared implementation. Their Terraform moved declarations preserve resource ownership as module paths change.
+
+VNet settings use `nsg_ref` and `route_table_ref` on each subnet. The Network stack resolves references within the region, creates associations only for enabled definitions, and consumes legacy local route tables for compatibility. Azure-managed GatewaySubnet and AzureFirewallSubnet keep null bindings in their service declarations. Bastion rejects a default IPv4 route. Existing AVD subnets that move to Spoke 2 need a plan review for replacement and an intentional workload migration.
+
+Recursive fragments preserve the existing logical keys. Regional AVD and Windows 365 fragments merge by region and instance key. Controller fragments merge by controller name. The network DNS catalog is published separately from the pre-existing externally managed runner DNS references.

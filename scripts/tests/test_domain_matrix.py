@@ -49,14 +49,14 @@ class DomainMatrixTest(unittest.TestCase):
         config = self.config if config is None else config
         for section, location in {
             "global": "00-global.yaml",
-            "network": "01-network/01-hubs.yaml",
+            "network": "01-network/hubs/we/00-vnet.yaml",
             "platform-ops": "02-platform-ops/02-governance-guardrails.yaml",
             "avd": "06-avd/01-hostpools.yaml",
             "w365": "07-w365/00-provisioning-policies.yaml",
             "compute_gallery": "03-shared-images/00-compute-gallery.yaml",
         }.items():
             target = folder / location
-            target.parent.mkdir(exist_ok=True)
+            target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(
                 yaml.safe_dump({section.replace("-", "_"): config.get(section, {"enabled": False})}), encoding="utf-8"
             )

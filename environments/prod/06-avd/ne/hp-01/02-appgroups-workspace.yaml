@@ -1,0 +1,25 @@
+# ==============================================================================
+# === PROD - AVD GROUPS AND WORKSPACE (STACK: 04-avd)                        ===
+# === Purpose: Defines avd groups and workspace settings.                    ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. AVD GROUPS AND WORKSPACE                                            ---
+# ------------------------------------------------------------------------------
+avd:
+  appgroups:
+    northeurope:
+      ag-finance:
+        assigned_group_ids: # Assigned group ids | Options: YAML list of configured values
+          - __PROD_AVD_FINANCE_NE_GROUP_ID__
+        enabled: false # Enabled | Options: false, true
+        friendly_name: Finance Desktop # Friendly name | Options: Finance Desktop
+        hostpool_ref: pool-finance # Hostpool ref | Options: pool-finance
+        type: Desktop # Type | Options: Desktop
+  workspaces:
+    northeurope:
+      ws-finance:
+        appgroup_refs: # Appgroup refs | Options: YAML list of configured values
+          - ag-finance
+        enabled: false # Enabled | Options: false, true
+        friendly_name: Finance Workspace # Friendly name | Options: Finance Workspace

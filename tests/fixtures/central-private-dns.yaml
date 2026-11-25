@@ -1,0 +1,17 @@
+global:
+  environment: test
+  company_code: example
+  tenant_id: "00000000-0000-0000-0000-000000000000"
+  subscription_id: "00000000-0000-0000-0000-000000000001"
+  tags: {}
+network:
+  private_dns_zone_catalog: [privatelink.vaultcore.azure.net, privatelink.blob.core.windows.net, privatelink.azurewebsites.net]
+  central_private_dns:
+    enabled: true
+    resource_group_name: rg-central-dns
+    additional_zone_names: [privatelink.queue.core.windows.net, privatelink.table.core.windows.net]
+  external_runner_spokes:
+    spokes.westeurope.spoke-1:
+      resource_group_name: rg-external-spoke
+      name: vnet-external
+      subnets: [we-test-snet-runners]

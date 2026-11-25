@@ -132,7 +132,13 @@ def main(scope):
     operations = defaults | runner
     network = config["network"]
     check_egress(network, runner, global_config["subscription_id"])
-    image = config["compute_gallery"]["images"][runner["image_key"]]["definition_id"]
+    key = runner["image_key"]
+    gallery = config["compute_gallery"]
+    if key in config.get("image_definitions", {}):
+        image = (f"/subscriptions/{global_config['subscription_id']}/resourceGroups/{gallery['resource_group']}"
+                 f"/providers/Microsoft.Compute/galleries/{gallery['name']}/images/{key}")
+    else:
+        image = gallery["images"][key]["definition_id"]
     version = runner["image_version"]
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError("Expected a pinned Gallery version")

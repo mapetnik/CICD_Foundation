@@ -18,7 +18,8 @@ def load(path):
 
 def load_vm_network(scope):
     config = load_config(ROOT / f"environments/{scope}")
-    return config["network"] | {"virtual_machines": config["compute_vms"]["domain_controllers"]}
+    compute = config["compute_vms"]
+    return config["network"] | {"virtual_machines": compute["domain_controllers"] | compute["management_hosts"]}
 
 
 class IntuneUdrVmTest(unittest.TestCase):
@@ -39,7 +40,7 @@ class IntuneUdrVmTest(unittest.TestCase):
         vnet = {"subnets": {"workload": {}}, "route_tables": {"udr-main": table}}
         with self.assertRaisesRegex(ValueError, "next-hop IP"):
             NETWORK["validate_route_tables"](vnet)
-        route["next_hop_in_ip_address"] = "10.10.3.4"
+        route["next_hop_in_ip_address"] = "10.10.0.196"
         NETWORK["validate_route_tables"](vnet)
         vnet["route_tables"]["udr-duplicate"] = table.copy()
         with self.assertRaisesRegex(ValueError, "already has a route table"):
@@ -52,7 +53,14 @@ class IntuneUdrVmTest(unittest.TestCase):
             dc = network["virtual_machines"]["dc-01"]
             self.assertIs(dc["enabled"], False)
             self.assertIs(dc["auto_shutdown"]["enabled"], scope == "test")
+            self.assertEqual(dc["spoke_ref"], "westeurope.spoke-1")
             self.assertEqual(dc["subnet_key"], f"we-{scope}-snet-identity")
+            self.assertEqual(dc["private_ip_address"], "10.10.2.4")
+            address = dc["private_ip_address"]
+            dc["private_ip_address"] = "192.0.2.4"
+            with self.assertRaisesRegex(ValueError, "usable in its selected subnet"):
+                NETWORK["validate_virtual_machines"](network)
+            dc["private_ip_address"] = address
             self.assertEqual(dc["data_disks"][0]["caching"], "None")
             dc["data_disks"][0]["caching"] = "ReadOnly"
             with self.assertRaisesRegex(ValueError, "uncached"):
@@ -60,7 +68,7 @@ class IntuneUdrVmTest(unittest.TestCase):
 
     def test_enabled_dc_requires_real_credentials_and_rejects_duplicate_ip(self):
         network = load_vm_network("test")
-        host = network["hubs"]["westeurope"]["hub-1"]
+        host = network["spokes"]["westeurope"]["spoke-1"]
         host["enabled"] = True
         dc = network["virtual_machines"]["dc-01"]
         dc["enabled"] = True
@@ -83,7 +91,7 @@ class FoundationOrderTests(unittest.TestCase):
         for index, name in enumerate(("dc-01", "dc-02"), 1):
             vm = network["virtual_machines"][name]
             self.assertEqual(vm["zone"], str(index))
-            self.assertEqual(vm["private_ip_address"], f"10.40.5.{index + 3}")
-            self.assertIn(ipaddress.ip_address(vm["private_ip_address"]), ipaddress.ip_network("10.40.5.0/27"))
+            self.assertEqual(vm["private_ip_address"], f"10.10.2.{index + 3}")
+            self.assertIn(ipaddress.ip_address(vm["private_ip_address"]), ipaddress.ip_network("10.10.2.0/27"))
             self.assertFalse(vm["enabled"])
             self.assertFalse(vm["auto_shutdown"]["enabled"])

@@ -1,0 +1,29 @@
+# ==============================================================================
+# === PROD - AZURE OPENAI (STACK: 03-platform-ops)                           ===
+# === Purpose: Defines azure openai settings.                                ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. AZURE OPENAI                                                        ---
+# ------------------------------------------------------------------------------
+platform_ops:
+  ai:
+    custom_subdomain_name: we-prod-oai-core # Custom subdomain name | Options: we-prod-oai-core
+    deployments:
+      gpt-4o-mini:
+        capacity: 10 # Capacity | Options: 10
+        enabled: false # Enabled | Options: false, true
+        model_version: '2024-07-18' # Model version | Options: '2024-07-18'
+        rai_policy_name: Microsoft.DefaultV2 # Rai policy name | Options: Microsoft.DefaultV2
+        sku_name: GlobalStandard # Sku name | Options: GlobalStandard
+      text-embedding-3-large:
+        capacity: 10 # Capacity | Options: 10
+        enabled: false # Enabled | Options: false, true
+        model_version: '1' # Model version | Options: '1'
+        rai_policy_name: Microsoft.DefaultV2 # Rai policy name | Options: Microsoft.DefaultV2
+        sku_name: Standard # Sku name | Options: Standard
+    openai_sku_name: S0 # Openai sku name | Options: S0
+    rbac_assignments:
+      principal_ids: # Principal ids | Options: YAML list of configured values
+        - __PROD_OPENAI_USERS_GROUP_ID__
+      role: Cognitive Services OpenAI User # Role | Options: Cognitive Services OpenAI User

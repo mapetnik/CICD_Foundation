@@ -8,15 +8,15 @@ network:
     westeurope:
       hub-1:
         enabled: true
-        address_space: ["10.40.0.0/16"]
+        address_space: ["10.10.0.0/23"]
         subnets:
           we-test-snet-shared:
-            address_prefixes: ["10.40.4.0/24"]
+            address_prefixes: ["10.10.1.128/25"]
         firewall:
           enabled: true
           sku_tier: Basic
-          subnet_prefix: "10.40.1.0/26"
-          management_subnet_prefix: "10.40.1.64/26"
+          subnet_prefix: "10.10.0.64/26"
+          management_subnet_prefix: "10.10.1.64/26"
           egress_fqdn_allowlist:
             github:
               source_cidrs: ["10.43.1.0/24"]
@@ -26,12 +26,24 @@ network:
           public_ip_count: 1
           idle_timeout_minutes: 10
           subnet_keys: [we-test-snet-shared]
+        vpn_gateway:
+          enabled: true
+          type: Vpn
+          vpn_type: RouteBased
+          sku: VpnGw1AZ
+          subnet_prefix: "10.10.0.0/27"
+          active_active: false
+          enable_bgp: false
+      hub-2:
+        enabled: true
+        address_space: ["10.41.0.0/23"]
+        subnets: {}
         nva:
           enabled: true
           vendor: fortigate
           subnet_name: we-test-snet-nva
-          subnet_prefix: "10.40.3.0/27"
-          private_ip_address: "10.40.3.4"
+          subnet_prefix: "10.41.0.192/27"
+          private_ip_address: "10.41.0.196"
           ha_enabled: false
           enable_ip_forwarding: true
           vm_size: Standard_D2s_v5
@@ -47,21 +59,13 @@ network:
             publisher: fortinet
             product: fortinet_fortigate-vm_v5
             name: fortinet_fg-vm
-        vpn_gateway:
-          enabled: true
-          type: Vpn
-          vpn_type: RouteBased
-          sku: VpnGw1AZ
-          subnet_prefix: "10.40.0.0/27"
-          active_active: false
-          enable_bgp: false
   spokes:
     westeurope:
       nat:
         enabled: true
         hub_ref: hub-1
         egress_mode: nat_gateway
-        address_space: ["10.42.0.0/16"]
+        address_space: ["10.42.1.0/24"]
         subnets:
           we-test-snet-workload:
             address_prefixes: ["10.42.1.0/24"]
@@ -69,15 +73,15 @@ network:
         enabled: true
         hub_ref: hub-1
         egress_mode: azure_firewall
-        address_space: ["10.43.0.0/16"]
+        address_space: ["10.43.1.0/24"]
         subnets:
           we-test-snet-workload:
             address_prefixes: ["10.43.1.0/24"]
       nva:
         enabled: true
-        hub_ref: hub-1
+        hub_ref: hub-2
         egress_mode: nva
-        address_space: ["10.44.0.0/16"]
+        address_space: ["10.44.1.0/24"]
         subnets:
           we-test-snet-workload:
             address_prefixes: ["10.44.1.0/24"]

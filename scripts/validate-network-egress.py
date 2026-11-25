@@ -7,6 +7,7 @@ import sys
 from urllib.parse import urlsplit
 
 from environment_config import load_config
+from network_security import subnet_route_tables, validate_rules
 
 
 MODES = {"none", "nat_gateway", "azure_firewall", "nva"}
@@ -25,7 +26,7 @@ def validate_route_tables(vnet):
     if vnet.get("egress_mode") in {"azure_firewall", "nva"}:
         reserved.update(vnet.get("egress_subnet_keys", subnets))
     for name, table in vnet.get("route_tables", {}).items():
-        if not re.fullmatch(r"udr-[a-z0-9]+(?:-[a-z0-9]+)*", name) or type(table["enabled"]) is not bool:
+        if not re.fullmatch(r"(?:udr|route)-[a-z0-9]+(?:-[a-z0-9]+)*", name) or type(table["enabled"]) is not bool:
             raise ValueError("Invalid route table name or enabled flag")
         if type(table.get("disable_bgp_route_propagation", False)) is not bool:
             raise ValueError("disable_bgp_route_propagation must be boolean")
@@ -73,8 +74,10 @@ def validate_virtual_machines(network):
         shutdown = vm["auto_shutdown"]
         if type(shutdown["enabled"]) is not bool or not re.fullmatch(r"(?:[01]\d|2[0-3])[0-5]\d", shutdown["time"]):
             raise ValueError("Invalid VM shutdown schedule")
-        region, _, hub = vm["hub_ref"].partition(".")
-        target = network["hubs"][region][hub]
+        kind = "spokes" if vm.get("spoke_ref") is not None else "hubs"
+        reference = vm["spoke_ref" if kind == "spokes" else "hub_ref"]
+        region, name_in_region = reference.split(".")
+        target = network[kind][region][name_in_region]
         subnet = target["subnets"][vm["subnet_key"]]
         if vm["private_ip_allocation"] == "Static":
             address = ip_address(vm["private_ip_address"])
@@ -82,7 +85,7 @@ def validate_virtual_machines(network):
             if address.version != 4 or not any(address in prefix and
                   4 <= int(address) - int(prefix.network_address) < prefix.num_addresses - 1 for prefix in prefixes):
                 raise ValueError("VM static IP must be usable in its selected subnet")
-            key = (vm["hub_ref"], vm["subnet_key"], address)
+            key = (kind, reference, vm["subnet_key"], address)
             if key in used:
                 raise ValueError("Duplicate VM private IP")
             used.add(key)
@@ -91,7 +94,7 @@ def validate_virtual_machines(network):
         if not vm["enabled"]:
             continue
         if target["enabled"] is not True:
-            raise ValueError("Enabled VM requires an enabled hub")
+            raise ValueError("Enabled VM requires an enabled target VNet")
         vault = vm["admin_password_vault_id"]
         uri = validate_vault_secret(vm["admin_password_secret_uri"])
         if not re.fullmatch(r"/subscriptions/[0-9a-fA-F-]+/resourceGroups/[\w.()-]+/providers/Microsoft.KeyVault/vaults/[a-zA-Z0-9-]+", vault, re.I) or uri.netloc.lower() != vault.rsplit("/", 1)[1].lower() + ".vault.azure.net":
@@ -187,6 +190,12 @@ def validate_egress(vnet):
 
 
 def validate_hub(hub):
+    if "azure_firewall" in hub:
+        hub = hub | {"firewall": hub["azure_firewall"]}
+    mode = (hub.get("egress") or {}).get("mode")
+    firewall = hub.get("firewall", {}).get("enabled") or hub.get("enable_firewall") or mode == "azure_firewall"
+    if firewall and (hub.get("nva", {}).get("enabled") or mode == "nva"):
+        raise ValueError("Azure Firewall and NVA cannot be enabled in the same hub")
     subnets = hub["subnets"]
     prefixes = [prefix for subnet in subnets.values() for prefix in subnet["address_prefixes"]]
     planned_prefixes = prefixes + [
@@ -270,7 +279,7 @@ def validate_spoke(spoke, region, hubs):
     hub_region, hub_name = (spoke.get("hub_region", region), hub_ref[0]) if len(hub_ref) == 1 else hub_ref
     hub = hubs[hub_region][hub_name]
     keys = spoke.get("egress_subnet_keys", list(spoke["subnets"]))
-    if (hub["enabled"] is not True or hub.get(SERVICES[mode], {}).get("enabled") is not True or not keys
+    if (hub["enabled"] is not True or hub.get("azure_firewall" if mode == "azure_firewall" and "azure_firewall" in hub else SERVICES[mode], {}).get("enabled") is not True or not keys
             or not set(keys) <= spoke["subnets"].keys() or spoke.get("egress") is not None
             or spoke.get("enable_firewall") or spoke.get("route_via_firewall")
             or any(s.get("route_via_firewall") for s in spoke["subnets"].values())):
@@ -280,6 +289,10 @@ def validate_spoke(spoke, region, hubs):
 def main(path):
     document = load_config(path)
     network = document["network"]
+    groups = network.get("security_groups", {})
+    regional_tables = network.get("route_tables", {})
+    for region_groups in groups.values():
+        validate_rules(region_groups)
     compute = document.get("compute_vms", {})
     if compute:
         controllers = compute["domain_controllers"]
@@ -298,10 +311,11 @@ def main(path):
         for region, instances in (network.get(kind) or {}).items():
             for name, vnet in (instances or {}).items():
                 try:
-                    validate_route_tables(vnet)
+                    tables = subnet_route_tables(vnet, groups.get(region, {}), regional_tables.get(region, {}))
+                    validate_route_tables(vnet | {"route_tables": tables})
                 except (KeyError, TypeError, ValueError) as exc:
                     raise ValueError(f"{path}: {kind}.{region}.{name}: {exc}") from exc
-                explicit = "egress_mode" in vnet or any(k in vnet for k in (*SERVICES.values(), "vpn_gateway"))
+                explicit = "egress_mode" in vnet or any(k in vnet for k in (*SERVICES.values(), "azure_firewall", "vpn_gateway"))
                 if "egress" in vnet or explicit:
                     try:
                         bastion = vnet["subnets"].get("AzureBastionSubnet")

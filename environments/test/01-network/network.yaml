@@ -1,0 +1,17 @@
+# ==============================================================================
+# === TEST - NETWORK / NETWORK SETTINGS (STACK: 02-network)                  ===
+# === Purpose: Defines shared network settings and references.               ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. NETWORK SETTINGS                                                    ---
+# ------------------------------------------------------------------------------
+network:
+  defaults:
+    allow_forwarded_traffic: true # Allow forwarded peering traffic | Options: true, false
+    dns_servers: [] # Optional DNS server override | Options: [] or private IPv4 list
+  external_runner_spokes:
+    spokes.westeurope.spoke-1:
+      resource_group_name: "__TEST_SPOKE_1_NETWORK_RG__" # Resource group | Options: resource group name such as rg-we-test-network
+      name: "__TEST_SPOKE_1_VNET_NAME__" # External VNet name | Options: e.g., we-test-vnet-spoke-1
+      subnets: [we-test-snet-endpoints, we-test-snet-functions, we-test-snet-runners] # Subnet map | Options: subnet key list such as [we-test-snet-endpoints, we-test-snet-functions, we-test-snet-runners]

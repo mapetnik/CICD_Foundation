@@ -33,7 +33,7 @@ jobs:
     runs-on: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.ref_protected && fromJSON(inputs.runner) || 'ubuntu-latest' }}
     environment: ${{ github.event_name == 'pull_request' && format('{0}-plan', inputs.environment) || inputs.environment == 'prod' && inputs.operation == 'apply' && 'prod-apply' || inputs.environment }}
     concurrency:
-      group: greenfield-${{ inputs.environment }}-${{ inputs.domain }}
+      group: tfstate-${{ inputs.environment }}-${{ fromJSON('{"network":"02-network","platform-ops":"03-platform-ops","avd":"04-avd","w365":"05-w365"}')[inputs.domain] }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -69,7 +69,7 @@ jobs:
           ENVIRONMENT: ${{ inputs.environment }}
         run: |
           set -euo pipefail
-          if yq -e '.platform_ops.github_vmss_runners.enabled == true' "environments/$ENVIRONMENT/02-platform-ops/00-github-runners.yaml" >/dev/null; then
+          if yq -e '.platform_ops.github_vmss_runners.enabled == true' "environments/$ENVIRONMENT/02-platform-ops/runners/we/runner-01/00-runner.yaml" >/dev/null; then
             python -m pip install -r scripts/ci-requirements.txt
             bash scripts/verify-live-readiness.sh "$ENVIRONMENT"
           fi
@@ -100,18 +100,15 @@ jobs:
           RESOURCE_TYPE: ${{ inputs.resource_type }}
           TARGET_KEY: ${{ inputs.target_key }}
         run: |
-          set -o pipefail
+          set -euo pipefail
           args=()
           if [[ "$RESOURCE_TYPE" != all ]]; then
-            if [[ ! "$TARGET_KEY" =~ ^[a-z][a-z0-9]*\.[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]]; then
-              echo "Invalid target key" >&2
-              exit 1
-            fi
-            case "$DOMAIN/$RESOURCE_TYPE" in
-              network/hubs|network/spokes|avd/hostpools|avd/appgroups|avd/workspaces|w365/policies) address="module.$RESOURCE_TYPE[\"$TARGET_KEY\"]" ;;
-              *) echo "Invalid domain/resource type" >&2; exit 1 ;;
-            esac
-            args+=("-target=$address")
+            python -m pip install -r "$GITHUB_WORKSPACE/scripts/ci-requirements.txt"
+            kind="$RESOURCE_TYPE"
+            if [[ "$kind" == policies ]]; then kind=provisioning_policies; fi
+            targets=$(bash "$GITHUB_WORKSPACE/scripts/resolve-deploy-targets.sh" --scope "$ENVIRONMENT" \
+              --stack "${PWD##*/}" --component "$kind.$TARGET_KEY")
+            if [[ -n "$targets" ]]; then mapfile -t args <<< "$targets"; fi
           fi
           terraform plan -no-color -input=false -var="environment=$ENVIRONMENT" "${args[@]}" -out=tfplan 2>&1 | tee "$RUNNER_TEMP/domain-plan.txt"
       - name: Comment plan on pull request

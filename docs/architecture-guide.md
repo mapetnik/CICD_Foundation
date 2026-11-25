@@ -53,10 +53,10 @@ including nested Entra groups. The tenant Intune state owns assignments of
 the named Settings Catalog profiles and existing overrides. Each W365 state owns its regional Cloud PC
 policies. Existing policy instances and outputs retain their addresses.
 
-## Hub identity, domain controllers, and routes
+## Spoke identity, domain controllers, and routes
 
 The Network root owns optional route tables. Platform Ops owns private Windows
-VMs and resolves their hub subnet IDs from Network state. UDRs
+VMs and resolves their managed spoke or hub subnet IDs from Network state. UDRs
 attach to local subnet keys and coexist with the existing network model.
 Each subnet has one route-table owner, including appliance routing.
 
@@ -73,13 +73,35 @@ before enabling an identity workload.
 
 | Scope and region | Hub | Spoke 1 | Domain controllers |
 | --- | --- | --- | --- |
-| Test West Europe | `10.10.0.0/16` | `10.12.0.0/16` | `10.10.5.4` |
-| Test North Europe | `10.20.0.0/16` | `10.22.0.0/16` | Reserved identity subnet |
-| Prod West Europe | `10.40.0.0/16` | `10.42.0.0/16` | `10.40.5.4`, `10.40.5.5` |
-| Prod North Europe | `10.50.0.0/16` | `10.52.0.0/16` | Reserved identity subnet |
+| Test West Europe | `10.10.0.0/23` | `10.10.2.0/24` | `10.10.2.4` |
+| Test North Europe | `10.100.0.0/23` | `10.100.2.0/24` | None |
+| Prod West Europe | `10.10.0.0/23` | `10.10.2.0/24` | `10.10.2.4`, `10.10.2.5` |
+| Prod North Europe | `10.100.0.0/23` | `10.100.2.0/24` | None |
 
-Within each hub, `GatewaySubnet` uses third octet 0 with /27, firewall uses 1 with /26, Bastion uses 2 with /26, NVA uses 3 with /27, shared uses 4 with /24, and identity uses 5 with /27. The optional firewall management range starts at host offset 64 in third octet 1 with /26. The network creates the dedicated Bastion subnet with the hub. [Azure Bastion subnet configuration](https://learn.microsoft.com/en-us/azure/bastion/configuration-settings)
+Each environment uses the same topology in separate subscriptions. Use `10.10` in West Europe and `10.100` in North Europe. A regional hub uses `0.0/23`, the identity spoke uses `2.0/24`, and the application spoke uses `4.0/24` after the regional octets. West Europe reserves `10.10.6.0/24` for a future spoke. Keep test and prod disconnected at Layer 3 when they reuse address space.
 
-Within Spoke 1, workload, storage private endpoints, and shared endpoints use third octets 1, 2, and 3 with /24, /24, and /27 respectively. West Europe also allocates third octet 4 with /24 for runners and third octet 5 with /26 for Functions. Test West Europe's additional `spoke-2` uses `10.13.0.0/16` and retains its AVD and FSLogix references.
+| Role | Subnet offsets after the regional octets |
+| --- | --- |
+| Hub | Gateway `0.0/27`, frontend `0.32/27`, application `0.96/27`, backend `0.128/27`, NVA `0.160/27`, Firewall `0.192/26`, shared `1.0/25`, Bastion `1.192/26` |
+| Identity spoke | Identity `2.0/27`, frontend `2.32/27`, application `2.96/27`, backend `2.128/27`, endpoints `2.160/27`, runners `2.192/27`, storage endpoints `2.224/27` |
+| Application spoke | Frontend `4.32/27`, AVD hosts `4.64/27`, application `4.96/27`, backend `4.128/27`, FSLogix `4.160/27`, storage endpoints `4.224/27` |
+
+West Europe also retains the delegated Functions subnet at `10.10.2.64/27`. The AVD host subnet keeps the existing `*-snet-workload` key. Azure-managed gateway, Firewall, and NVA subnet ranges live in the edge declarations that create them.
+
+Each spoke defines a disabled drop-default table and a disabled gateway transit table for its frontend. The gateway routes list the exact five destination prefixes, including the reserve for Spoke 3. Enable a route table only when the intended VPN gateway and peering are ready. Runner HTTPS over GitHub hostnames uses the existing FQDN egress policy. NSG rules cover the address and service-tag boundaries.
+
+Central Private Link DNS links existing zones to enabled managed hubs and spokes and declared external runner VNets with auto-registration disabled. Set the owning resource group (`__PROD_CENTRAL_DNS_RESOURCE_GROUP__`) and resolve the owning subscription before enabling it. The platform reference uses `__PROD_SUBSCRIPTION_ID__`. The connectivity reference uses `network.connectivity.subscription_id`. Endpoint zone groups register service-specific records against the central zones. See the [read-only inventory and cutover checklist](go-live-checklist.md#production-dns-cutover-and-avd-egress). [Private DNS virtual network links](https://learn.microsoft.com/en-us/azure/dns/private-dns-virtual-network-links)
+
+AVD session hosts on `route-no-internet` require approved Firewall, NVA, or proxy egress with effective routes for `WindowsVirtualDesktop`, `AzureMonitor`, KMS activation, and Entra ID. Review the session-host NSG and test connectivity along the approved path before enabling the drop-default route. [AVD required endpoints](https://learn.microsoft.com/en-us/azure/virtual-desktop/required-fqdn-endpoint)
 
 Review any existing VNet, peering, subnet, or NIC changes in a plan before rollout. Verify externally managed networks against the proposed address plan with their owners.
+
+The NVA templates list Marketplace publisher, offer, and SKU examples. Keep the three values from one image together and copy them into the corresponding plan fields when the image requires a purchase plan. Confirm the SKU and terms for the intended region before enabling the NVA. [Fortinet Azure Marketplace image lookup](https://docs.fortinet.com/document/fortigate-public-cloud/8.0.0/azure-administration-guide/553016/terraform-examples-and-modules) [Palo Alto Azure Marketplace offers](https://docs.paloaltonetworks.com/vm-series/deployment/public-cloud/set-up-the-vm-series-firewall-on-azure/vm-series-firewall-templates-on-azure)
+
+## Role-based network configuration
+
+In test and prod, `01-network/network.yaml` defines shared defaults and external references. `egress-profiles.yaml` carries destination allowlists and private DNS suffixes. Each `we/` and `ne/` folder under `hubs/`, `spokes/01-identity-shared-services/`, and `spokes/02-app-workloads-avd/` contains `00-vnet.yaml`, `01-nsg.yaml`, and `02-routing.yaml`. Spoke fragments are under the `vnet-01/` instance folder. Hub folders also contain `03-edge.yaml` for optional infrastructure services. The application and AVD spoke holds frontend, application, backend, AVD, and FSLogix networks.
+
+The Network stack loads fragments in lexical order. Preflight merges the complete environment before resolving subnet NSG and route table references, so a VNet fragment can refer to definitions in a later file or another folder in the same region.
+
+Spoke 1 owns the identity subnet, regional identity NSG, and drop-default route definition. Platform Ops keeps the compute definitions and reads the managed subnet ID from Network state. Test `dc-01` uses `10.10.2.4`. Prod `dc-01` and `dc-02` use `10.10.2.4` in zone 1 and `10.10.2.5` in zone 2. Azure Firewall and NVA are alternative appliances within a hub. Bastion, regional NSGs, routes, NAT, VPN, and appliances are opt-in.

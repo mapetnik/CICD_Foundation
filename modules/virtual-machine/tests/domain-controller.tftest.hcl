@@ -37,7 +37,7 @@ run "dc_uses_key_vault_reference_and_uncached_disk" {
     config = merge(yamldecode(file("../../tests/fixtures/windows-vm.yaml")), { zone = "2" })
   }
   assert {
-    condition = (azurerm_network_interface.this[0].ip_configuration[0].private_ip_address == "10.40.5.4" &&
+    condition = (azurerm_network_interface.this[0].ip_configuration[0].private_ip_address == "10.10.2.4" &&
       jsondecode(azurerm_resource_group_template_deployment.this[0].parameters_content).adminPassword.reference.secretName == "admin" &&
       jsondecode(azurerm_resource_group_template_deployment.this[0].template_content).parameters.adminPassword.type == "secureString" &&
       jsondecode(azurerm_resource_group_template_deployment.this[0].template_content).resources[0].properties.storageProfile.dataDisks[0].caching == "None" &&

@@ -66,6 +66,7 @@ resource "azurerm_monitor_diagnostic_setting" "search" {
 }
 
 resource "azurerm_private_dns_zone" "openai" {
+  count               = var.central_dns_zone_ids == null ? 1 : 0
   name                = "privatelink.openai.azure.com"
   resource_group_name = var.resource_group_name
 
@@ -73,7 +74,7 @@ resource "azurerm_private_dns_zone" "openai" {
 }
 
 resource "azurerm_private_dns_zone" "search" {
-  count               = var.search_enabled ? 1 : 0
+  count               = var.search_enabled && var.central_dns_zone_ids == null ? 1 : 0
   name                = "privatelink.search.windows.net"
   resource_group_name = var.resource_group_name
 
@@ -81,20 +82,23 @@ resource "azurerm_private_dns_zone" "search" {
 }
 
 resource "azurerm_private_dns_zone_virtual_network_link" "openai" {
+  count                 = var.central_dns_zone_ids == null ? 1 : 0
   name                  = "${var.name_prefix}-openai-link"
   resource_group_name   = var.resource_group_name
-  private_dns_zone_name = azurerm_private_dns_zone.openai.name
+  private_dns_zone_name = azurerm_private_dns_zone.openai[0].name
   virtual_network_id    = var.virtual_network_id
+  registration_enabled  = false
 
   tags = var.tags
 }
 
 resource "azurerm_private_dns_zone_virtual_network_link" "search" {
-  count                 = var.search_enabled ? 1 : 0
+  count                 = var.search_enabled && var.central_dns_zone_ids == null ? 1 : 0
   name                  = "${var.name_prefix}-search-link"
   resource_group_name   = var.resource_group_name
   private_dns_zone_name = azurerm_private_dns_zone.search[0].name
   virtual_network_id    = var.virtual_network_id
+  registration_enabled  = false
 
   tags = var.tags
 }
@@ -114,7 +118,7 @@ resource "azurerm_private_endpoint" "openai" {
 
   private_dns_zone_group {
     name                 = "openai-dns-zone-group"
-    private_dns_zone_ids = [azurerm_private_dns_zone.openai.id]
+    private_dns_zone_ids = [var.central_dns_zone_ids == null ? azurerm_private_dns_zone.openai[0].id : var.central_dns_zone_ids.openai]
   }
 
   tags = var.tags
@@ -136,7 +140,7 @@ resource "azurerm_private_endpoint" "search" {
 
   private_dns_zone_group {
     name                 = "search-dns-zone-group"
-    private_dns_zone_ids = [azurerm_private_dns_zone.search[0].id]
+    private_dns_zone_ids = [var.central_dns_zone_ids == null ? azurerm_private_dns_zone.search[0].id : var.central_dns_zone_ids.search]
   }
 
   tags = var.tags
@@ -186,4 +190,14 @@ resource "azurerm_role_assignment" "openai_user" {
   scope                = azurerm_cognitive_account.openai.id
   role_definition_name = "Cognitive Services OpenAI User"
   principal_id         = each.key
+}
+
+moved {
+  from = azurerm_private_dns_zone.openai
+  to   = azurerm_private_dns_zone.openai[0]
+}
+
+moved {
+  from = azurerm_private_dns_zone_virtual_network_link.openai
+  to   = azurerm_private_dns_zone_virtual_network_link.openai[0]
 }

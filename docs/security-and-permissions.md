@@ -4,6 +4,8 @@ Keep the tenant and subscription OIDC identities scoped to their existing roots.
 
 Terraform authenticates with three GitHub Actions federated identities. The tenant identity handles Entra and Intune. Each subscription identity receives the custom role in [azure-custom-role.json](../bootstrap/azure-custom-role.json) within its subscription. State access is granted separately with Storage Blob Data Contributor scoped to the corresponding container.
 
+Replace tenant identity placeholders such as `__TENANT_BREAK_GLASS_PRIMARY_UPN__` in the tenant configuration. Resolve subscription groups and secret references using the matching `__TEST_...__` or `__PROD_...__` names. The shared role templates use `__BOOTSTRAP_SUBSCRIPTION_ID__` for the subscription selected at bootstrap.
+
 The subscription role grants read access to role assignments and role definitions. Use a separately authorized administrator for role assignment changes, management lock changes, and resource-group deletion. Include inherited grants and group membership when reviewing effective operator access. Pre-register resource providers with subscription administrators when required.
 
 The runner Control and Reaper receive separate roles at the VMSS scope. Use the protected runner administration workflow and a temporary destroy identity for the approved teardown. The [runner canary runbook](runner-canary.md) describes the scope, approval, and saved-plan checks.

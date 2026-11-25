@@ -1,0 +1,31 @@
+global:
+  environment: test
+  company_code: fixture
+  subscription_id: 00000000-0000-0000-0000-000000000001
+  tenant_id: 00000000-0000-0000-0000-000000000002
+network:
+  hubs:
+    westeurope:
+      hub-1:
+        enabled: false
+        address_space: ["10.10.0.0/23"]
+        azure_firewall:
+          enabled: true
+          nsg_ref: nsg-missing
+        nva:
+          enabled: true
+        subnets:
+          AzureBastionSubnet:
+            address_prefixes: ["10.10.0.128/26"]
+            route_table_ref: route-no-internet
+          test-snet-workload:
+            address_prefixes: ["10.10.1.0/24"]
+            nsg_ref: nsg-missing
+  route_tables:
+    westeurope:
+      route-no-internet:
+        enabled: false
+        routes:
+          - name: drop-internet
+            address_prefix: "0.0.0.0/0"
+            next_hop_type: None

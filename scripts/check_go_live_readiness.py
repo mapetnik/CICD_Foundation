@@ -12,6 +12,9 @@ from uuid import UUID
 import yaml
 
 from environment_config import load_config
+from gallery_config import validate_managed_gallery
+from network_security import validate_central_private_dns
+from placeholder_inventory import list_placeholders
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -233,10 +236,21 @@ def verify_azure(config, stages, report):
 
 def main(argv=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scope", required=True, choices=("tenant", "test", "prod"))
+    parser.add_argument("--scope", required=True, choices=("tenant", "test", "prod", "all"))
     parser.add_argument("--stage", default="all", choices=(*STAGES, "all"))
     parser.add_argument("--live-azure", action="store_true")
+    parser.add_argument("--list-placeholders", action="store_true", help="List active and dormant placeholders without Azure checks.")
     args = parser.parse_args(argv)
+    if args.list_placeholders:
+        if args.live_azure:
+            parser.error("--list-placeholders cannot be combined with --live-azure")
+        try:
+            list_placeholders(root, args.scope, args.stage)
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            parser.exit(1, f"{exc}\n")
+        return 0
+    if args.scope == "all":
+        parser.error("--scope all requires --list-placeholders")
     supported = ("00", "01") if args.scope == "tenant" else ("02", "03", "04", "05")
     if args.stage != "all" and args.stage not in supported:
         parser.error(f"{args.scope} supports stages {', '.join(supported)}")
@@ -247,6 +261,8 @@ def main(argv=None, root=ROOT):
         if config["global"]["environment"] != args.scope:
             raise ValueError("global.environment must match the selected scope")
         domain = config["stacks"] if args.scope == "tenant" else config
+        if args.scope != "tenant":
+            attempt(report, "Central Private DNS", lambda: validate_central_private_dns(config, stages))
         for stage in stages:
             stage_failures = report.failed
             roots = STAGES[stage]
@@ -255,6 +271,10 @@ def main(argv=None, root=ROOT):
                 for path, token in placeholders(settings, (key,)):
                     report.emit("FAIL", f"Stage {stage} {'.'.join(path)} contains {token}.")
             if stage == "03":
+                validate_managed_gallery(config)
+                if config["compute_gallery"].get("enabled"):
+                    for path, token in placeholders(config.get("image_definitions", {}), ("image_definitions",)):
+                        report.emit("FAIL", f"Stage {stage} {'.'.join(path)} contains {token}.")
                 # Runners have their own activation switch in Terraform.
                 platform = domain["platform_ops"]
                 if platform.get("enabled") is False:

@@ -3,9 +3,13 @@ locals {
     for name, vm in merge(try(local.config.compute_vms.domain_controllers, {}), try(local.config.compute_vms.management_hosts, {})) :
     name => vm if vm.enabled
   }
-  vm_hubs = {
+  vm_network_refs = {
     for name, vm in local.virtual_machines :
-    name => try(data.terraform_remote_state.runner_network[0].outputs.networks["hubs.${vm.hub_ref}"], null)
+    name => try(vm.spoke_ref, null) != null ? "spokes.${vm.spoke_ref}" : "hubs.${vm.hub_ref}"
+  }
+  vm_networks = {
+    for name, ref in local.vm_network_refs :
+    name => try(data.terraform_remote_state.runner_network[0].outputs.networks[ref], null)
   }
 }
 
@@ -14,13 +18,13 @@ resource "terraform_data" "virtual_machine_targets" {
   lifecycle {
     precondition {
       condition = alltrue([
-        for name, vm in local.virtual_machines : try(local.vm_hubs[name].subnet_ids[vm.subnet_key] != null, false)
+        for name, vm in local.virtual_machines : try(local.vm_networks[name].subnet_ids[vm.subnet_key] != null, false)
       ])
-      error_message = "Enabled VMs require a managed hub subnet from Network state."
+      error_message = "Enabled VMs require a managed hub or spoke subnet from Network state."
     }
     precondition {
       condition = length(distinct([
-        for vm in values(local.virtual_machines) : "${vm.hub_ref}/${vm.subnet_key}/${vm.private_ip_address}"
+        for name, vm in local.virtual_machines : "${local.vm_network_refs[name]}/${vm.subnet_key}/${vm.private_ip_address}"
         if vm.private_ip_allocation == "Static"
         ])) == length([
         for vm in values(local.virtual_machines) : vm if vm.private_ip_allocation == "Static"
@@ -34,9 +38,9 @@ module "virtual_machines" {
   source              = "../../modules/virtual-machine"
   for_each            = local.virtual_machines
   name                = each.key
-  location            = split(".", each.value.hub_ref)[0]
-  resource_group_name = try(split("/", local.vm_hubs[each.key].virtual_network_id)[4], "")
-  subnet_id           = try(local.vm_hubs[each.key].subnet_ids[each.value.subnet_key], null)
+  location            = split(".", local.vm_network_refs[each.key])[1]
+  resource_group_name = try(split("/", local.vm_networks[each.key].virtual_network_id)[4], "")
+  subnet_id           = try(local.vm_networks[each.key].subnet_ids[each.value.subnet_key], null)
   config              = each.value
   tags                = merge(local.tags, { role = each.value.role })
   depends_on          = [terraform_data.virtual_machine_targets]

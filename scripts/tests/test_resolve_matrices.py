@@ -11,8 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 resolve = runpy.run_path(str(Path(__file__).resolve().parents[1] / "resolve-matrices.py"))["resolve"]
 GLOBAL = "environments/tenant/00-tenant-global.yaml"
-IDENTITY = "environments/tenant/00-identity-security/00-entra-rbac.yaml"
-INTUNE = "environments/tenant/01-intune-endpoints/00-security-baselines.yaml"
+IDENTITY = "environments/tenant/00-identity-security/01-rbac-groups.yaml"
+INTUNE = "environments/tenant/01-intune-endpoints/01-security-baselines-26h2.yaml"
 
 
 class ResolveMatricesTest(unittest.TestCase):

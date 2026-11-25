@@ -90,18 +90,18 @@ for env in test prod; do
       . == null or (has("contact_emails") | not))) and
     ((del(.avd) | [.. | objects | has("registration_token_expiration")] | any) | not) and
     ((del(.compute_gallery) | [.. | objects | has("compute_gallery")] | any) | not) and
-    (.compute_gallery | type == "object" and (.enabled | type == "boolean") and
+    (.image_definitions != null or (.compute_gallery | type == "object" and (.enabled | type == "boolean") and
         (.enabled == false or (.images | type == "object" and length > 0 and
           all(to_entries[];
             (.key == "github-runner-ubuntu" and .value.enabled == false) or
-            (.value.definition_id | type == "string" and test("^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft[.]Compute/galleries/[^/]+/images/[^/]+$"; "i")))))) and
+            (.value.definition_id | type == "string" and test("^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft[.]Compute/galleries/[^/]+/images/[^/]+$"; "i"))))))) and
     (.platform_ops | .enabled | type == "boolean") and
     (.global.runner_defaults as $defaults | .network.runner_egress_profiles as $profiles |
       .platform_ops.github_vmss_runners | valid_runner($defaults; $profiles)) and
     (if .platform_ops.github_vmss_runners.enabled == true then
       .platform_ops.enabled == true and .platform_ops.logging.enabled == true and
       .compute_gallery.enabled == true and
-      (.platform_ops.github_vmss_runners.image_key as $key | .compute_gallery.images[$key].enabled == true)
+      (.platform_ops.github_vmss_runners.image_key as $key | ((.image_definitions[$key] // .compute_gallery.images[$key]).enabled == true))
     else true end) and
     (.network | object_or_empty | type == "object" and (.hubs | regions) and (.spokes | regions)) and
     (.avd | object_or_empty | type == "object" and (.hostpools | regions) and (.appgroups | regions) and (.workspaces | regions)) and

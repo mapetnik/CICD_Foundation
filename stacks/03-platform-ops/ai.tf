@@ -10,12 +10,24 @@ locals {
   ), {})
   ai_network   = try(local.ai_networks[local.ai_network_key], null)
   ai_subnet_id = local.ai_uses_network_state ? try(local.ai_network.subnet_ids[local.ai_parts[1]], null) : try(local.ai_settings.private_endpoint_subnet_id, null)
-  ai_vnet_id   = local.ai_uses_network_state ? try(local.ai_network.virtual_network_id, null) : try(local.ai_settings.virtual_network_id, null)
+  ai_dns       = try(data.terraform_remote_state.runner_network[0].outputs.central_private_dns_zone_ids, {})
+  ai_central_dns = contains(keys(local.ai_dns), "privatelink.openai.azure.com") ? {
+    openai = local.ai_dns["privatelink.openai.azure.com"]
+    search = try(local.ai_dns["privatelink.search.windows.net"], null)
+  } : null
+  ai_vnet_id = local.ai_uses_network_state ? try(local.ai_network.virtual_network_id, null) : try(local.ai_settings.virtual_network_id, null)
 }
 
 resource "terraform_data" "ai_guard" {
   count = local.ai ? 1 : 0
   lifecycle {
+    precondition {
+      condition = (
+        (!try(local.ai_settings.require_central_private_dns, false) || local.ai_central_dns != null) &&
+        (local.ai_central_dns == null || !try(local.ai_settings.search_enabled, true) || try(local.ai_central_dns.search != null, false))
+      )
+      error_message = "Apply Network with its central OpenAI and enabled Search zones before deploying enterprise AI."
+    }
     precondition {
       condition = alltrue([
         for field in ["public_network_access_enabled", "local_auth_enabled", "search_public_network_access_enabled", "search_local_auth_enabled"] :

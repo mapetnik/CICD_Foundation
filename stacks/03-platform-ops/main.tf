@@ -44,8 +44,12 @@ locals {
     platform_ops = merge(merge([for fragment in local.fragments : try(fragment.platform_ops, {})]...), {
       ai = merge([for fragment in local.fragments : try(fragment.platform_ops.ai, {})]...)
     })
-    compute_gallery = merge([for fragment in local.fragments : try(fragment.compute_gallery, {})]...)
-    compute_vms     = merge([for fragment in local.fragments : try(fragment.compute_vms, {})]...)
+    compute_gallery   = merge([for fragment in local.fragments : try(fragment.compute_gallery, {})]...)
+    image_definitions = merge([for fragment in local.fragments : try(fragment.image_definitions, {})]...)
+    compute_vms = merge(merge([for fragment in local.fragments : try(fragment.compute_vms, {})]...), {
+      for kind in ["domain_controllers", "management_hosts"] : kind =>
+      merge([for fragment in local.fragments : try(fragment.compute_vms[kind], {})]...)
+    })
   })
   tenant     = yamldecode(file("${path.module}/../../environments/tenant/00-tenant-global.yaml")).tenant
   settings   = local.config.platform_ops
@@ -142,6 +146,7 @@ module "ai" {
   search_sku                        = try(local.settings.ai.search_sku, "basic")
   private_endpoint_subnet_id        = local.ai_subnet_id
   virtual_network_id                = local.ai_vnet_id
+  central_dns_zone_ids              = local.ai_central_dns
   custom_subdomain_name             = try(local.settings.ai.custom_subdomain_name, null)
   search_enabled                    = try(local.settings.ai.search_enabled, true)
   search_semantic_sku               = try(local.ai_settings.search_semantic_sku, null)

@@ -1,0 +1,25 @@
+# ==============================================================================
+# === PROD - SHARED-IMAGES / UBUNTU RUNNER IMAGE (STACK: 03-platform-ops)    ===
+# === Purpose: Defines image definitions and their versions.                 ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. UBUNTU RUNNER IMAGE                                                 ---
+# ------------------------------------------------------------------------------
+image_definitions:
+  github-runner-ubuntu:
+    enabled: false # Manage the image definition | Options: false, true
+    os_type: Linux # Operating system | Options: Windows, Linux
+    os_state: Generalized # Capture type | Options: Generalized, Specialized
+    hyper_v_generation: V2 # Virtual machine generation | Options: V2
+    security_type: TrustedLaunch # Launch requirements | Options: TrustedLaunch, Standard
+    identifier:
+      publisher: foundation # Image publisher | Options: stable publisher slug
+      offer: github-runner # Image offer | Options: stable offer slug
+      sku: github-runner-ubuntu # Image SKU | Options: stable SKU slug
+    versions:
+      "1.0.0":
+        enabled: false # Publish this version | Options: false, true
+        managed_image_id: "__PROD_GITHUB_RUNNER_UBUNTU_MANAGED_IMAGE_ID__" # Captured managed image ARM ID | Options: ARM ID ending in Microsoft.Compute/images/<image>
+        target_regions: [westeurope, northeurope] # Replication regions | Options: westeurope, northeurope
+        exclude_from_latest: false # Exclude from latest | Options: false, true

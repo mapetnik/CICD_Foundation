@@ -9,8 +9,8 @@
 global:
   environment: "prod" # Configuration scope | Options: tenant, test, prod
   tenant_id: "__TENANT_ID__" # Directory identifier | Options: Microsoft Entra tenant UUID
-  subscription_id: "__PROD_SUBSCRIPTION_ID__" # Deployment scope | Options: target Azure subscription UUID
-  company_code: "__COMPANY_CODE__" # Organization prefix | Options: approved company code
+  subscription_id: "__PROD_SUBSCRIPTION_ID__" # Deployment scope | Options: Azure subscription UUID in 8-4-4-4-12 hexadecimal format
+  company_code: "__COMPANY_CODE__" # Organization prefix | Options: short lowercase alphanumeric code such as contoso
   location: westeurope # Primary region | Options: westeurope, northeurope, germanywestcentral
   region_short_codes: {westeurope: we, northeurope: ne, germanywestcentral: gwc} # Resource naming | Options: we, ne, gwc for configured regions
 
@@ -28,18 +28,18 @@ global:
   # ------------------------------------------------------------------------------
   tags:
     environment: "prod" # Configuration scope | Options: tenant, test, prod
-    cost_center: "__COST_CENTER__" # Billing allocation | Options: approved cost-center code
-    owner: "__OWNER_EMAIL__" # Operational contact | Options: monitored owner mailbox
+    cost_center: "__PROD_COST_CENTER__" # Billing allocation | Options: finance tag such as CC-1042
+    owner: "__PROD_OWNER_EMAIL__" # Operational contact | Options: monitored owner mailbox
   contacts:
-    budget_alert_emails: ["__BUDGET_ALERT_EMAIL__"] # Budget recipients | Options: list of monitored mailboxes
+    budget_alert_emails: ["__PROD_BUDGET_ALERT_EMAIL__"] # Budget recipients | Options: list of monitored mailboxes
 
   # ------------------------------------------------------------------------------
   # --- 4. Terraform Backend & Bootstrap                                       ---
   # ------------------------------------------------------------------------------
   state_backend:
-    resource_group_name: "__STATE_RG_NAME__" # State resource group | Options: existing backend resource group name
-    storage_account_name: "__STATE_STORAGE_ACCOUNT__" # State storage | Options: existing storage account name
-    container_name: "__STATE_CONTAINER_NAME__" # State blob container | Options: existing container name
+    resource_group_name: "__PROD_STATE_RG_NAME__" # State resource group | Options: state resource group name such as rg-test-tfstate
+    storage_account_name: "__PROD_STATE_STORAGE_ACCOUNT__" # State storage | Options: 3-24 lowercase letters or digits, e.g., sttesttfstate01
+    container_name: "__PROD_STATE_CONTAINER_NAME__" # State blob container | Options: blob container name such as tfstate
   bootstrap:
     oidc_app_display_name: gh-oidc-cicd-foundation-prod # Federated application | Options: registered application display name
 

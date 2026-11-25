@@ -9,5 +9,5 @@
     "Microsoft.Storage/storageAccounts/tableServices/tables/entities/read"
   ],
   "NotDataActions": [],
-  "AssignableScopes": ["/subscriptions/__SUBSCRIPTION_ID__"]
+  "AssignableScopes": ["/subscriptions/__BOOTSTRAP_SUBSCRIPTION_ID__"]
 }

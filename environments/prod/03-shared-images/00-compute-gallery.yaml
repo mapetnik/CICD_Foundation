@@ -1,11 +1,16 @@
 # ==============================================================================
-# === PROD - SHARED-IMAGES / COMPUTE-GALLERY (STACK: 03-platform-ops)        ===
-# === Purpose: Defines compute gallery settings.                             ===
+# === PROD - SHARED-IMAGES / COMPUTE GALLERY (STACK: 03-platform-ops)        ===
+# === Purpose: Defines the private Gallery container.                        ===
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
-# --- 1. Compute Gallery Settings                                            ---
+# --- 1. COMPUTE GALLERY                                                     ---
 # ------------------------------------------------------------------------------
 compute_gallery:
-  enabled: false # Manage configured Gallery publications | Options: false, true
-  replication_storage_sku: Standard_LRS # Gallery replicas | Options: Standard_LRS, Standard_ZRS, Premium_LRS
+  enabled: false # Manage the Gallery container | Options: false, true
+  name: caf_prod_images # Gallery name | Options: starts with a letter, letters, digits, underscores
+  resource_group: rg-prod-compute-gallery # Gallery resource group | Options: Azure resource group name
+  location: westeurope # Gallery region | Options: westeurope, northeurope
+  description: Foundation production compute images # Gallery description | Options: descriptive text
+  sharing: private # Gallery sharing | Options: private
+  tags: {} # Gallery resource tags | Options: Azure tag map

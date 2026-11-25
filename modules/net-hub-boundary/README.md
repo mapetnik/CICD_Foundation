@@ -17,14 +17,14 @@ module "hub_network" {
   name                = "vnet-${local.config.global.naming.workloads.hub}-${local.config.global.environment}-${local.config.global.location_short}-${local.config.global.naming.instances.platform_connectivity}"
   resource_group_name = azurerm_resource_group.this.name
   location            = azurerm_resource_group.this.location
-  address_space       = ["10.40.0.0/16"]
+  address_space       = ["10.10.0.0/23"]
 
   enable_firewall                 = true
-  firewall_subnet_address_prefix = "10.40.1.0/26"
+  firewall_subnet_address_prefix = "10.10.0.192/26"
 
   subnets = {
     "snet-shared-services" = {
-      address_prefixes  = ["10.40.4.0/24"]
+      address_prefixes  = ["10.10.1.0/25"]
       route_via_firewall = true
       nsg_rules = [
         {
@@ -41,7 +41,7 @@ module "hub_network" {
       ]
     }
     "snet-gateway" = {
-      address_prefixes = ["10.40.5.0/27"]
+      address_prefixes = ["10.10.0.32/27"]
     }
   }
 

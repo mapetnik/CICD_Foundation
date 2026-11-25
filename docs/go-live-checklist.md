@@ -1,5 +1,7 @@
 # Go-live checklist
 
+See the [placeholder inventory](placeholder-inventory.md) and [granular CI/CD rollout guide](ci-cd-rollout-guide.md).
+
 Roll out one phase in test before approving the equivalent change in prod. Keep optional resources at `enabled: false` until their phase is approved. The baseline for those optional resources is 0.00 EUR. Existing services, bootstrap infrastructure, and retained data can incur charges.
 
 ## 1. Resolve target inputs
@@ -22,9 +24,9 @@ The default check reads the YAML and reports unresolved placeholders under activ
 | Scope | Inputs to collect |
 | --- | --- |
 | Tenant and subscriptions | `__TENANT_ID__`, `__TEST_SUBSCRIPTION_ID__`, `__PROD_SUBSCRIPTION_ID__`, company and country codes, cost center, owner, budget mailbox, GitHub owner and repo, production reviewer, and emergency access UPNs |
-| State backend | `__STATE_RG_NAME__`, `__STATE_STORAGE_ACCOUNT__`, and `__STATE_CONTAINER_NAME__`. Map any handoff labeled `__TFSTATE_STORAGE_ACCOUNT__` to `global.state_backend.storage_account_name`. Tenant uses the production backend. |
-| Entra groups | Confirm Intune assignment and exclusion object IDs, AVD regional groups, W365 provisioning and user-settings assignments, Autopatch and license groups, `__OPENAI_USERS_GROUP_ID__`, and Search reader IDs in `search_index_reader_principal_ids`. Verify transitive W365 membership and license eligibility for each persona. |
-| VM and hybrid identity | Provide `__VM_ADMIN_PASSWORD_SECRET_URI__`, `__VM_ADMIN_PASSWORD_VAULT_ID__`, and `__AD_DSRM_PASSWORD_SECRET_URI__` as applicable. For hybrid join, replace the AD domain, OU, delegated join UPN, join vault ID, and versioned join URI. Supply the existing hybrid ANC UUID for W365 hybrid join. |
+| State backend | Use `__TEST_STATE_RG_NAME__`, `__TEST_STATE_STORAGE_ACCOUNT__`, and `__TEST_STATE_CONTAINER_NAME__` for test. Use `__PROD_STATE_RG_NAME__`, `__PROD_STATE_STORAGE_ACCOUNT__`, and `__PROD_STATE_CONTAINER_NAME__` for prod. Map any handoff labeled `__TFSTATE_STORAGE_ACCOUNT__` to `global.state_backend.storage_account_name`. Tenant uses the production backend. |
+| Entra groups | Confirm Intune assignment and exclusion object IDs, AVD regional groups, W365 provisioning and user-settings assignments, Autopatch and license groups, `__TEST_OPENAI_USERS_GROUP_ID__`, `__PROD_OPENAI_USERS_GROUP_ID__`, and Search reader IDs in `search_index_reader_principal_ids`. Verify transitive W365 membership and license eligibility for each persona. |
+| VM and hybrid identity | Provide `__TEST_VM_ADMIN_PASSWORD_SECRET_URI__`, `__TEST_VM_ADMIN_PASSWORD_VAULT_ID__`, and `__TEST_AD_DSRM_PASSWORD_SECRET_URI__` for test as applicable. For prod, use `__PROD_VM_ADMIN_PASSWORD_SECRET_URI__`, `__PROD_VM_ADMIN_PASSWORD_VAULT_ID__`, and `__PROD_AD_DSRM_PASSWORD_SECRET_URI__`. Resolve `__TENANT_ONPREM_AD_DOMAIN_FQDN__`, `__TENANT_AD_OU_PATH__`, `__TENANT_AD_DOMAIN_JOIN_USER__`, `__TENANT_AD_DOMAIN_JOIN_VAULT_ID__`, and `__TENANT_AD_DOMAIN_JOIN_SECRET_URI__` for tenant hybrid join. Supply the existing hybrid ANC UUID for W365 hybrid join. |
 | Intune and Defender | Verify the target profile IDs for adoption, reviewed Graph settings, and workspace ARM ID. If the approved Defender onboarding process requires an MDE onboarding blob, record its versioned Key Vault URI in the protected change record and verify access. The templates expose a Defender profile reference and Graph settings. |
 | Network and runner | Resolve external spoke names and resource groups, approved NVA Marketplace coordinates and SSH public key, DNS and subnet references, runner Gallery definition and version, GitHub App identifiers, and Key Vault references when the runner or NVA is selected. |
 | Images and workloads | Resolve Gallery definitions and managed image IDs, W365 standard and privileged image IDs and freshness metadata, FSLogix storage and private DNS details, and AVD registration-token expiry. |
@@ -108,18 +110,59 @@ For the four subscription roots, test inserts `test/` after `greenfield/`. Check
 | Phase | Enable and verify |
 | --- | --- |
 | 1. Tenant core and endpoints | Review emergency access and Conditional Access report-only results in `00-tenant-identity-sec` using `tenant/00-identity-security/`. In `01-tenant-intune-mgmt`, use the eight `tenant/01-intune-endpoints/` profiles with `profile_name` and 26H2 targeting. Verify Graph settings and assignments in the target tenant before creating or adopting profiles. |
-| 2. Connectivity | Apply `02-network` from `01-network/00-egress-profiles.yaml` through `05-nat-vpn-gateways.yaml`. Confirm hub and spoke reachability, explicit UDR appliance next-hop IPs, and one route table per subnet. Review the DNS suffix inventory for `privatelink.openai.azure.com`, `privatelink.cognitiveservices.azure.com`, and `privatelink.search.windows.net`. Verify DNS forwarding and links without duplicating zones managed by Platform Ops. |
+| 2. Connectivity | Apply `02-network` from the recursive `01-network/` layout. Confirm hub and spoke reachability, explicit UDR appliance next-hop IPs, and one route table per subnet. Follow the [production DNS cutover and AVD egress checklist](#production-dns-cutover-and-avd-egress). |
 | 3. Platform Ops and Gallery | Apply `03-platform-ops` using `02-platform-ops/`, `03-shared-images/`, `04-compute-vms/`, and `05-ai-services/`. Enable logging and diagnostics before services that depend on them. Verify shared image ownership, replication, and version availability. Check runner health separately when selected. |
-| 3. Identity VMs | Verify zone `"1"` and IP `10.10.5.4` for test `dc-01` and keep test auto-shutdown enabled. Prod `dc-01` and `dc-02` use zones `"1"` and `"2"` with IPs `10.40.5.4` and `10.40.5.5` and run continuously. Verify static NICs, Trusted Launch, host encryption, and an uncached `None` AD DS disk. Promote DCs under the approved identity procedure. Check AD DNS and replication before verifying Entra Connect sync with a pilot identity. |
-| 3. Private AI | Use `00-azure-openai.yaml`, `01-openai-deployments.yaml`, and `02-azure-ai-search.yaml`. Keep public network access and local authentication false on both services. Verify DNS resolution, endpoint approval, scoped OpenAI and Search roles, managed identity, and Search diagnostics. Enable `gpt-4o-mini` and `text-embedding-3-large` individually after quota approval. |
+| 3. Identity VMs | Verify the managed West Europe Spoke 1 identity subnet before enabling the VMs. Test `dc-01` uses `10.10.2.4` in `10.10.2.0/27`, zone `"1"`, with auto-shutdown enabled. Prod `dc-01` and `dc-02` use `10.10.2.4` and `10.10.2.5` in `10.10.2.0/27`, zones `"1"` and `"2"`, and run continuously. Verify static NICs, Trusted Launch, host encryption, and an uncached `None` AD DS disk. Promote DCs under the approved identity procedure. Check AD DNS and replication before verifying Entra Connect sync with a pilot identity. |
+| 3. Private AI | Use `05-ai-services/00-ai-foundations.yaml` and the regional endpoint, OpenAI, and Search fragments. Keep public network access and local authentication false on both services. Verify DNS resolution, endpoint approval, scoped OpenAI and Search roles, managed identity, and Search diagnostics. Enable `gpt-4o-mini` and `text-embedding-3-large` individually after quota approval. |
 | 4. End-user workloads | Apply `04-avd` from `06-avd/`. Pilot host join, registration, FSLogix profile persistence, and the `workdays-standard` scaling plan. Apply `05-w365` from `07-w365/`. Check provisioning, group exclusions, license coverage, and user settings before expanding the pilot. |
 
 Before each apply, review the plan for the approved scope, security flags, cost, and any replacement or delete. Stop on unexpected changes and resume only after the plan is reconciled.
 
+## Production DNS cutover and AVD egress
+
+### Prerequisites
+
+- In `environments/prod/01-network/network.yaml`, resolve `__PROD_CENTRAL_DNS_RESOURCE_GROUP__` to the existing group that owns the Private Link zones. Set `network.central_private_dns.subscription_ref` to `platform` for `global.subscription_id` (`__PROD_SUBSCRIPTION_ID__`) or to `connectivity` for `network.connectivity.subscription_id`. For connectivity, add the latter setting with the owning subscription UUID. The subscription IDs must be concrete and nonzero.
+- Confirm that the existing zones in `network.private_dns_zone_catalog` and `central_private_dns.additional_zone_names` are present. The Network deployment identity needs permission to manage links in the owning group and to link the target VNets. Endpoint deployment identities need permission to join the corresponding zones. Confirm target VNet links or custom DNS forwarding before enabling workloads. [Private DNS virtual network links](https://learn.microsoft.com/en-us/azure/dns/private-dns-virtual-network-links)
+- Keep central DNS and dependent workloads disabled until ownership and migration have been reviewed. Reconcile existing links before adding equivalent links. When enabling the managed configuration, verify that each Private Link link has `registrationEnabled: false` and that endpoint DNS zone groups reference the intended central zone IDs. [Private Endpoint DNS troubleshooting](https://learn.microsoft.com/en-us/troubleshoot/azure/private-link/troubleshoot-private-endpoint-dns-resolution)
+
+### Read-only inventory and cleanup
+
+Set the shell variables to the subscriptions, resource groups, and endpoint name under review. The DNS subscription can differ from the endpoint subscription. These commands list configuration without changing it. [Private DNS A-record CLI reference](https://learn.microsoft.com/en-us/cli/azure/network/private-dns/record-set/a) [Private Endpoint DNS zone-group CLI reference](https://learn.microsoft.com/en-us/cli/azure/network/private-endpoint/dns-zone-group)
+
+```bash
+set -euo pipefail
+: "${DNS_SUBSCRIPTION_ID:?}" "${DNS_RESOURCE_GROUP:?}"
+: "${WORKLOAD_SUBSCRIPTION_ID:?}" "${ENDPOINT_RESOURCE_GROUP:?}" "${ENDPOINT_NAME:?}"
+
+zones=$(az network private-dns zone list --subscription "$DNS_SUBSCRIPTION_ID" \
+  --resource-group "$DNS_RESOURCE_GROUP" --query "[?starts_with(name, 'privatelink')].name" -o tsv)
+while IFS= read -r zone; do
+  [[ -n "$zone" ]] || continue
+  printf '\nZone %s\n' "$zone"
+  az network private-dns record-set a list --subscription "$DNS_SUBSCRIPTION_ID" \
+    --resource-group "$DNS_RESOURCE_GROUP" --zone-name "$zone" -o json
+  az network private-dns link vnet list --subscription "$DNS_SUBSCRIPTION_ID" \
+    --resource-group "$DNS_RESOURCE_GROUP" --zone-name "$zone" \
+    --query '[].{name:name,vnet:virtualNetwork.id,autoRegistration:registrationEnabled}' -o table
+done <<< "$zones"
+
+az network private-endpoint dns-zone-group list --subscription "$WORKLOAD_SUBSCRIPTION_ID" \
+  --resource-group "$ENDPOINT_RESOURCE_GROUP" --endpoint-name "$ENDPOINT_NAME" -o json
+```
+
+1. Save the inventory in the approved change record. Compare record sets with endpoint-owned entries and compare VNet links with the active VNet inventory. Flag manual wildcard (`*`) and apex (`@`) records, records pointing at the Azure platform resolver (`168.63.129.16`), unexpected auto-registration, and links to decommissioned VNets. A record name alone does not establish ownership.
+2. Review the exact record and link IDs with the owning team. Remove only confirmed obsolete records and links through the owning configuration and approved change. Preserve endpoint-owned records. For still-active spokes, prepare the replacement link or forwarding path and a rollback before removing the old path. Review the plan for duplicate links and replacement of existing zones.
+3. Verify service FQDN resolution and TLS from each affected spoke before and after switching. For custom DNS, verify forwarding to the Private Resolver. Confirm endpoint-specific private IPs and DNS zone-group IDs, then retire only the legacy links that have no remaining clients.
+
+### AVD egress gate
+
+When `route-no-internet` drops the default route (`0.0.0.0/0` to `None`), verify an approved Azure Firewall, NVA, or proxy path from the session-host subnet. Confirm effective routes and NSG rules, then test outbound access to `WindowsVirtualDesktop` and `AzureMonitor` on TCP 443, Entra ID sign-in on TCP 443, and Windows activation at `azkms.core.windows.net` on TCP 1688. If using relayed RDP, verify UDP 3478 for `WindowsVirtualDesktop`. Confirm that the egress solution supports the required protocols and review the full endpoint list before host registration. Service-tag NSG allowances alone do not establish a route. [AVD required endpoints](https://learn.microsoft.com/en-us/azure/virtual-desktop/required-fqdn-endpoint)
+
 ## 5. Repository change policy
 
 - Use ASCII English in every tracked text and code file. Begin each environment YAML file with a four-line scope, stack, and purpose banner. Use numbered three-line section headings with blank lines between logical blocks. Omit comments that only list a mapping's child keys.
-- Give every YAML leaf an inline `# Purpose | Options: ...` comment. List concrete SKUs, exact ranges, or enums when the field has a closed set. For open inputs, document the accepted ID, URI, CIDR, or name format and any scope constraints. Keep unknown required target inputs in `__PLACEHOLDER__` form.
+- Give every YAML leaf an inline `# Purpose | Options: ...` comment. List concrete SKUs, exact ranges, or enums when the field has a closed set. For open inputs, document the accepted ID, URI, CIDR, or name format and any scope constraints. Keep unknown required target inputs in the matching `__TENANT_...__`, `__TEST_...__`, or `__PROD_...__` form.
 - Keep optional resources disabled by default. Use the lowest-cost SKU that meets the documented requirements for a feature. The dormant defaults keep Standard firewall for deny-mode threat intelligence and VpnGw1AZ for the zone-capable VPN design. Validate regional availability and current pricing before activation. [Firewall tiers](https://learn.microsoft.com/en-us/azure/networking/design-guide/azure-firewall), [VPN gateway SKUs](https://learn.microsoft.com/en-us/azure/vpn-gateway/about-gateway-skus)
 - Keep subscription directory trees aligned. Define each leaf path once across sibling fragments. Preserve all six roots and backend keys. Document any resource ownership transfer and obtain approval before changing state.
 - Before merging, run the repository ASCII and YAML checks, YAML preflight, Bash syntax checks, `terraform fmt -check -recursive`, `terraform validate` for all six roots, the full Python and mocked Terraform suites, and `git diff --check`.

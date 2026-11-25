@@ -39,5 +39,5 @@
   "NotActions": [],
   "DataActions": [],
   "NotDataActions": [],
-  "AssignableScopes": ["/subscriptions/__SUBSCRIPTION_ID__"]
+  "AssignableScopes": ["/subscriptions/__BOOTSTRAP_SUBSCRIPTION_ID__"]
 }

@@ -127,7 +127,7 @@ def main(plan, bundle):
     operator = str(UUID(settings["operator_object_id"]))
     os.environ["RUNNER_OPERATOR_OBJECT_ID"] = operator
     config = json.loads(checked(["yq", "-o=json", ".platform_ops.github_vmss_runners",
-                                f"environments/{scope}/02-platform-ops/00-github-runners.yaml"]))
+                                f"environments/{scope}/02-platform-ops/runners/we/runner-01/00-runner.yaml"]))
     global_config = json.loads(checked(["yq", "-o=json", ".global", f"environments/{scope}/00-global.yaml"]))
     if (config["enabled"] is not True or str(UUID(global_config["subscription_id"])) != subscription
             or str(UUID(global_config["tenant_id"])) != account["tenantId"].lower()):

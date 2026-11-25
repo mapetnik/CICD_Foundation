@@ -40,6 +40,8 @@ variable "egress" {
       admin_username     = optional(string)
       ssh_public_key     = optional(string)
       source_cidrs       = optional(list(string), [])
+      use_managed_nsg    = optional(bool, false)
+      managed_nsg_id     = optional(string)
       image = optional(object({
         publisher = string
         offer     = string
@@ -259,7 +261,7 @@ resource "azurerm_subnet" "nva" {
 }
 
 resource "azurerm_network_security_group" "nva" {
-  count               = local.nva ? 1 : 0
+  count               = local.nva && !try(var.egress.nva.use_managed_nsg, false) ? 1 : 0
   name                = "${var.name}-nva"
   resource_group_name = var.resource_group_name
   location            = var.location
@@ -305,7 +307,7 @@ resource "azurerm_network_security_group" "nva" {
 resource "azurerm_subnet_network_security_group_association" "nva" {
   count                     = local.nva ? 1 : 0
   subnet_id                 = azurerm_subnet.nva[0].id
-  network_security_group_id = azurerm_network_security_group.nva[0].id
+  network_security_group_id = var.egress.nva.use_managed_nsg ? var.egress.nva.managed_nsg_id : azurerm_network_security_group.nva[0].id
 }
 
 resource "azurerm_network_interface" "nva" {

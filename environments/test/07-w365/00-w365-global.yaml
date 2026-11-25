@@ -1,0 +1,36 @@
+# ==============================================================================
+# === TEST - WINDOWS 365 GLOBAL (STACK: 05-w365)                             ===
+# === Purpose: Defines windows 365 global settings.                          ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. WINDOWS 365 GLOBAL                                                  ---
+# ------------------------------------------------------------------------------
+w365:
+  host_configuration:
+    asr_profile_ref: attack-surface-reduction # Asr profile ref | Options: attack-surface-reduction
+    autopatch:
+      profile_ref: autopatch-broad # Profile ref | Options: autopatch-broad
+      ring: broad # Ring | Options: broad
+    bitlocker_cipher: XTS-AES-256 # Bitlocker cipher | Options: XTS-AES-256
+    credential_guard_enabled: true # Credential guard enabled | Options: false, true
+    defender_onboarding_ref: defender-onboarding # Defender onboarding ref | Options: defender-onboarding
+    diagnostics_profile_ref: diagnostics # Diagnostics profile ref | Options: diagnostics
+    enabled: false # Enabled | Options: false, true
+    encryption_at_host_enabled: true # Encryption at host enabled | Options: false, true
+    host_security_profile_ref: host-security # Host security profile ref | Options: host-security
+    idle_session_timeout_minutes: 30 # Idle session timeout minutes | Options: 30
+    language_pack: en-US # Language pack | Options: en-US
+    log_analytics_workspace_id: __TEST_CENTRAL_LOG_ANALYTICS_WORKSPACE_ID__ # Log analytics workspace id | Options: scope-specific value documented in the placeholder inventory
+    max_image_age_days: 30 # Max image age days | Options: 30
+    os_baseline_version: Windows 11 Enterprise 24H2 # Os baseline version | Options: Windows 11 Enterprise 24H2
+    rdp_device_redirection:
+      clipboard: false # Clipboard | Options: false, true
+      drive: false # Drive | Options: false, true
+      usb: false # Usb | Options: false, true
+    security_baseline_ref: security-baseline # Security baseline ref | Options: security-baseline
+    session_profile_ref: windows-session # Session profile ref | Options: windows-session
+    timezone: W. Europe Standard Time # Timezone | Options: W. Europe Standard Time
+    trusted_launch_enabled: true # Trusted launch enabled | Options: false, true
+  policy_steering:
+    enabled: false # Enabled | Options: false, true

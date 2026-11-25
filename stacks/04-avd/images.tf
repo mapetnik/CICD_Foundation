@@ -8,11 +8,16 @@ locals {
     for key, image in try(local.config.compute_gallery.images, {}) : key => image
     if try(local.config.compute_gallery.enabled, false) && try(image.enabled, true)
   }
+  managed_gallery = {
+    for key, image in local.config.image_definitions : key => merge(image, {
+      definition_id = "/subscriptions/${local.config.global.subscription_id}/resourceGroups/${local.config.compute_gallery.resource_group}/providers/Microsoft.Compute/galleries/${local.config.compute_gallery.name}/images/${key}"
+    }) if try(local.config.compute_gallery.enabled && image.enabled, false)
+  }
   legacy_gallery = {
     for key, image in try(local.config.avd.gallery_images, {}) : key => image
-    if !contains(keys(local.shared_gallery), key)
+    if !contains(keys(local.shared_gallery), key) && !contains(keys(local.managed_gallery), key)
   }
-  gallery = merge(local.legacy_gallery, local.shared_gallery)
+  gallery = merge(local.legacy_gallery, local.shared_gallery, local.managed_gallery)
   gallery_sources = {
     for key, source in local.image_sources : key => {
       definition      = try(local.gallery[source.gallery_image_key].definition_id, "")

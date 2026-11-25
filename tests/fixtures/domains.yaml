@@ -8,7 +8,7 @@ network:
     westeurope:
       hub-1:
         enabled: true
-        address_space: ["10.40.0.0/16"]
+        address_space: ["10.10.0.0/23"]
         subnets: {}
       hub-off:
         enabled: false
@@ -22,7 +22,7 @@ network:
       hub-1:
         enabled: true
         hub_ref: eastus.hub-1
-        address_space: ["10.42.0.0/16"]
+        address_space: ["10.10.2.0/24"]
         subnets: {}
 avd:
   hostpools:

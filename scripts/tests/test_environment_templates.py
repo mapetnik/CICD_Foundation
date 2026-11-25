@@ -17,7 +17,7 @@ class EnvironmentTemplatesTest(unittest.TestCase):
     def test_environment_placeholders_and_caf_codes(self):
         for path in (ROOT / "environments").rglob("*.yaml"):
             CHECKS["audit_placeholders"](yaml.safe_load(path.read_text(encoding="utf-8")))
-        for doc in ({"vm_size": "__VM_SIZE__"}, {"subnet_region_short_codes": {"westeurope": "__WE__"}},
+        for doc in ({"vm_size": "__TEST_VM_SIZE__"}, {"subnet_region_short_codes": {"westeurope": "__TEST_WE__"}},
                     {"tenant_id": "__bad__"}, {"tenant_id": "__TENANT_ID"}):
             with self.subTest(doc=doc), self.assertRaises(ValueError):
                 CHECKS["audit_placeholders"](doc)
@@ -34,10 +34,11 @@ class EnvironmentTemplatesTest(unittest.TestCase):
                 for key in ("session_hosts", "fslogix", "scaling_plan"):
                     self.assertIs(pool[key]["enabled"], False)
                 self.assertEqual(pool["scaling_plan"]["schedules"][0]["name"], "workdays-standard")
-            gallery = load_config(env / "03-shared-images")["compute_gallery"]
-            self.assertEqual(gallery["replication_storage_sku"], "Standard_LRS")
+            document = load_config(env / "03-shared-images")
+            gallery = document["compute_gallery"]
+            self.assertEqual(gallery.get("replication_storage_sku", "Standard_LRS"), "Standard_LRS")
             self.assertIs(gallery["enabled"], False)
-            self.assertTrue(all(not version["enabled"] for image in gallery["images"].values()
+            self.assertTrue(all(not version["enabled"] for image in (document.get("image_definitions") or gallery["images"]).values()
                                 for version in image["versions"].values()))
 
     def test_enterprise_ai_caf_subnet_and_zero_trust_defaults(self):

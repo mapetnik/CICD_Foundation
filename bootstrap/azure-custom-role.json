@@ -114,6 +114,6 @@
   "DataActions": [],
   "NotDataActions": [],
   "AssignableScopes": [
-    "/subscriptions/__SUBSCRIPTION_ID__"
+    "/subscriptions/__BOOTSTRAP_SUBSCRIPTION_ID__"
   ]
 }

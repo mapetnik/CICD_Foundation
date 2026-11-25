@@ -1,5 +1,7 @@
 # CICD Foundation
 
+See the [placeholder inventory](docs/placeholder-inventory.md) and [granular CI/CD rollout guide](docs/ci-cd-rollout-guide.md).
+
 The foundation deploys in root order 00-05. Platform operations, shared images, Windows VMs, and private AI share the `03-platform-ops` state. [Bootstrap, root, YAML, and state mapping](docs/deployment-guide.md#foundation-deployment-order)
 
 A Terraform platform for Azure hub-and-spoke networking, Azure Virtual Desktop, Windows 365, and tenant-wide Entra ID and Intune configuration. Use the [go-live checklist](docs/go-live-checklist.md) for rollout and repository change controls.

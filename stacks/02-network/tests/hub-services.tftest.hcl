@@ -1,3 +1,7 @@
+mock_provider "azurerm" {
+  alias = "central_dns"
+}
+
 mock_provider "azurerm" {}
 
 run "template_has_no_appliance_or_vpn" {

@@ -3,7 +3,7 @@ role: domain_controller
 os_type: windows
 vm_size: Standard_B2s
 private_ip_allocation: Static
-private_ip_address: "10.40.5.4"
+private_ip_address: "10.10.2.4"
 os_disk_type: StandardSSD_LRS
 trusted_launch_enabled: true
 encryption_at_host_enabled: true

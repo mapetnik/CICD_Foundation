@@ -1,5 +1,7 @@
 # Enterprise deployment and operations runbook
 
+See the [placeholder inventory](placeholder-inventory.md) and [granular CI/CD rollout guide](ci-cd-rollout-guide.md).
+
 Use the [go-live checklist](go-live-checklist.md) to track prerequisites, state ownership, and phase approvals.
 
 Engineers configure the platform through pull requests to `environments/tenant/**/*.yaml` and `environments/<env>/**/*.yaml`. The main deployment workflow calls the tenant workflow for Conditional Access and Intune first, then runs Network before the subscription roots that consume its outputs. Each Terraform root has its own state.
@@ -45,7 +47,7 @@ If the Network state already contains `module.virtual_machines` resources, move 
 
 Before the first live deployment on this revision, inspect the existing AVD state for `azurerm_shared_image_version.published` addresses sourced from the shared catalog. If any exist, pause applies for both roots and back up both states. Transfer ownership of each shared address to the matching Platform Ops address with an authorized state-only migration. Import the existing Azure resource ID into Platform Ops and remove its AVD state entry under the same change window. Verify both plans before resuming automation. Legacy publications from `avd.gallery_images` stay in AVD. The AVD resource has deletion protection so a historical state entry blocks the plan until reconciled.
 
-Prod configures `dc-01` in zone 1 at `10.40.5.4` and `dc-02` in zone 2 at `10.40.5.5` on `we-prod-snet-identity`. Both VMs start disabled with auto-shutdown off. Before enabling either, confirm the VM SKU and managed-disk SKU are available in both zones and promote `dc-02` into the existing domain after `dc-01` is available.
+Prod configures `dc-01` in zone 1 at `10.10.2.4` and `dc-02` in zone 2 at `10.10.2.5` on `we-prod-snet-identity`. Both VMs start disabled with auto-shutdown off. Before enabling either, confirm the VM SKU and managed-disk SKU are available in both zones and promote `dc-02` into the existing domain after `dc-01` is available.
 
 
 ## A. Bootstrap Azure and GitHub
@@ -209,25 +211,26 @@ For tenant roots, create the `tenant` environment and run `bash bootstrap/02-set
 
 ## B. Fill in the environment files
 
+Replace `__TENANT_...__`, `__TEST_...__`, and `__PROD_...__` tokens in their matching directories. `__TENANT_ID__` and `__COMPANY_CODE__` are shared constants. Use the same values wherever they appear.
+
 | Placeholder | File | Where to obtain the value |
 | --- | --- | --- |
 | `__TENANT_ID__` | tenant, test, prod | Entra tenant ID from `az account show --query tenantId -o tsv` after signing into the intended directory. |
-| `__SUBSCRIPTION_ID__` | test, prod | The corresponding subscription ID from `az account list -o table`. |
+| `__TEST_SUBSCRIPTION_ID__`, `__PROD_SUBSCRIPTION_ID__` | test, prod | The corresponding subscription ID from `az account list -o table`. |
 | `__COMPANY_CODE__` | tenant, test, prod | Your approved short lowercase alphanumeric naming prefix. |
 | `__COUNTRY_CODE__` | tenant | Your organization's two-letter country code for tenant configuration. |
-| `__COST_CENTER__` | tenant, test, prod | Your finance or chargeback identifier. |
-| `__OWNER_EMAIL__` | tenant, test, prod | The accountable team or service owner email address. |
-| `__PRIMARY_LOCATION__` | test, prod | Primary Azure region in `global.location` for Platform Ops and initial backend provisioning. |
-| `__STATE_RG_NAME__`, `__STATE_STORAGE_ACCOUNT__`, `__STATE_CONTAINER_NAME__` | test, prod | Existing or approved backend names in `global.state_backend`. |
-| `__BUDGET_ALERT_EMAIL__` | test, prod | Monitored mailbox in `global.contacts.budget_alert_emails`. |
-| `__BREAK_GLASS_PRIMARY_UPN__`, `__BREAK_GLASS_SECONDARY_UPN__` | tenant identity | UPNs of the designated emergency access accounts. |
+| `__TENANT_COST_CENTER__`, `__TEST_COST_CENTER__`, `__PROD_COST_CENTER__` | tenant, test, prod | Your finance or chargeback identifier. |
+| `__TENANT_OWNER_EMAIL__`, `__TEST_OWNER_EMAIL__`, `__PROD_OWNER_EMAIL__` | tenant, test, prod | The accountable team or service owner email address. |
+| `__TEST_STATE_RG_NAME__`, `__TEST_STATE_STORAGE_ACCOUNT__`, `__TEST_STATE_CONTAINER_NAME__` | test | Existing or approved backend names in `global.state_backend`. |
+| `__PROD_STATE_RG_NAME__`, `__PROD_STATE_STORAGE_ACCOUNT__`, `__PROD_STATE_CONTAINER_NAME__` | prod | Existing or approved backend names in `global.state_backend`. The tenant stacks use the prod backend. |
+| `__TEST_BUDGET_ALERT_EMAIL__`, `__PROD_BUDGET_ALERT_EMAIL__` | test, prod | Monitored mailbox in `global.contacts.budget_alert_emails`. |
+| `__TENANT_BREAK_GLASS_PRIMARY_UPN__`, `__TENANT_BREAK_GLASS_SECONDARY_UPN__` | tenant identity | UPNs of the designated emergency access accounts. |
 | `__GITHUB_ORG__` | tenant | GitHub organization or owner from the repository URL. |
 | `__GITHUB_REPO__` | tenant | Repository name from the repository URL. |
-| `__PROD_REVIEWER_USERNAME__` | tenant | GitHub login for an authorized production reviewer. |
-| `__OFFICE_WORKER_IMAGE_DEFINITION_ID__` | test, prod | ARM resource ID of the existing office-worker Compute Gallery image definition. |
-| `__HEAVY_DEV_IMAGE_DEFINITION_ID__` | test, prod | ARM resource ID of the existing heavy-dev Compute Gallery image definition. |
-| `__CLOUD_PC_IMAGE_ID__` | test, prod | Enabled Windows 365 image ID from Intune or Microsoft Graph under `deviceManagement/virtualEndpoint/galleryImages`. |
-| `__EXTERNAL_NETWORK_CONNECTION_ID__` | prod | Healthy Windows 365 Azure network connection ID from Intune or Graph under `deviceManagement/virtualEndpoint/onPremisesConnections`. |
+| `__TENANT_PROD_REVIEWER_USERNAME__` | tenant | GitHub login for an authorized production reviewer. |
+| `__TEST_OFFICE_WORKER_IMAGE_DEFINITION_ID__` | test | ARM resource ID of the existing office-worker Compute Gallery image definition. |
+| `__TEST_HEAVY_DEV_IMAGE_DEFINITION_ID__` | test | ARM resource ID of the existing heavy-dev Compute Gallery image definition. |
+| `__TEST_CLOUD_PC_IMAGE_ID__`, `__PROD_CLOUD_PC_IMAGE_ID__` | test, prod | Enabled Windows 365 image ID from Intune or Microsoft Graph under `deviceManagement/virtualEndpoint/galleryImages`. |
 
 Resolve the emergency account UPN placeholders and review the enabled tenant stacks independently. Use Entra group object IDs in `assigned_group_ids` and `assignment_group_ids`. For Microsoft-hosted Windows 365 networking, use an Entra join configuration with the supported `regionName` instead of an ANC ID. The region key controls Terraform naming and Azure resource locations. Graph policy placement follows the join configuration in `body`. [Microsoft Graph domain join configuration](https://learn.microsoft.com/en-us/graph/api/resources/cloudpcdomainjoinconfiguration?view=graph-rest-1.0).
 
@@ -350,20 +353,28 @@ by `01-setup-azure-backend.sh`, `02-setup-github-oidc.sh` and
 `03-setup-github-repo.sh`. Run `04-setup-runner-rbac.sh` separately in the
 authorized runner provisioning process.
 
-The West Europe test Spoke 1 plan uses `10.12.0.0/16`. Verify the
+The West Europe test Spoke 1 plan uses `10.10.2.0/24`. Verify the
 currently applied VNet and endpoint subnets before activating the runner.
 
-| Subnet | Address |
+| Spoke 1 subnet | Address |
 | --- | --- |
-| `we-test-snet-workload` | `10.12.1.0/24` |
-| `we-test-snet-storage-pe` | `10.12.2.0/24` |
-| `we-test-snet-endpoints` | `10.12.3.0/27` |
-| `we-test-snet-runners` | `10.12.4.0/24` |
-| `we-test-snet-functions` | `10.12.5.0/26` |
-| `we-test-snet-frontend` | `10.12.6.0/27` |
-| `we-test-snet-applayer` | `10.12.7.0/27` |
-| `we-test-snet-backend` | `10.12.8.0/27` |
-| Reserved `we-test-snet-nva` | `10.12.9.0/27` |
+| `we-test-snet-identity` | `10.10.2.0/27` |
+| `we-test-snet-frontend` | `10.10.2.32/27` |
+| `we-test-snet-applayer` | `10.10.2.96/27` |
+| `we-test-snet-backend` | `10.10.2.128/27` |
+| `we-test-snet-storage-pe` | `10.10.2.224/27` |
+| `we-test-snet-endpoints` | `10.10.2.160/27` |
+| `we-test-snet-runners` | `10.10.2.192/27` |
+| `we-test-snet-functions` | `10.10.2.64/27` |
+
+| Spoke 2 subnet | Address |
+| --- | --- |
+| `we-test-snet-workload` | `10.10.4.64/27` |
+| `we-test-snet-frontend` | `10.10.4.32/27` |
+| `we-test-snet-applayer` | `10.10.4.96/27` |
+| `we-test-snet-backend` | `10.10.4.128/27` |
+| `we-test-snet-fslogix` | `10.10.4.160/27` |
+| `we-test-snet-storage-pe` | `10.10.4.224/27` |
 
 The managed Test Spoke 1 entry is disabled and its egress mode is `none`. Fill in
 the external VNet and resource group references before the runner Canary.
@@ -510,4 +521,26 @@ scope. The eight profiles and their assignments are disabled by default.
 [Windows feature update policies](https://learn.microsoft.com/en-us/intune/device-updates/windows/configure-feature-update-policy)
 
 
-Test West Europe uses `10.12.0.0/16` for `spoke-1` and `10.13.0.0/16` for the existing logical `spoke-2`. Before enabling either managed spoke on an existing deployment, reconcile Terraform addresses and physical subnet names against the current state and review the plan for replacements. The external spoke reference expects the configured CAF subnet names to exist in Azure.
+Test West Europe uses `10.10.2.0/24` for `spoke-1` and `10.10.4.0/24` for the existing logical `spoke-2`. Before enabling either managed spoke on an existing deployment, reconcile Terraform addresses and physical subnet names against the current state and review the plan for replacements. The external spoke reference expects the configured CAF subnet names to exist in Azure.
+
+## Production Gallery ownership
+
+Platform Ops creates the production Gallery in three tiers. The container is in
+`03-shared-images/00-compute-gallery.yaml`. Windows AVD definitions are in
+`definitions/01-win11-avd.yaml`, and the Linux runner definition is in
+`definitions/02-github-runner-ubuntu.yaml`. The image definition keys and
+version keys are stable. Set the Gallery and selected definition to enabled
+before publishing a version with a captured managed image ID and replica
+regions. The runner stays dormant until its pinned version has been published.
+AVD resolves the resulting definition from the production Gallery settings.
+Test and existing external-definition configurations keep the legacy path.
+
+## Production DNS and AVD egress
+
+Use the [production DNS cutover and AVD egress checklist](go-live-checklist.md#production-dns-cutover-and-avd-egress).
+
+Deployment authentication is federated OIDC. Runner Functions and VMSS use
+managed identities for Azure access. GitHub App signing keys and webhook secrets
+are separate application credentials resolved from Key Vault. The repository's
+Conditional Access policies are in report-only mode. Check live sign-in policy
+evaluation for runner and AVD identities before changing that mode.

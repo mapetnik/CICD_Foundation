@@ -35,7 +35,7 @@ locals {
 }
 
 module "hub_firewall" {
-  source               = "../../modules/domain-network-egress"
+  source               = "../../modules/network/firewall"
   for_each             = local.hub_firewalls
   name                 = module.hubs[each.key].virtual_network_name
   virtual_network_name = module.hubs[each.key].virtual_network_name
@@ -59,7 +59,7 @@ module "hub_firewall" {
 }
 
 module "hub_nva" {
-  source               = "../../modules/domain-network-egress"
+  source               = "../../modules/network/firewall"
   for_each             = local.hub_nvas
   name                 = "${module.hubs[each.key].virtual_network_name}-edge"
   virtual_network_name = module.hubs[each.key].virtual_network_name
@@ -70,15 +70,17 @@ module "hub_nva" {
   egress = {
     mode = "nva"
     nva = merge(each.value.settings.nva, {
-      subnet_cidr = each.value.settings.nva.subnet_prefix
-      image       = try(each.value.settings.nva.marketplace_image, null)
-      ha          = each.value.settings.nva.ha_enabled ? { probe_port = each.value.settings.nva.health_probe_port } : null
+      subnet_cidr     = each.value.settings.nva.subnet_prefix
+      use_managed_nsg = try(local.security_groups[each.value.region][each.value.settings.nva.nsg_ref].enabled, false)
+      managed_nsg_id  = try(module.network_security[each.value.region].security_group_ids["${each.value.region}.${each.value.settings.nva.nsg_ref}"], null)
+      image           = try(each.value.settings.nva.marketplace_image, null)
+      ha              = each.value.settings.nva.ha_enabled ? { probe_port = each.value.settings.nva.health_probe_port } : null
     })
   }
 }
 
 module "selected_nat" {
-  source               = "../../modules/domain-network-egress"
+  source               = "../../modules/network/nat-gateway"
   for_each             = merge(local.hub_nat, local.spoke_nat)
   name                 = each.value.kind == "hubs" ? module.hubs[each.value.network].virtual_network_name : module.spokes[each.value.network].virtual_network_name
   virtual_network_name = each.value.kind == "hubs" ? module.hubs[each.value.network].virtual_network_name : module.spokes[each.value.network].virtual_network_name
@@ -95,7 +97,7 @@ module "selected_nat" {
 }
 
 module "hub_vpn" {
-  source               = "../../modules/domain-network-vpn"
+  source               = "../../modules/network/vpn-gateway"
   for_each             = local.hub_vpns
   name                 = module.hubs[each.key].virtual_network_name
   virtual_network_name = module.hubs[each.key].virtual_network_name

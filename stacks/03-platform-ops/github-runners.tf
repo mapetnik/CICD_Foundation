@@ -81,12 +81,16 @@ module "github_vmss_runners" {
   source = "../../modules/github-vmss-runners"
 
   pool = {
-    name            = "vmss-${local.suffix}-github"
-    location        = local.location
-    resource_group  = azurerm_resource_group.github_runners[0].name
-    source_image_id = try(azurerm_shared_image_version.published["${local.github_runners.image_key}/${local.github_runners.image_version}"].id, "${local.config.compute_gallery.images[local.github_runners.image_key].definition_id}/versions/${local.github_runners.image_version}")
-    subnet_id       = local.runner_networks[join(".", slice(local.runner_subnet_parts, 0, 3))].subnet_ids[local.runner_subnet_parts[3]]
-    tags            = local.runner_tags
+    name           = "vmss-${local.suffix}-github"
+    location       = local.location
+    resource_group = azurerm_resource_group.github_runners[0].name
+    source_image_id = try(
+      azurerm_shared_image_version.published["${local.github_runners.image_key}/${local.github_runners.image_version}"].id,
+      "${azurerm_shared_image.definition[local.github_runners.image_key].id}/versions/${local.github_runners.image_version}",
+      "${local.config.compute_gallery.images[local.github_runners.image_key].definition_id}/versions/${local.github_runners.image_version}"
+    )
+    subnet_id = local.runner_networks[join(".", slice(local.runner_subnet_parts, 0, 3))].subnet_ids[local.runner_subnet_parts[3]]
+    tags      = local.runner_tags
   }
 
   functions = {

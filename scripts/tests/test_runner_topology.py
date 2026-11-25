@@ -80,7 +80,7 @@ class RunnerTopologyTest(unittest.TestCase):
                 elif field == "mailbox":
                     config["global"]["contacts"]["budget_alert_emails"] = ["not-an-address"]
                 elif field == "tag":
-                    config["global"]["tags"]["owner"] = "__OWNER__"
+                    config["global"]["tags"]["owner"] = "__TEST_OWNER_EMAIL__"
                 else:
                     config["global"]["subscription_id"] = ""
                 self.assertNotEqual(self.resolve(config).returncode, 0)

@@ -19,7 +19,7 @@ class GoLiveReadinessTest(unittest.TestCase):
         self.config = {
             "global": {"environment": "test", "location": "westeurope",
                        "subscription_id": "00000000-0000-0000-0000-000000000001"},
-            "network": {"hubs": {"hub": {"enabled": True, "vnet_id": "__NETWORK_ID__"}}},
+            "network": {"hubs": {"hub": {"enabled": True, "vnet_id": "__TEST_NETWORK_ID__"}}},
             "platform_ops": {"enabled": False, "ai": {"deployments": {
                 "gpt-4o-mini": {"enabled": False, "model_version": "2024-07-18",
                                "sku_name": "GlobalStandard", "capacity": 10},
@@ -71,18 +71,18 @@ class GoLiveReadinessTest(unittest.TestCase):
             code, report = self.invoke("--stage", "03")
         azure.assert_not_called()
         self.assertEqual(code, 0)
-        self.assertNotIn("__NETWORK_ID__", report)
+        self.assertNotIn("__TEST_NETWORK_ID__", report)
         self.assertIn("[WARN] Azure checks were skipped", report)
 
     def test_active_controls_inherit_through_nested_lists_and_disabled_blocks(self):
         self.config["network"]["hubs"]["hub"].update({
-            "rules": [{"target": "id/__TARGET__"}, {"enabled": False, "target": "__IGNORED__"}],
+            "rules": [{"target": "id/__TEST_TARGET__"}, {"enabled": False, "target": "__TEST_IGNORED__"}],
         })
         code, report = self.invoke("--stage", "02")
         self.assertEqual(code, 1)
-        self.assertIn("network.hubs.hub.rules.0.target contains __TARGET__", report)
-        self.assertIn("__NETWORK_ID__", report)
-        self.assertNotIn("__IGNORED__", report)
+        self.assertIn("network.hubs.hub.rules.0.target contains __TEST_TARGET__", report)
+        self.assertIn("__TEST_NETWORK_ID__", report)
+        self.assertNotIn("__TEST_IGNORED__", report)
 
     def test_wrong_stage_for_scope_exits_with_usage_status(self):
         with contextlib.redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:

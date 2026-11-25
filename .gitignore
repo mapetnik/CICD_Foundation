@@ -3,6 +3,9 @@
 *.tfstate
 *.tfstate.*
 *.tfplan
+**/tfplan
+**/tfplan.selection
+/.venv/
 crash.log
 crash.*.log
 # terraform.tfvars per project is intentionally committed (non-secret,

@@ -21,11 +21,12 @@ resource "azurerm_virtual_network" "this" {
 resource "azurerm_subnet" "this" {
   for_each = var.subnets
 
-  name                 = each.key
-  resource_group_name  = var.resource_group_name
-  virtual_network_name = azurerm_virtual_network.this.name
-  address_prefixes     = each.value.address_prefixes
-  service_endpoints    = each.value.service_endpoints
+  name                              = each.key
+  resource_group_name               = var.resource_group_name
+  virtual_network_name              = azurerm_virtual_network.this.name
+  address_prefixes                  = each.value.address_prefixes
+  service_endpoints                 = each.value.service_endpoints
+  private_endpoint_network_policies = each.value.private_endpoint_network_policies
 
   dynamic "delegation" {
     for_each = each.value.delegation != null ? [each.value.delegation] : []
@@ -40,7 +41,7 @@ resource "azurerm_subnet" "this" {
 }
 
 resource "azurerm_network_security_group" "this" {
-  for_each = { for name, subnet in var.subnets : name => subnet if name != "AzureBastionSubnet" }
+  for_each = { for name, subnet in var.subnets : name => subnet if !contains(["AzureBastionSubnet", "GatewaySubnet", "AzureFirewallSubnet"], name) && !subnet.use_managed_nsg }
 
   name                = var.include_vnet_name_in_nsg ? "nsg-${var.name}-${each.key}" : "nsg-${each.key}"
   resource_group_name = var.resource_group_name

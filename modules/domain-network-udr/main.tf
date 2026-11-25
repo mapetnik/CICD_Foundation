@@ -22,7 +22,7 @@ variable "route_tables" {
   }))
   validation {
     condition = alltrue([for name, table in var.route_tables :
-      can(regex("^udr-[a-z0-9]+(-[a-z0-9]+)*$", name)) && (!table.enabled || (
+      can(regex("^(udr|route)-[a-z0-9]+(-[a-z0-9]+)*$", name)) && (!table.enabled || (
         length(distinct(table.subnet_keys)) == length(table.subnet_keys) &&
         length(distinct([for route in table.routes : route.name])) == length(table.routes) &&
         alltrue([for route in table.routes :
@@ -33,7 +33,7 @@ variable "route_tables" {
         ])
       ))
     ])
-    error_message = "Route tables require a udr-* key, unique route names and an IP only for VirtualAppliance."
+    error_message = "Route tables require a udr-* or route-* key, unique route names and an IP only for VirtualAppliance."
   }
 }
 

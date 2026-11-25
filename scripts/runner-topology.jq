@@ -17,7 +17,9 @@ else
   require($runner.monitoring.vm_sku_hourly_eur | type == "number" and . > 0; "Configure the positive VM SKU hourly EUR rate") |
   require($runner.network.private_dns_zone_ref | resource_name; "Select network.private_dns_zones by reference") |
   require($runner.network.storage_dns_zone_ids == null; "Use a DNS profile reference as the single source") |
-  .network.private_dns_zones[$runner.network.private_dns_zone_ref] as $dns |
+  (if $runner.network.private_dns_zone_ref == "central" and .network.central_private_dns.enabled == true then
+    {resource_group_name: .network.central_private_dns.resource_group_name, subscription_ref: (.network.central_private_dns.subscription_ref // "platform")}
+  else .network.private_dns_zones[$runner.network.private_dns_zone_ref] end) as $dns |
   require($dns.resource_group_name | resource_name; "The selected DNS profile requires a resource group name") |
   require($dns.subscription_ref == "platform" or $dns.subscription_ref == "connectivity"; "DNS subscription_ref must be platform or connectivity") |
   {platform: .global.subscription_id, connectivity: .network.connectivity.subscription_id} as $subscriptions |
@@ -32,13 +34,16 @@ else
       and ($external.resource_group_name | resource_name) and ($external.name | resource_name)
       and ($external.subnets | type == "array" and index($p[3]) != null) end));
     "Runner subnet references must resolve to exactly one managed or external spoke") |
-  .compute_gallery.images[$runner.image_key].definition_id as $image |
+  (.image_definitions[$runner.image_key] // .compute_gallery.images[$runner.image_key]) as $definition |
+  ($definition.definition_id // (if .image_definitions[$runner.image_key] != null then
+      "/subscriptions/\($subscriptions.platform)/resourceGroups/\(.compute_gallery.resource_group)/providers/Microsoft.Compute/galleries/\(.compute_gallery.name)/images/\($runner.image_key)"
+    else null end)) as $image |
   require($image | type == "string" and test("^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft[.]Compute/galleries/[^/]+/images/[^/]+$"; "i");
     "Set the selected Compute Gallery definition ID") |
   ($image | split("/")[2]) as $gallery_subscription |
   require($gallery_subscription | subscription_id; "Set a valid Gallery subscription ID") |
   require(($gallery_subscription | ascii_downcase) == ($subscriptions.platform | ascii_downcase) or
-    all((.compute_gallery.images[$runner.image_key].versions // {})[]; .enabled != true);
+    all(($definition.versions // {})[]; .enabled != true);
     "Publish cross-subscription runner image versions in the Gallery subscription before activation") |
   {
     enabled:true, platform_subscription: $subscriptions.platform,

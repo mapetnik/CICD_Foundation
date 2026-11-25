@@ -80,12 +80,12 @@ docs/phase-3a-audit.md
 docs/runner-canary.md
 docs/security-and-permissions.md
 environments/prod/00-global.yaml
-environments/prod/02-platform-ops/00-github-runners.yaml
+environments/prod/02-platform-ops/
 environments/prod/03-shared-images/
 environments/tenant/00-tenant-global.yaml
 environments/tenant/00-identity-security/
 environments/test/00-global.yaml
-environments/test/02-platform-ops/00-github-runners.yaml
+environments/test/02-platform-ops/
 environments/test/03-shared-images/
 modules/domain-avd-hostpool/tests/session-hosts.tftest.hcl
 modules/github-vmss-runners/functions.tf

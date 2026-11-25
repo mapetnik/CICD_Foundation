@@ -62,3 +62,23 @@ run "disabled_search_has_no_search_resources" {
     error_message = "A disabled Search service must create no Search resources."
   }
 }
+
+run "uses_central_endpoint_zone_groups_without_creating_duplicate_zones" {
+  command = plan
+  variables {
+    central_dns_zone_ids = {
+      openai = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/central/providers/Microsoft.Network/privateDnsZones/privatelink.openai.azure.com"
+      search = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/central/providers/Microsoft.Network/privateDnsZones/privatelink.search.windows.net"
+    }
+  }
+
+  assert {
+    condition = (
+      length(azurerm_private_dns_zone.openai) == 0 && length(azurerm_private_dns_zone.search) == 0 &&
+      length(azurerm_private_dns_zone_virtual_network_link.openai) == 0 &&
+      contains(azurerm_private_endpoint.openai.private_dns_zone_group[0].private_dns_zone_ids, var.central_dns_zone_ids.openai) &&
+      contains(azurerm_private_endpoint.search[0].private_dns_zone_group[0].private_dns_zone_ids, var.central_dns_zone_ids.search)
+    )
+    error_message = "Both AI endpoint zone groups must use the centrally managed zones."
+  }
+}

@@ -1,0 +1,35 @@
+# ==============================================================================
+# === TEST - SHARED-IMAGES / IMAGE-DEFINITIONS (STACK: 03-platform-ops)      ===
+# === Purpose: Defines image definitions settings.                           ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. Image Definitions Settings                                          ---
+# ------------------------------------------------------------------------------
+compute_gallery:
+  images:
+    office-worker:
+      definition_id: "__TEST_OFFICE_WORKER_IMAGE_DEFINITION_ID__" # Existing Gallery image definition ARM ID | Options: ARM ID ending in galleries/<gallery>/images/<definition>
+      versions:
+        "1.0.2":
+          enabled: false # Publish this version | Options: false, true
+          managed_image_id: "__TEST_OFFICE_WORKER_MANAGED_IMAGE_ID__" # Captured managed image ARM ID | Options: ARM ID ending in Microsoft.Compute/images/<image>
+          target_regions: [westeurope, northeurope] # Replication targets | Options: Azure regions with rollout approval
+          exclude_from_latest: false # Exclude this version from latest | Options: false, true
+    heavy-dev:
+      definition_id: "__TEST_HEAVY_DEV_IMAGE_DEFINITION_ID__" # Existing Gallery image definition ARM ID | Options: ARM ID ending in galleries/<gallery>/images/<definition>
+      versions:
+        "1.0.2":
+          enabled: false # Publish this version | Options: false, true
+          managed_image_id: "__TEST_HEAVY_DEV_MANAGED_IMAGE_ID__" # Captured managed image ARM ID | Options: ARM ID ending in Microsoft.Compute/images/<image>
+          target_regions: [westeurope, northeurope] # Replication targets | Options: Azure regions with rollout approval
+          exclude_from_latest: false # Exclude this version from latest | Options: false, true
+    github-runner-ubuntu:
+      enabled: false # Resource switch | Options: false, true
+      definition_id: "__TEST_RUNNER_IMAGE_DEFINITION_ID__" # Image definition | Options: Compute Gallery image definition ARM ID
+      versions:
+        "1.0.0":
+          enabled: false # Publish this version | Options: false, true
+          managed_image_id: "__TEST_GITHUB_RUNNER_UBUNTU_MANAGED_IMAGE_ID__" # Captured managed image ARM ID | Options: ARM ID ending in Microsoft.Compute/images/<image>
+          target_regions: [westeurope, northeurope] # Replication targets | Options: Azure regions with rollout approval
+          exclude_from_latest: false # Exclude this version from latest | Options: false, true

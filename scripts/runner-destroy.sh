@@ -7,7 +7,7 @@ case "${RUNNER_SCOPE:-}" in
   prod) state_key=greenfield/platform-ops.tfstate ;;
   *) exit 2 ;;
 esac
-config="environments/$RUNNER_SCOPE/02-platform-ops/00-github-runners.yaml"
+config="environments/$RUNNER_SCOPE/02-platform-ops/runners/we/runner-01/00-runner.yaml"
 yq -e '.platform_ops.github_vmss_runners.enabled == false' "$config" >/dev/null
 tmp=$(mktemp -d)
 trap 'rm -f -- "$tmp/runner.plan"; rmdir -- "$tmp"' EXIT

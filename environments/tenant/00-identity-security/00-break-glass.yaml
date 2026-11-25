@@ -1,0 +1,14 @@
+# ==============================================================================
+# === TENANT - BREAK GLASS (STACK: 00-tenant-identity-sec)                   ===
+# === Purpose: Defines break glass settings.                                 ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. BREAK GLASS                                                         ---
+# ------------------------------------------------------------------------------
+stacks:
+  tenant_identity_sec:
+    break_glass_accounts: # Break glass accounts | Options: YAML list of configured values
+      - __TENANT_BREAK_GLASS_PRIMARY_UPN__
+      - __TENANT_BREAK_GLASS_SECONDARY_UPN__
+    break_glass_group_display_name: sg-break-glass-emergency-access # Break glass group display name | Options: sg-break-glass-emergency-access

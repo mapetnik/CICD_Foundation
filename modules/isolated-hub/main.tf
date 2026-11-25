@@ -37,9 +37,11 @@ variable "config" {
   type = object({
     address_space = list(string)
     subnets = map(object({
-      address_prefixes   = list(string)
-      service_endpoints  = optional(list(string), [])
-      route_via_firewall = optional(bool, false)
+      address_prefixes                  = list(string)
+      service_endpoints                 = optional(list(string), [])
+      route_via_firewall                = optional(bool, false)
+      use_managed_nsg                   = optional(bool, false)
+      private_endpoint_network_policies = optional(string, "Disabled")
       delegation = optional(object({
         name         = string
         service_name = string
@@ -102,6 +104,21 @@ variable "tags" {
 variable "route_tables" {
   type    = any
   default = {}
+}
+
+variable "security_group_ids" {
+  type    = map(string)
+  default = {}
+}
+
+module "subnet_security" {
+  source = "../network/network-security-group"
+  bindings = {
+    for name, id in var.security_group_ids : "${var.region}.${var.instance}.${name}" => {
+      subnet_id = module.network.subnet_ids[name]
+      nsg_id    = id
+    }
+  }
 }
 
 module "udr" {

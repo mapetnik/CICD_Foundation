@@ -114,14 +114,14 @@ case "${1:-}" in
             domain=platform-ops ;;
           environments/test/06-avd/*|environments/prod/06-avd/*|environments/test/04-avd.yaml|environments/prod/04-avd.yaml) domain=avd ;;
           environments/test/07-w365/*|environments/prod/07-w365/*|environments/test/05-w365.yaml|environments/prod/05-w365.yaml) domain=w365 ;;
-          stacks/02-network/*|modules/isolated-hub/*|modules/net-hub-boundary/*|modules/domain-network-*/*) domain=network ;;
+          stacks/02-network/*|modules/network/*|modules/isolated-hub/*|modules/net-hub-boundary/*|modules/domain-network-*/*) domain=network ;;
           modules/virtual-machine/*)
             for env in test prod; do select_domain "$env" network; select_domain "$env" platform-ops; done
             continue ;;
           stacks/04-avd/*|modules/domain-avd-hostpool/*|modules/domain-avd-appgroup/*|modules/domain-avd-workspace/*|modules/mw-fslogix/*) domain=avd ;;
           stacks/05-w365/*|modules/domain-w365-policy/*|modules/mw-w365/*) domain=w365 ;;
           stacks/03-platform-ops/*|modules/core-logging-kv/*|modules/core-governance/*|modules/core-operations/*|modules/ai-foundry-secure/*|modules/github-vmss-runners/*) domain=platform-ops ;;
-          environments/tenant/00-tenant-global.yaml|environments/tenant/00-identity-security/01-hybrid-identity.yaml) select_enabled test; select_enabled prod; continue ;;
+          environments/tenant/00-tenant-global.yaml|environments/tenant/00-identity-security/03-hybrid-identity.yaml) select_enabled test; select_enabled prod; continue ;;
           scripts/environment_config.py|scripts/domain-matrix.sh|scripts/resolve-domain-runners.sh|scripts/runner-topology.jq|scripts/domain-state-moves.py|scripts/validate-domain-config.sh|scripts/validate-network-egress.py|scripts/ci-requirements.txt|.github/workflows/deploy-domains.yml|.github/workflows/domain-execute.yml) select_all; continue ;;
           *) continue ;;
         esac
