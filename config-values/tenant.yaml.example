@@ -1,0 +1,36 @@
+schema_version: 1 # Values file schema version | Options: 1
+scope: tenant # Target configuration scope | Options: tenant, test, prod
+
+values:
+  # Configuration identifier | Options: Short lowercase alphanumeric prefix, e.g. contoso
+  __COMPANY_CODE__: ""
+  # Configuration identifier | Options: ISO 3166-1 alpha-2 code, e.g. US
+  __COUNTRY_CODE__: ""
+  # Configuration identifier | Options: GitHub organization login, e.g. contoso
+  __GITHUB_ORG__: ""
+  # Configuration identifier | Options: GitHub repository name, e.g. foundation
+  __GITHUB_REPO__: ""
+  # Configuration identifier | Options: Versioned Key Vault URI, e.g. https://vault-example.vault.azure.net/secrets/admin/<version>
+  __TENANT_AD_DOMAIN_JOIN_SECRET_URI__: ""
+  # Configuration identifier | Options: Delegated domain join UPN, e.g. joiner@corp.example.org
+  __TENANT_AD_DOMAIN_JOIN_USER__: ""
+  # Configuration identifier | Options: Key Vault ARM ID, e.g. /subscriptions/<uuid>/resourceGroups/rg-example/providers/Microsoft.KeyVault/vaults/vault-example
+  __TENANT_AD_DOMAIN_JOIN_VAULT_ID__: ""
+  # Configuration identifier | Options: LDAP distinguished name, e.g. OU=Devices,DC=corp,DC=example,DC=org
+  __TENANT_AD_OU_PATH__: ""
+  # Configuration identifier | Options: Entra principal name, e.g. emergency@example.org
+  __TENANT_BREAK_GLASS_PRIMARY_UPN__: ""
+  # Configuration identifier | Options: Entra principal name, e.g. emergency@example.org
+  __TENANT_BREAK_GLASS_SECONDARY_UPN__: ""
+  # Configuration identifier | Options: Workspace ARM ID ending in Microsoft.OperationalInsights/workspaces/law-example
+  __TENANT_CENTRAL_LOG_ANALYTICS_WORKSPACE_ID__: ""
+  # Configuration identifier | Options: Finance tag, e.g. CC-1042
+  __TENANT_COST_CENTER__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __TENANT_ID__: ""
+  # Configuration identifier | Options: Fully qualified DNS name, e.g. corp.example.org
+  __TENANT_ONPREM_AD_DOMAIN_FQDN__: ""
+  # Configuration identifier | Options: Mailbox address, e.g. ops@example.org
+  __TENANT_OWNER_EMAIL__: ""
+  # Configuration identifier | Options: GitHub user login, e.g. release-reviewer
+  __TENANT_PROD_REVIEWER_USERNAME__: ""

@@ -1,0 +1,64 @@
+schema_version: 1 # Values file schema version | Options: 1
+scope: prod # Target configuration scope | Options: tenant, test, prod
+
+values:
+  # Configuration identifier | Options: Short lowercase alphanumeric prefix, e.g. contoso
+  __COMPANY_CODE__: ""
+  # Configuration identifier | Options: AD DNS name, e.g. corp.example.org
+  __PROD_AD_DOMAIN_NAME__: ""
+  # Configuration identifier | Options: Versioned Key Vault URI, e.g. https://vault-example.vault.azure.net/secrets/admin/<version>
+  __PROD_AD_DSRM_PASSWORD_SECRET_URI__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __PROD_AVD_FINANCE_NE_GROUP_ID__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __PROD_AVD_FINANCE_WE_GROUP_ID__: ""
+  # Configuration identifier | Options: Mailbox address, e.g. ops@example.org
+  __PROD_BUDGET_ALERT_EMAIL__: ""
+  # Configuration identifier | Options: Azure resource group name, e.g. rg-we-test-network
+  __PROD_CENTRAL_DNS_RESOURCE_GROUP__: ""
+  # Configuration identifier | Options: Workspace ARM ID ending in Microsoft.OperationalInsights/workspaces/law-example
+  __PROD_CENTRAL_LOG_ANALYTICS_WORKSPACE_ID__: ""
+  # Configuration identifier | Options: Intune gallery or custom image ID from deviceManagement/virtualEndpoint/galleryImages
+  __PROD_CLOUD_PC_IMAGE_ID__: ""
+  # Configuration identifier | Options: Finance tag, e.g. CC-1042
+  __PROD_COST_CENTER__: ""
+  # Configuration identifier | Options: Compute image ARM ID ending in Microsoft.Compute/images/image-example
+  __PROD_GITHUB_RUNNER_UBUNTU_MANAGED_IMAGE_ID__: ""
+  # Configuration identifier | Options: Compute image ARM ID ending in Microsoft.Compute/images/image-example
+  __PROD_HEAVY_DEV_MANAGED_IMAGE_ID__: ""
+  # Configuration identifier | Options: Marketplace offer, e.g. fortinet_fortigate-vm_v5
+  __PROD_NVA_OFFER__: ""
+  # Configuration identifier | Options: Marketplace publisher, e.g. fortinet
+  __PROD_NVA_PUBLISHER__: ""
+  # Configuration identifier | Options: Marketplace SKU, e.g. fortinet_fg-vm
+  __PROD_NVA_SKU__: ""
+  # Configuration identifier | Options: OpenSSH public key, e.g. ssh-ed25519 <base64-key>
+  __PROD_NVA_SSH_PUBLIC_KEY__: ""
+  # Configuration identifier | Options: Compute image ARM ID ending in Microsoft.Compute/images/image-example
+  __PROD_OFFICE_WORKER_MANAGED_IMAGE_ID__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __PROD_OPENAI_USERS_GROUP_ID__: ""
+  # Configuration identifier | Options: Mailbox address, e.g. ops@example.org
+  __PROD_OWNER_EMAIL__: ""
+  # Configuration identifier | Options: Intune gallery or custom image ID from deviceManagement/virtualEndpoint/galleryImages
+  __PROD_PRIVILEGED_CLOUD_PC_IMAGE_ID__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __PROD_STANDARD_AUTOPATCH_GROUP_ID__: ""
+  # Configuration identifier | Options: Lowercase blob container name, e.g. tfstate
+  __PROD_STATE_CONTAINER_NAME__: ""
+  # Configuration identifier | Options: Azure resource group name, e.g. rg-test-tfstate
+  __PROD_STATE_RG_NAME__: ""
+  # Configuration identifier | Options: 3-24 lowercase letters or digits, e.g. sttesttfstate01
+  __PROD_STATE_STORAGE_ACCOUNT__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __PROD_SUBSCRIPTION_ID__: ""
+  # Configuration identifier | Options: Versioned Key Vault URI, e.g. https://vault-example.vault.azure.net/secrets/admin/<version>
+  __PROD_VM_ADMIN_PASSWORD_SECRET_URI__: ""
+  # Configuration identifier | Options: Key Vault ARM ID, e.g. /subscriptions/<uuid>/resourceGroups/rg-example/providers/Microsoft.KeyVault/vaults/vault-example
+  __PROD_VM_ADMIN_PASSWORD_VAULT_ID__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __PROD_W365_PRIVILEGED_LICENSE_GROUP_ID__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __PROD_W365_STANDARD_LICENSE_GROUP_ID__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __TENANT_ID__: ""

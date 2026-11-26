@@ -1,0 +1,74 @@
+schema_version: 1 # Values file schema version | Options: 1
+scope: test # Target configuration scope | Options: tenant, test, prod
+
+values:
+  # Configuration identifier | Options: Short lowercase alphanumeric prefix, e.g. contoso
+  __COMPANY_CODE__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __TENANT_ID__: ""
+  # Configuration identifier | Options: AD DNS name, e.g. corp.example.org
+  __TEST_AD_DOMAIN_NAME__: ""
+  # Configuration identifier | Options: Versioned Key Vault URI, e.g. https://vault-example.vault.azure.net/secrets/admin/<version>
+  __TEST_AD_DSRM_PASSWORD_SECRET_URI__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __TEST_AVD_FINANCE_NE_GROUP_ID__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __TEST_AVD_FINANCE_WE_GROUP_ID__: ""
+  # Configuration identifier | Options: Private DNS zone ARM ID ending in Microsoft.Network/privateDnsZones/privatelink.file.core.windows.net
+  __TEST_AZURE_FILES_PRIVATE_DNS_ZONE_ID__: ""
+  # Configuration identifier | Options: Mailbox address, e.g. ops@example.org
+  __TEST_BUDGET_ALERT_EMAIL__: ""
+  # Configuration identifier | Options: Workspace ARM ID ending in Microsoft.OperationalInsights/workspaces/law-example
+  __TEST_CENTRAL_LOG_ANALYTICS_WORKSPACE_ID__: ""
+  # Configuration identifier | Options: Intune gallery or custom image ID from deviceManagement/virtualEndpoint/galleryImages
+  __TEST_CLOUD_PC_IMAGE_ID__: ""
+  # Configuration identifier | Options: Finance tag, e.g. CC-1042
+  __TEST_COST_CENTER__: ""
+  # Configuration identifier | Options: Compute image ARM ID ending in Microsoft.Compute/images/image-example
+  __TEST_GITHUB_RUNNER_UBUNTU_MANAGED_IMAGE_ID__: ""
+  # Configuration identifier | Options: Gallery image definition ARM ID ending in galleries/gallery-example/images/image-example
+  __TEST_HEAVY_DEV_IMAGE_DEFINITION_ID__: ""
+  # Configuration identifier | Options: Compute image ARM ID ending in Microsoft.Compute/images/image-example
+  __TEST_HEAVY_DEV_MANAGED_IMAGE_ID__: ""
+  # Configuration identifier | Options: Marketplace offer, e.g. fortinet_fortigate-vm_v5
+  __TEST_NVA_OFFER__: ""
+  # Configuration identifier | Options: Marketplace publisher, e.g. fortinet
+  __TEST_NVA_PUBLISHER__: ""
+  # Configuration identifier | Options: Marketplace SKU, e.g. fortinet_fg-vm
+  __TEST_NVA_SKU__: ""
+  # Configuration identifier | Options: OpenSSH public key, e.g. ssh-ed25519 <base64-key>
+  __TEST_NVA_SSH_PUBLIC_KEY__: ""
+  # Configuration identifier | Options: Gallery image definition ARM ID ending in galleries/gallery-example/images/image-example
+  __TEST_OFFICE_WORKER_IMAGE_DEFINITION_ID__: ""
+  # Configuration identifier | Options: Compute image ARM ID ending in Microsoft.Compute/images/image-example
+  __TEST_OFFICE_WORKER_MANAGED_IMAGE_ID__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __TEST_OPENAI_USERS_GROUP_ID__: ""
+  # Configuration identifier | Options: Mailbox address, e.g. ops@example.org
+  __TEST_OWNER_EMAIL__: ""
+  # Configuration identifier | Options: Intune gallery or custom image ID from deviceManagement/virtualEndpoint/galleryImages
+  __TEST_PRIVILEGED_CLOUD_PC_IMAGE_ID__: ""
+  # Configuration identifier | Options: Gallery image definition ARM ID ending in galleries/gallery-example/images/image-example
+  __TEST_RUNNER_IMAGE_DEFINITION_ID__: ""
+  # Configuration identifier | Options: Azure resource group name, e.g. rg-we-test-network
+  __TEST_SPOKE_1_NETWORK_RG__: ""
+  # Configuration identifier | Options: Azure VNet name, e.g. we-test-vnet-spoke-1
+  __TEST_SPOKE_1_VNET_NAME__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __TEST_STANDARD_AUTOPATCH_GROUP_ID__: ""
+  # Configuration identifier | Options: Lowercase blob container name, e.g. tfstate
+  __TEST_STATE_CONTAINER_NAME__: ""
+  # Configuration identifier | Options: Azure resource group name, e.g. rg-test-tfstate
+  __TEST_STATE_RG_NAME__: ""
+  # Configuration identifier | Options: 3-24 lowercase letters or digits, e.g. sttesttfstate01
+  __TEST_STATE_STORAGE_ACCOUNT__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __TEST_SUBSCRIPTION_ID__: ""
+  # Configuration identifier | Options: Versioned Key Vault URI, e.g. https://vault-example.vault.azure.net/secrets/admin/<version>
+  __TEST_VM_ADMIN_PASSWORD_SECRET_URI__: ""
+  # Configuration identifier | Options: Key Vault ARM ID, e.g. /subscriptions/<uuid>/resourceGroups/rg-example/providers/Microsoft.KeyVault/vaults/vault-example
+  __TEST_VM_ADMIN_PASSWORD_VAULT_ID__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __TEST_W365_PRIVILEGED_LICENSE_GROUP_ID__: ""
+  # Configuration identifier | Options: UUID, e.g. 12345678-1234-1234-1234-123456789abc
+  __TEST_W365_STANDARD_LICENSE_GROUP_ID__: ""
