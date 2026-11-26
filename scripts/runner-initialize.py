@@ -126,9 +126,9 @@ def main(plan, bundle):
     group_id = f"/subscriptions/{subscription}/resourcegroups/{group}"
     operator = str(UUID(settings["operator_object_id"]))
     os.environ["RUNNER_OPERATOR_OBJECT_ID"] = operator
-    config = json.loads(checked(["yq", "-o=json", ".platform_ops.github_vmss_runners",
-                                f"environments/{scope}/02-platform-ops/runners/we/runner-01/00-runner.yaml"]))
-    global_config = json.loads(checked(["yq", "-o=json", ".global", f"environments/{scope}/00-global.yaml"]))
+    document = json.loads(os.environ["TF_VAR_resolved_scope_json"])
+    config = document["platform_ops"]["github_vmss_runners"]
+    global_config = document["global"]
     if (config["enabled"] is not True or str(UUID(global_config["subscription_id"])) != subscription
             or str(UUID(global_config["tenant_id"])) != account["tenantId"].lower()):
         raise ValueError("Runner configuration is disabled or targets another account")
@@ -311,6 +311,7 @@ def main(plan, bundle):
 
 
 if __name__ == "__main__":
+    raise SystemExit("Runner state writes are blocked pending coordinated privileged migration.")
     try:
         main(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())
     except Exception as exc:

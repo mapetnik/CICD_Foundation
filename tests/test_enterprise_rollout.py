@@ -199,15 +199,14 @@ class EnterpriseRolloutTest(unittest.TestCase):
             'azurerm_subnet_network_security_group_association.this["westeurope.spoke-1.we-test-snet-endpoints"]',
         ])
 
-    def test_gitlab_and_github_use_oidc_approval_and_state_scoped_locks(self):
+    def test_gitlab_has_no_deployment_and_github_reuses_the_coordinated_pair(self):
         gitlab = load_config(ROOT / ".gitlab-ci.yml")
-        self.assertEqual(gitlab["stages"], ["hygiene-and-validate", "preflight-readiness", "terraform-plan", "terraform-apply"])
-        self.assertEqual(gitlab[".rollout"]["id_tokens"]["ARM_OIDC_TOKEN"]["aud"], "api://AzureADTokenExchange")
-        self.assertEqual(gitlab[".rollout"]["resource_group"], "tfstate-${DEPLOY_SCOPE}-${DEPLOY_STACK}")
-        self.assertEqual(gitlab["apply"]["rules"][0]["when"], "manual")
-        self.assertFalse(gitlab["apply"]["rules"][0]["allow_failure"])
-        self.assertTrue(gitlab["apply"]["needs"][0]["artifacts"])
+        self.assertEqual(gitlab["stages"], ["hygiene-and-validate", "preflight-readiness"])
+        self.assertFalse({"plan", "apply", ".rollout"} & gitlab.keys())
         github = load_config(ROOT / ".github/workflows/deploy-rollout.yml")
         self.assertEqual(set(github["on"]["workflow_dispatch"]["inputs"]), {"scope", "stack", "region", "component", "action"})
-        self.assertEqual(github["jobs"]["rollout"]["permissions"]["id-token"], "write")
-        self.assertEqual(github["jobs"]["rollout"]["concurrency"]["group"], "tfstate-${{ inputs.scope }}-${{ inputs.stack }}")
+        self.assertEqual(github["jobs"]["rollout"]["uses"], "./.github/workflows/deploy-stack.yml")
+        dispatcher = load_config(ROOT / ".github/workflows/deploy-stack.yml")["jobs"]
+        self.assertEqual(dispatcher["plan"]["uses"], "./.github/workflows/terraform-plan.yml")
+        self.assertEqual(dispatcher["apply"]["uses"], "./.github/workflows/terraform-apply.yml")
+        self.assertIn("needs.plan.outputs.artifact_id", dispatcher["apply"]["with"]["artifact_id"])

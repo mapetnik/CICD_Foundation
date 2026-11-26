@@ -1,130 +1,71 @@
-name: Deploy Stack (reusable)
-
-# Shared plan -> apply engine called once per stack by deploy-tenant.yml
-# for tenant deployments. See docs/ci-cd-guide.md's "Saved plan
-# artifacts" section for why this always re-plans at the start of the
-# run rather than reusing plan-stack.yml's PR-stage artifact, and why
-# plan/apply are two jobs in the SAME run instead of two separate runs.
+name: Coordinated stack deployment
 
 on:
   workflow_call:
     inputs:
-      stack_path:
-        description: "Path to the stack, e.g. stacks/00-tenant-identity-sec"
+      scope:
         required: true
         type: string
-      environment:
-        description: "environments/<environment>.yaml to load (tenant, test, or prod) - passed as -var environment=."
+      stack:
         required: true
         type: string
-      target:
-        description: "Which separate OIDC identity to authenticate as: tenant, test, or prod. See docs/security-and-permissions.md."
+      action:
         required: true
         type: string
-      gh_environment:
-        description: "GitHub Environment gating the apply job (tenant, test, or prod). prod requires reviewer approval."
-        required: true
+      region:
+        default: all
         type: string
-      validation_script:
-        description: "Optional path under scripts/ to run after a successful apply (non-fatal for *.anc-status checks - see each script)."
-        required: false
+      component:
+        default: all
         type: string
-        default: ""
 
 permissions:
-  id-token: write
   contents: read
 
-env:
-  TF_VERSION: "1.9.5"
-
-concurrency:
-  group: tfstate-${{ inputs.environment }}-${{ fromJSON('{"stacks/00-tenant-identity-sec":"00-tenant-identity-sec","stacks/01-tenant-intune-mgmt":"01-tenant-intune-mgmt"}')[inputs.stack_path] }}
-  cancel-in-progress: false
-
 jobs:
-  plan:
+  validate:
     runs-on: ubuntu-latest
-    outputs:
-      artifact_name: ${{ steps.artifact.outputs.name }}
+    env:
+      SCOPE: ${{ inputs.scope }}
+      STACK: ${{ inputs.stack }}
+      OPERATION: ${{ inputs.action }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          terraform_version: ${{ env.TF_VERSION }}
+          persist-credentials: false
+      - run: |
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF" == refs/heads/main && "$GITHUB_REF_PROTECTED" == true ]]
+          [[ "$OPERATION" == plan || "$OPERATION" == apply ]]
+          python scripts/deployment_contract.py binding "$SCOPE" "$STACK"
 
-      - name: Azure login (OIDC, branch-scoped federated credential)
-        uses: ./.github/actions/login-environment
-        with:
-          environment: ${{ inputs.environment }}
-          client-id: ${{ vars[format('AZURE_{0}_CLIENT_ID', inputs.target)] }}
-
-      - name: Generate backend config
-        run: bash scripts/generate-backend-config.sh "${{ inputs.environment }}"
-
-      - name: Terraform init
-        run: terraform init -backend-config="${{ github.workspace }}/environments/${{ inputs.environment }}.backend.hcl"
-        working-directory: ${{ inputs.stack_path }}
-
-      - name: Terraform plan
-        run: terraform plan -input=false -out=tfplan -var "environment=${{ inputs.environment }}"
-        working-directory: ${{ inputs.stack_path }}
-
-      - name: Set plan artifact name
-        id: artifact
-        env:
-          STACK_PATH: ${{ inputs.stack_path }}
-          ENVIRONMENT: ${{ inputs.environment }}
-        run: printf 'name=tfplan-%s-%s\n' "$ENVIRONMENT" "${STACK_PATH##*/}" >> "$GITHUB_OUTPUT"
-
-      - name: Upload plan artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ steps.artifact.outputs.name }}
-          path: ${{ inputs.stack_path }}/tfplan
-          retention-days: 1
+  plan:
+    needs: validate
+    permissions:
+      contents: read
+      actions: read
+      attestations: write
+      id-token: write
+    uses: ./.github/workflows/terraform-plan.yml
+    secrets: inherit
+    with:
+      scope: ${{ inputs.scope }}
+      stack: ${{ inputs.stack }}
+      region: ${{ inputs.region }}
+      component: ${{ inputs.component }}
 
   apply:
     needs: plan
-    runs-on: ubuntu-latest
-    environment: ${{ inputs.gh_environment }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-
-      - name: Azure login (OIDC, environment-scoped federated credential)
-        uses: ./.github/actions/login-environment
-        with:
-          environment: ${{ inputs.environment }}
-          client-id: ${{ vars[format('AZURE_{0}_CLIENT_ID', inputs.target)] }}
-
-      - name: Generate backend config
-        run: bash scripts/generate-backend-config.sh "${{ inputs.environment }}"
-
-      - name: Terraform init
-        run: terraform init -backend-config="${{ github.workspace }}/environments/${{ inputs.environment }}.backend.hcl"
-        working-directory: ${{ inputs.stack_path }}
-
-      - name: Download plan artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ needs.plan.outputs.artifact_name }}
-          path: ${{ inputs.stack_path }}
-
-      - name: Terraform apply (exact reviewed plan)
-        run: terraform apply -input=false tfplan
-        working-directory: ${{ inputs.stack_path }}
-
-      - name: Post-deploy validation
-        if: inputs.validation_script != ''
-        env:
-          VALIDATION_SCRIPT: ${{ inputs.validation_script }}
-          ENVIRONMENT: ${{ inputs.environment }}
-        run: bash "$VALIDATION_SCRIPT"
-        continue-on-error: ${{ contains(inputs.validation_script, 'anc-status') }}
+    if: inputs.action == 'apply'
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      id-token: write
+    uses: ./.github/workflows/terraform-apply.yml
+    secrets: inherit
+    with:
+      scope: ${{ inputs.scope }}
+      stack: ${{ inputs.stack }}
+      region: ${{ inputs.region }}
+      component: ${{ inputs.component }}
+      artifact_id: ${{ needs.plan.outputs.artifact_id }}

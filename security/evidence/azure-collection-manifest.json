@@ -1,0 +1,617 @@
+{
+  "allowed_hosts": [
+    "management.azure.com",
+    "graph.microsoft.com"
+  ],
+  "execution_authorized": false,
+  "live_collection_status": "NOT_EXECUTED",
+  "operations": [
+    {
+      "expected_shape": "resource",
+      "id": "subscription",
+      "method": "GET",
+      "phase": 1,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Resources/subscriptions/read",
+      "target_expansion": "exact target subscription",
+      "uri_template": "https://management.azure.com{subscription_scope}?api-version=2022-12-01"
+    },
+    {
+      "expected_shape": "resource",
+      "id": "resource_group",
+      "method": "GET",
+      "phase": 1,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Resources/subscriptions/resourceGroups/read",
+      "target_expansion": "exact target resource group",
+      "uri_template": "https://management.azure.com{resource_group_scope}?api-version=2021-04-01"
+    },
+    {
+      "expected_shape": "value[] + nextLink",
+      "id": "management_ancestry",
+      "method": "GET",
+      "phase": 1,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Management/managementGroups/descendants/read",
+      "target_expansion": "approved tenant root, trace target subscription by parent IDs",
+      "uri_template": "https://management.azure.com{tenant_root_group_scope}/descendants?api-version=2020-05-01"
+    },
+    {
+      "expected_shape": "resource.properties",
+      "id": "storage_account",
+      "method": "GET",
+      "phase": 2,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Storage/storageAccounts/read",
+      "target_expansion": "exact target account",
+      "uri_template": "https://management.azure.com{account_scope}?api-version=2023-05-01"
+    },
+    {
+      "expected_shape": "resource.properties",
+      "id": "blob_service",
+      "method": "GET",
+      "phase": 2,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Storage/storageAccounts/blobServices/read",
+      "target_expansion": "exact target account",
+      "uri_template": "https://management.azure.com{account_scope}/blobServices/default?api-version=2023-05-01"
+    },
+    {
+      "expected_shape": "resource.properties",
+      "id": "container",
+      "method": "GET",
+      "phase": 2,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Storage/storageAccounts/blobServices/containers/read",
+      "target_expansion": "exact ARM container, no Blob key in URI",
+      "uri_template": "https://management.azure.com{container_scope}?api-version=2023-05-01"
+    },
+    {
+      "expected_shape": "resource.properties.policy.rules[]",
+      "id": "lifecycle",
+      "method": "GET",
+      "phase": 2,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Storage/storageAccounts/managementPolicies/read",
+      "target_expansion": "exact target account",
+      "uri_template": "https://management.azure.com{account_scope}/managementPolicies/default?api-version=2023-05-01"
+    },
+    {
+      "expected_shape": "value[] + nextLink",
+      "id": "replication",
+      "method": "GET",
+      "phase": 2,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Storage/storageAccounts/objectReplicationPolicies/read",
+      "target_expansion": "exact target account",
+      "uri_template": "https://management.azure.com{account_scope}/objectReplicationPolicies?api-version=2023-05-01"
+    },
+    {
+      "expected_shape": "value[] + nextLink",
+      "id": "endpoint_connections",
+      "method": "GET",
+      "phase": 2,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Storage/storageAccounts/privateEndpointConnections/read",
+      "target_expansion": "exact target account",
+      "uri_template": "https://management.azure.com{account_scope}/privateEndpointConnections?api-version=2023-05-01"
+    },
+    {
+      "expected_shape": "resource.properties",
+      "id": "private_endpoint",
+      "method": "GET",
+      "phase": 2,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Network/privateEndpoints/read",
+      "target_expansion": "approved endpoint IDs discovered from the Storage account",
+      "uri_template": "https://management.azure.com{private_endpoint_id}?api-version=2023-09-01"
+    },
+    {
+      "expected_shape": "value[] + nextLink",
+      "id": "private_dns_groups",
+      "method": "GET",
+      "phase": 2,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups/read",
+      "target_expansion": "approved endpoint IDs",
+      "uri_template": "https://management.azure.com{private_endpoint_id}/privateDnsZoneGroups?api-version=2023-09-01"
+    },
+    {
+      "expected_shape": "resource",
+      "id": "private_dns_zone",
+      "method": "GET",
+      "phase": 2,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Network/privateDnsZones/read",
+      "target_expansion": "approved zones from approved endpoint zone groups",
+      "uri_template": "https://management.azure.com{private_dns_zone_id}?api-version=2020-06-01"
+    },
+    {
+      "expected_shape": "value[] + nextLink",
+      "id": "private_dns_links",
+      "method": "GET",
+      "phase": 2,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Network/privateDnsZones/virtualNetworkLinks/read",
+      "target_expansion": "approved zones from approved endpoint zone groups",
+      "uri_template": "https://management.azure.com{private_dns_zone_id}/virtualNetworkLinks?api-version=2020-06-01"
+    },
+    {
+      "expected_shape": "resource.properties.aRecords[]",
+      "id": "private_dns_record",
+      "method": "GET",
+      "phase": 2,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Network/privateDnsZones/A/read",
+      "target_expansion": "approved blob zone, exact account-name record",
+      "uri_template": "https://management.azure.com{private_dns_zone_id}/A/{storage_account_name}?api-version=2020-06-01"
+    },
+    {
+      "expected_shape": "value[].properties + nextLink",
+      "id": "role_assignments",
+      "method": "GET",
+      "phase": 3,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Authorization/roleAssignments/read",
+      "target_expansion": "exact container, Blob service, account, resource group, subscription and confirmed ancestor scopes; tenant root scope if authorized",
+      "uri_template": "https://management.azure.com{authorization_scope}/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01&%24filter=atScope%28%29"
+    },
+    {
+      "expected_shape": "value[].properties + nextLink",
+      "id": "deny_assignments",
+      "method": "GET",
+      "phase": 3,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Authorization/denyAssignments/read",
+      "target_expansion": "same scopes as role assignments; preserve actual returned assignment scope",
+      "uri_template": "https://management.azure.com{authorization_scope}/providers/Microsoft.Authorization/denyAssignments?api-version=2022-04-01"
+    },
+    {
+      "expected_shape": "resource.properties.permissions[]",
+      "id": "role_definition",
+      "method": "GET",
+      "phase": 3,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Authorization/roleDefinitions/read",
+      "target_expansion": "each built-in/custom role referenced by relevant assignment or schedule",
+      "uri_template": "https://management.azure.com{role_definition_id}?api-version=2022-04-01"
+    },
+    {
+      "expected_shape": "value[].properties + nextLink",
+      "id": "arm_active_pim",
+      "method": "GET",
+      "phase": 3,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Authorization/roleAssignmentScheduleInstances/read",
+      "target_expansion": "same scopes as role assignments",
+      "uri_template": "https://management.azure.com{authorization_scope}/providers/Microsoft.Authorization/roleAssignmentScheduleInstances?api-version=2020-10-01&%24filter=atScope%28%29"
+    },
+    {
+      "expected_shape": "value[].properties + nextLink",
+      "id": "arm_eligible_pim",
+      "method": "GET",
+      "phase": 3,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Authorization/roleEligibilityScheduleInstances/read",
+      "target_expansion": "same scopes as role assignments",
+      "uri_template": "https://management.azure.com{authorization_scope}/providers/Microsoft.Authorization/roleEligibilityScheduleInstances?api-version=2020-10-01&%24filter=atScope%28%29"
+    },
+    {
+      "expected_shape": "value[] + @odata.nextLink",
+      "id": "service_principal_by_client",
+      "method": "GET",
+      "phase": 4,
+      "plane": "Graph",
+      "required_read_permission": "Application.Read.All",
+      "target_expansion": "each approved workflow client ID in the target tenant",
+      "uri_template": "https://graph.microsoft.com/v1.0/servicePrincipals?%24filter=appId%20eq%20%27{client_id}%27&%24select=id%2CappId%2CservicePrincipalType%2CaccountEnabled%2CappOwnerOrganizationId"
+    },
+    {
+      "expected_shape": "directoryObject fields",
+      "id": "service_principal",
+      "method": "GET",
+      "phase": 4,
+      "plane": "Graph",
+      "required_read_permission": "Application.Read.All",
+      "target_expansion": "assigned service principals and managed identities",
+      "uri_template": "https://graph.microsoft.com/v1.0/servicePrincipals/{principal_id}?%24select=id%2CappId%2CservicePrincipalType%2CaccountEnabled%2CappOwnerOrganizationId"
+    },
+    {
+      "expected_shape": "value[] + @odata.nextLink",
+      "id": "application",
+      "method": "GET",
+      "phase": 4,
+      "plane": "Graph",
+      "required_read_permission": "Application.Read.All",
+      "target_expansion": "approved client IDs, in application home tenant only if authorized",
+      "uri_template": "https://graph.microsoft.com/v1.0/applications?%24filter=appId%20eq%20%27{client_id}%27&%24select=id%2CappId"
+    },
+    {
+      "expected_shape": "value[].id and @odata.type + @odata.nextLink",
+      "id": "application_owners",
+      "method": "GET",
+      "phase": 4,
+      "plane": "Graph",
+      "required_read_permission": "Application.Read.All",
+      "target_expansion": "discovered authorized application objects",
+      "uri_template": "https://graph.microsoft.com/v1.0/applications/{application_object_id}/owners?%24select=id"
+    },
+    {
+      "expected_shape": "value[].id and @odata.type + @odata.nextLink",
+      "id": "service_principal_owners",
+      "method": "GET",
+      "phase": 4,
+      "plane": "Graph",
+      "required_read_permission": "Application.Read.All",
+      "target_expansion": "discovered relevant service principals",
+      "uri_template": "https://graph.microsoft.com/v1.0/servicePrincipals/{principal_id}/owners?%24select=id"
+    },
+    {
+      "expected_shape": "value[] + @odata.nextLink; trust metadata only",
+      "id": "federated_identity",
+      "method": "GET",
+      "phase": 4,
+      "plane": "Graph",
+      "required_read_permission": "Application.Read.All",
+      "target_expansion": "approved application objects",
+      "uri_template": "https://graph.microsoft.com/v1.0/applications/{application_object_id}/federatedIdentityCredentials?%24select=id%2Cissuer%2Csubject%2Caudiences"
+    },
+    {
+      "expected_shape": "value[].id and @odata.type + @odata.nextLink",
+      "id": "group_members",
+      "method": "GET",
+      "phase": 4,
+      "plane": "Graph",
+      "required_read_permission": "GroupMember.Read.All; Member.Read.Hidden where applicable; object-type read permissions",
+      "target_expansion": "RBAC, deny exclusions, owners and PIM groups, recursively",
+      "uri_template": "https://graph.microsoft.com/v1.0/groups/{group_id}/members?%24select=id"
+    },
+    {
+      "expected_shape": "members[] and any continuation",
+      "id": "group_members_sp_crosscheck",
+      "method": "GET",
+      "phase": 4,
+      "plane": "Graph",
+      "required_read_permission": "GroupMember.Read.All and Application.Read.All; Member.Read.Hidden where applicable",
+      "target_expansion": "same groups; cross-check v1 members service-principal omission, no completeness inference",
+      "uri_template": "https://graph.microsoft.com/v1.0/groups/{group_id}?%24select=id&%24expand=members%28%24select%3Did%29"
+    },
+    {
+      "expected_shape": "value[].id, rolePermissions + @odata.nextLink",
+      "id": "graph_role_definitions",
+      "method": "GET",
+      "phase": 5,
+      "plane": "Graph",
+      "required_read_permission": "RoleManagement.Read.Directory",
+      "target_expansion": "authorized directory tenant",
+      "uri_template": "https://graph.microsoft.com/v1.0/roleManagement/directory/roleDefinitions"
+    },
+    {
+      "expected_shape": "value[].principalId, roleDefinitionId, directoryScopeId + @odata.nextLink",
+      "id": "graph_role_assignments",
+      "method": "GET",
+      "phase": 5,
+      "plane": "Graph",
+      "required_read_permission": "RoleManagement.Read.Directory",
+      "target_expansion": "authorized directory tenant",
+      "uri_template": "https://graph.microsoft.com/v1.0/roleManagement/directory/roleAssignments"
+    },
+    {
+      "expected_shape": "value[] + @odata.nextLink",
+      "id": "graph_active_pim",
+      "method": "GET",
+      "phase": 5,
+      "plane": "Graph",
+      "required_read_permission": "RoleAssignmentSchedule.Read.Directory",
+      "target_expansion": "authorized directory tenant",
+      "uri_template": "https://graph.microsoft.com/v1.0/roleManagement/directory/roleAssignmentScheduleInstances"
+    },
+    {
+      "expected_shape": "value[] + @odata.nextLink",
+      "id": "graph_eligible_pim",
+      "method": "GET",
+      "phase": 5,
+      "plane": "Graph",
+      "required_read_permission": "RoleEligibilitySchedule.Read.Directory",
+      "target_expansion": "authorized directory tenant",
+      "uri_template": "https://graph.microsoft.com/v1.0/roleManagement/directory/roleEligibilityScheduleInstances"
+    },
+    {
+      "expected_shape": "value[] + @odata.nextLink",
+      "id": "group_active_pim",
+      "method": "GET",
+      "phase": 5,
+      "plane": "Graph",
+      "required_read_permission": "PrivilegedAssignmentSchedule.Read.AzureADGroup",
+      "target_expansion": "relevant privileged groups",
+      "uri_template": "https://graph.microsoft.com/v1.0/identityGovernance/privilegedAccess/group/assignmentScheduleInstances?%24filter=groupId%20eq%20%27{group_id}%27"
+    },
+    {
+      "expected_shape": "value[] + @odata.nextLink",
+      "id": "group_eligible_pim",
+      "method": "GET",
+      "phase": 5,
+      "plane": "Graph",
+      "required_read_permission": "PrivilegedEligibilitySchedule.Read.AzureADGroup",
+      "target_expansion": "relevant privileged groups",
+      "uri_template": "https://graph.microsoft.com/v1.0/identityGovernance/privilegedAccess/group/eligibilityScheduleInstances?%24filter=groupId%20eq%20%27{group_id}%27"
+    }
+  ],
+  "scope_templates": {
+    "account_scope": "{resource_group_scope}/providers/Microsoft.Storage/storageAccounts/{storage_account_name}",
+    "container_scope": "{account_scope}/blobServices/default/containers/{container_name}",
+    "resource_group_scope": "{subscription_scope}/resourceGroups/{resource_group_name}",
+    "subscription_scope": "/subscriptions/{subscription_id}",
+    "tenant_root_group_scope": "/providers/Microsoft.Management/managementGroups/{approved_root_group_id}"
+  },
+  "sequence": [
+    "Offline resolution and exact target/dependency reconciliation",
+    "After separate approval only: subscription, resource group and ancestry",
+    "Account, Blob service, container, policy and network metadata",
+    "Role assignments, denies, role definitions and ARM schedules",
+    "Approved identity resolution, owners, federation and recursive membership",
+    "Directory administrator and group PIM metadata",
+    "Secure raw retention, checked normalization and offline validator"
+  ],
+  "targets": [
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "00-tenant-identity-sec.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "tenant/00-tenant-identity-sec",
+      "identity_references": {
+        "APPLY": "tenant/ARM_CLIENT_ID_APPLY",
+        "PLAN": "tenant/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": null,
+        "RUNNER_INITIALIZE": null,
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": null,
+      "potential_dependencies": [],
+      "scope": "tenant",
+      "stack": "00-tenant-identity-sec",
+      "state_lock": "tfstate-tenant-00-tenant-identity-sec",
+      "storage_scope": "prod"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "01-tenant-intune-mgmt.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "tenant/01-tenant-intune-mgmt",
+      "identity_references": {
+        "APPLY": "tenant/ARM_CLIENT_ID_APPLY",
+        "PLAN": "tenant/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": null,
+        "RUNNER_INITIALIZE": null,
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": null,
+      "potential_dependencies": [],
+      "scope": "tenant",
+      "stack": "01-tenant-intune-mgmt",
+      "state_lock": "tfstate-tenant-01-tenant-intune-mgmt",
+      "storage_scope": "prod"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/test/network.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "test/02-network",
+      "identity_references": {
+        "APPLY": "test/ARM_CLIENT_ID_APPLY",
+        "PLAN": "test/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": null,
+        "RUNNER_INITIALIZE": null,
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": "network-dependencies-test",
+      "potential_dependencies": [],
+      "scope": "test",
+      "stack": "02-network",
+      "state_lock": "tfstate-test-02-network",
+      "storage_scope": "test"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/test/platform-ops.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "test/03-platform-ops",
+      "identity_references": {
+        "APPLY": "test/ARM_CLIENT_ID_APPLY",
+        "PLAN": "test/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": "test-runner-destroy/RUNNER_DESTROY_CLIENT_ID",
+        "RUNNER_INITIALIZE": "test-runner-initialize/RUNNER_INITIALIZE_CLIENT_ID",
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": "network-dependencies-test",
+      "potential_dependencies": [
+        "test/02-network"
+      ],
+      "scope": "test",
+      "stack": "03-platform-ops",
+      "state_lock": "tfstate-test-03-platform-ops",
+      "storage_scope": "test"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/test/avd.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "test/04-avd",
+      "identity_references": {
+        "APPLY": "test/ARM_CLIENT_ID_APPLY",
+        "PLAN": "test/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": null,
+        "RUNNER_INITIALIZE": null,
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": "network-dependencies-test",
+      "potential_dependencies": [
+        "test/02-network"
+      ],
+      "scope": "test",
+      "stack": "04-avd",
+      "state_lock": "tfstate-test-04-avd",
+      "storage_scope": "test"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/test/w365.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "test/05-w365",
+      "identity_references": {
+        "APPLY": "test/ARM_CLIENT_ID_APPLY",
+        "PLAN": "test/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": null,
+        "RUNNER_INITIALIZE": null,
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": null,
+      "potential_dependencies": [],
+      "scope": "test",
+      "stack": "05-w365",
+      "state_lock": "tfstate-test-05-w365",
+      "storage_scope": "test"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/network.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "prod/02-network",
+      "identity_references": {
+        "APPLY": "prod-apply/ARM_CLIENT_ID_APPLY",
+        "PLAN": "prod-plan/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": null,
+        "RUNNER_INITIALIZE": null,
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": "network-dependencies-prod",
+      "potential_dependencies": [],
+      "scope": "prod",
+      "stack": "02-network",
+      "state_lock": "tfstate-prod-02-network",
+      "storage_scope": "prod"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/platform-ops.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "prod/03-platform-ops",
+      "identity_references": {
+        "APPLY": "prod-apply/ARM_CLIENT_ID_APPLY",
+        "PLAN": "prod-plan/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": "prod-runner-destroy/RUNNER_DESTROY_CLIENT_ID",
+        "RUNNER_INITIALIZE": "prod-runner-initialize/RUNNER_INITIALIZE_CLIENT_ID",
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": "network-dependencies-prod",
+      "potential_dependencies": [
+        "prod/02-network"
+      ],
+      "scope": "prod",
+      "stack": "03-platform-ops",
+      "state_lock": "tfstate-prod-03-platform-ops",
+      "storage_scope": "prod"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/avd.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "prod/04-avd",
+      "identity_references": {
+        "APPLY": "prod-apply/ARM_CLIENT_ID_APPLY",
+        "PLAN": "prod-plan/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": null,
+        "RUNNER_INITIALIZE": null,
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": "network-dependencies-prod",
+      "potential_dependencies": [
+        "prod/02-network"
+      ],
+      "scope": "prod",
+      "stack": "04-avd",
+      "state_lock": "tfstate-prod-04-avd",
+      "storage_scope": "prod"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/w365.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "prod/05-w365",
+      "identity_references": {
+        "APPLY": "prod-apply/ARM_CLIENT_ID_APPLY",
+        "PLAN": "prod-plan/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": null,
+        "RUNNER_INITIALIZE": null,
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": null,
+      "potential_dependencies": [],
+      "scope": "prod",
+      "stack": "05-w365",
+      "state_lock": "tfstate-prod-05-w365",
+      "storage_scope": "prod"
+    }
+  ],
+  "version": 1
+}

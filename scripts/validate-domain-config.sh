@@ -3,9 +3,22 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
+scopes=(tenant test prod)
+scope_args=()
+values_args=()
+if [[ $# -gt 0 ]]; then
+  if [[ ${1:-} != --scope || ! ${2:-} =~ ^(tenant|test|prod)$ ]]; then
+    echo "Usage: $0 [--scope tenant|test|prod [--values-file path]]" >&2
+    exit 2
+  fi
+  scopes=("$2")
+  shift 2
+  if [[ $# -gt 0 && ( $# -ne 2 || $1 != --values-file ) ]]; then exit 2; fi
+  values_args=("$@")
+  scope_args=(--require-values "${values_args[@]}")
+fi
+python scripts/scope_values.py --security-gate
 python -X utf8 -c 'from yamllint.cli import run; run()' -d '{rules: {key-duplicates: enable, indentation: {spaces: 2, indent-sequences: true}}}' environments/{tenant,test,prod}
-python scripts/validate-cloud-pc-steering.py
-python -X utf8 scripts/validate-environment-templates.py
 
 yq -o=json '.' environments/tenant/00-tenant-global.yaml | jq -e '
   keys == ["global", "tenant"] and (.global.environment == "tenant") and
@@ -15,13 +28,18 @@ yq -o=json '.' environments/tenant/00-tenant-global.yaml | jq -e '
     ([.[]] | length == (unique | length))) and
   (.tenant.naming_standards.prefixes.resource_group | type == "string" and length > 0)
 ' >/dev/null
-python scripts/environment_config.py environments/tenant | jq -e '
-  .stacks | keys == ["tenant_identity_sec", "tenant_intune_mgmt"] and
-    all(.[]; type == "object" and (.enabled | type == "boolean"))
-' >/dev/null
-for env in test prod; do
-  python scripts/validate-network-egress.py "environments/$env"
-  document=$(python scripts/environment_config.py "environments/$env")
+for env in "${scopes[@]}"; do
+  python scripts/validate-cloud-pc-steering.py --scope "$env" "${values_args[@]}"
+  document=$(python scripts/environment_config.py --scope "$env" "${scope_args[@]}")
+  python -X utf8 scripts/validate-environment-templates.py --resolved-stdin <<<"$document"
+  if [[ "$env" == tenant ]]; then
+    jq -e '
+      .stacks | keys == ["tenant_identity_sec", "tenant_intune_mgmt"] and
+        all(.[]; type == "object" and (.enabled | type == "boolean"))
+    ' <<<"$document" >/dev/null
+    continue
+  fi
+  python scripts/validate-network-egress.py - <<<"$document"
   jq -e --arg env "$env" '
     def object_or_empty: if . == null then {} else . end;
     def kv_secret: type == "string" and test("^https://[a-z0-9-]+[.]vault[.]azure[.]net/secrets/[A-Za-z0-9-]+(/[A-Za-z0-9]+)?$");

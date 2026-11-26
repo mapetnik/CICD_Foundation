@@ -56,7 +56,8 @@ class RunnerInitializeTest(unittest.TestCase):
         self.assertIn("runner-initialize", job["environment"])
         self.assertIn("github.ref_protected", job["if"])
         self.assertIn("require-runner-approval.sh", job["steps"][1]["run"])
-        self.assertEqual(job["steps"][2]["with"]["client-id"], "${{ vars.RUNNER_INITIALIZE_CLIENT_ID }}")
+        self.assertIn("exit 2", job["steps"][2]["run"])
+        self.assertEqual(job["steps"][3]["with"]["client-id"], "${{ vars.RUNNER_INITIALIZE_CLIENT_ID }}")
         shell = (ROOT / "scripts/runner-initialize.sh").read_text(encoding="utf-8")
         commands = ("require-runner-approval.sh", "verify-live-readiness.sh",
                     "enabled == true", "terraform -chdir", "python scripts/runner-initialize.py")

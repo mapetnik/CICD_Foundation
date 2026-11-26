@@ -1,0 +1,28 @@
+name: Inject configuration values
+description: Materialize protected scope values in the job temporary directory
+inputs:
+  tenant:
+    description: Tenant values YAML content
+  test:
+    description: Test values YAML content
+  prod:
+    description: Prod values YAML content
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        TENANT_VALUES: ${{ inputs.tenant }}
+        TEST_VALUES: ${{ inputs.test }}
+        PROD_VALUES: ${{ inputs.prod }}
+      run: |
+        umask 077
+        directory=$(mktemp -d "$RUNNER_TEMP/config-values.XXXXXXXX")
+        printf 'PHASE_2B_VALUES_DIR=%s\n' "$directory" >> "$GITHUB_ENV"
+        for scope in tenant test prod; do
+          variable="${scope^^}_VALUES"
+          if [[ -n "${!variable}" ]]; then
+            printf '%s\n' "${!variable}" > "$directory/$scope.yaml"
+            printf 'CONFIG_VALUES_%s_FILE=%s\n' "${scope^^}" "$directory/$scope.yaml" >> "$GITHUB_ENV"
+          fi
+        done

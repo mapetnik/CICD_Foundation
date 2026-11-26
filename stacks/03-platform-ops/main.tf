@@ -38,8 +38,8 @@ locals {
       tolist(fileset(local.environment_dir, "04-compute-vms/**/*.yaml")),
       tolist(fileset(local.environment_dir, "05-ai-services/**/*.yaml"))
     )) :
-    yamldecode(file("${local.environment_dir}/${name}")) if var.config_path == null
-  ], [for path in var.config_path[*] : yamldecode(file(path))])
+    yamldecode(file("${local.environment_dir}/${name}")) if var.resolved_scope_json == null && var.config_path == null
+  ], [for path in(var.resolved_scope_json == null ? var.config_path : null)[*] : yamldecode(file(path))], [for document in var.resolved_scope_json[*] : jsondecode(document)])
   config = merge(merge(local.fragments...), {
     platform_ops = merge(merge([for fragment in local.fragments : try(fragment.platform_ops, {})]...), {
       ai = merge([for fragment in local.fragments : try(fragment.platform_ops.ai, {})]...)
@@ -51,7 +51,7 @@ locals {
       merge([for fragment in local.fragments : try(fragment.compute_vms[kind], {})]...)
     })
   })
-  tenant     = yamldecode(file("${path.module}/../../environments/tenant/00-tenant-global.yaml")).tenant
+  tenant     = yamldecode(var.resolved_tenant_json != null ? var.resolved_tenant_json : file("${path.module}/../../environments/tenant/00-tenant-global.yaml")).tenant
   settings   = local.config.platform_ops
   enabled    = local.settings.enabled
   location   = local.config.global.location

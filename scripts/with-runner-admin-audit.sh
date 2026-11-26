@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
+case "${1:-}/${2:-}/${3:-}/${RUNNER_ACTION:-}/$#" in
+  bash/scripts/runner-admin.sh/drain/drain/3|bash/scripts/runner-admin.sh/suspend/suspend/3|\
+  bash/scripts/runner-admin.sh/observe/observe/3|bash/scripts/runner-admin.sh/resume/resume/3|\
+  bash/scripts/runner-initialize.sh//initialize/2|bash/scripts/runner-destroy.sh//destroy/2) ;;
+  *) echo "Unsupported runner administration entry point." >&2; exit 2 ;;
+esac
 directory=$(mktemp -d)
 export RUNNER_AUDIT_PLAN_FILE="$directory/plan-sha256"
 trap 'rm -f -- "$RUNNER_AUDIT_PLAN_FILE"; rmdir -- "$directory"' EXIT

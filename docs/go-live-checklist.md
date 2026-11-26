@@ -15,10 +15,10 @@ AI_RESOURCE_GROUP=rg-openai AI_ACCOUNT=example-openai \
   bash scripts/check-go-live-readiness.sh --scope test --stage 03 --live-azure
 ```
 
-The default check reads the YAML and reports unresolved placeholders under active blocks. Include the proposed `enabled: true` switches in the copy under review to check inputs for the upcoming activation. The live option reads provider registration for the selected stages and checks the Stage 03 VM SKUs, account model catalog, and regional quota for the configured model candidates, including dormant candidates. Use an existing OpenAI account in the configured subscription and primary region. A `[FAIL]` exits with status 1. A `[WARN]` records a skipped check or a limit on what the available information establishes. [Regional quota and capacity](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/quota)
+The default check reads the merged YAML and reports unresolved placeholders under active blocks. To verify a deployment file, run the same command with `--require-values`. Add `--values-file /path/to/file.yaml` to select an explicit input. [Central scope values](../config-values/README.md) Include the proposed `enabled: true` switches in the copy under review to check inputs for the upcoming activation. The live option reads provider registration for the selected stages and checks the Stage 03 VM SKUs, account model catalog, and regional quota for the configured model candidates, including dormant candidates. Use an existing OpenAI account in the configured subscription and primary region. A `[FAIL]` exits with status 1. A `[WARN]` records a skipped check or a limit on what the available information establishes. [Regional quota and capacity](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/quota)
 
 - [ ] Confirm the subscription, tenant, deployment identity, backend container, and expected state key for each run.
-- [ ] Resolve every placeholder used by the selected features. Check enabled settings and required global metadata with `RUNNER_READINESS_CONFIG_ONLY=true bash scripts/verify-live-readiness.sh <scope>`. Retain placeholders for dormant features.
+- [ ] Populate the matching ignored values file for every selected feature. Run `bash scripts/validate-domain-config.sh --scope <scope>` before Terraform initialization. Leave dormant entries empty.
 - [ ] Commit identifiers and secret references only. Store secret values in Key Vault and keep Terraform state, backups, and saved plans out of Git.
 
 | Scope | Inputs to collect |

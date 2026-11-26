@@ -23,18 +23,20 @@ while [[ $# -gt 0 ]]; do
   shift 2
 done
 
-for tool in az yq; do
+for tool in az python jq; do
   command -v "$tool" >/dev/null || { echo "Install $tool before bootstrapping the backend." >&2; exit 1; }
 done
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-config="$root/environments/$environment/00-global.yaml"
-configured_tenant=$(yq -er '.global.tenant_id' "$config")
-subscription=$(yq -er '.global.subscription_id' "$config")
-location=$(yq -er '.global.location' "$config")
-group=$(yq -er '.global.state_backend.resource_group_name' "$config")
-account=$(yq -er '.global.state_backend.storage_account_name' "$config")
-container=$(yq -er '.global.state_backend.container_name' "$config")
+config="config-values/$environment.yaml"
+python "$root/scripts/scope_values.py" --security-gate
+document=$(python "$root/scripts/environment_config.py" --scope "$environment" --require-values)
+configured_tenant=$(jq -er '.global.tenant_id' <<<"$document")
+subscription=$(jq -er '.global.subscription_id' <<<"$document")
+location=$(jq -er '.global.location' <<<"$document")
+group=$(jq -er '.global.state_backend.resource_group_name' <<<"$document")
+account=$(jq -er '.global.state_backend.storage_account_name' <<<"$document")
+container=$(jq -er '.global.state_backend.container_name' <<<"$document")
 
 guid='^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
 if [[ ! "$configured_tenant" =~ $guid || ! "$subscription" =~ $guid ]]; then

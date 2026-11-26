@@ -1,0 +1,433 @@
+"""Produce or consume an attested saved Terraform plan."""
+
+import argparse
+import base64
+from datetime import datetime, timedelta, timezone
+from hashlib import file_digest
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.request import Request, urlopen
+from zipfile import BadZipFile, ZipFile
+
+import hcl2
+
+from deployment_contract import STACKS, TERRAFORM_VERSION, binding, check_terraform
+from plan_manifest import IDENTIFIERS, check_backend, digest, strict_json, validate_manifest
+from resolve_deploy_targets import resolve
+from saved_plan_backend import verify_backend_metadata, verify_saved_backend
+from scope_values import ROOT, load_scope, security_gate
+from state_fingerprint import require_same_snapshot, snapshot
+from state_integrity_guard import require_apply_controls
+from state_writer_inventory import require_coordinated_writers
+
+
+def command(arguments, *, allowed=(0,), env=None, data=None, cwd=None):
+    result = subprocess.run(arguments, capture_output=True, check=False, env=env, input=data, cwd=cwd)
+    if result.returncode not in allowed:
+        raise ValueError(f"{arguments[0]} operation failed ({result.returncode})")
+    return result
+
+
+def hash_file(path):
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
+def gh(*args):
+    return command(["gh", *args]).stdout
+
+
+def validate_claims(claims, fields, role, expected_subject):
+    scope = fields["scope"]
+    environment = f"prod-{role}" if scope == "prod" else scope
+    expected = {
+        "iss": "https://token.actions.githubusercontent.com",
+        "aud": "api://AzureADTokenExchange",
+        "sub": expected_subject, "repository": fields["repository"],
+        "environment": environment, "sha": fields["commit_sha"],
+        "workflow_ref": fields["workflow_ref"], "workflow_sha": fields["workflow_sha"],
+        "job_workflow_ref": fields["job_workflow_ref"].replace("terraform-plan.yml", f"terraform-{role}.yml"),
+        "job_workflow_sha": fields["job_workflow_sha"],
+        **{key: str(fields[key]) for key in IDENTIFIERS},
+    }
+    if (role not in {"plan", "apply"} or ":job_workflow_ref:" not in expected_subject
+            or any(claims.get(key) != value for key, value in expected.items())):
+        raise ValueError("GitHub OIDC claims do not match the authorized workflow")
+
+
+def check_job_claims(fields):
+    env = os.environ
+    selected = env["EXPECTED_ROLE_CLIENT_ID"].lower()
+    other = env["EXPECTED_OTHER_ROLE_CLIENT_ID"].lower()
+    uuid_pattern = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+    if (not re.fullmatch(uuid_pattern, selected) or not re.fullmatch(uuid_pattern, other)
+            or selected == other or env["SECURE_ROLE"] not in {"plan", "apply"}):
+        raise ValueError("PLAN and APPLY must use distinct configured identities")
+    location = urlsplit(env["ACTIONS_ID_TOKEN_REQUEST_URL"])
+    if (location.scheme != "https" or not location.hostname
+            or not location.hostname.endswith(".actions.githubusercontent.com")
+            or location.username or location.password):
+        raise ValueError("Unexpected GitHub OIDC endpoint")
+    query = dict(parse_qsl(location.query))
+    query["audience"] = "api://AzureADTokenExchange"
+    request = Request(urlunsplit(location._replace(query=urlencode(query))), headers={
+        "Authorization": f'Bearer {env["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]}',
+    })
+    with urlopen(request, timeout=30) as response:
+        token = strict_json(response.read())["value"]
+    payload = token.split(".")[1]
+    claims = strict_json(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    validate_claims(claims, fields, env["SECURE_ROLE"], env["EXPECTED_OIDC_SUBJECT"])
+
+
+def context(scope, stack, region, component):
+    storage_scope, key = binding(scope, stack)
+    env = os.environ
+    if (env["GITHUB_RUN_ATTEMPT"] != "1" or env["GITHUB_REF"] != "refs/heads/main"
+            or env["GITHUB_REF_PROTECTED"] != "true"):
+        raise ValueError("Require a first-attempt run on protected main")
+    for claim in ("REPOSITORY_ID", "REPOSITORY_OWNER_ID"):
+        if env[f"GITHUB_{claim}"] != env[f"EXPECTED_{claim}"]:
+            raise ValueError("Unexpected repository identity")
+    sha = env["GITHUB_SHA"]
+    if command(["git", "-C", str(ROOT), "rev-parse", "HEAD"]).stdout.decode().strip() != sha:
+        raise ValueError("Checkout does not match the triggering commit")
+    details = check_terraform("terraform")
+    runner_kind = "self-hosted" if stack in {"04-avd", "05-w365"} else "github-hosted"
+    if env["EXECUTION_RUNNER_ENVIRONMENT"] != runner_kind:
+        raise ValueError("Unexpected runner class")
+    runner_image = (env["PRIVATE_RUNNER_IMAGE"] if runner_kind == "self-hosted"
+                    else f'{env["ImageOS"]}@{env["ImageVersion"]}')
+    if not runner_image.strip():
+        raise ValueError("Missing runner image identity")
+    security_gate(ROOT)
+    require_coordinated_writers(ROOT)
+    scope_json = strict_json(env["TF_VAR_resolved_scope_json"])
+    if scope_json != load_scope(ROOT, scope, require_values=True):
+        raise ValueError("Resolved scope input changed")
+    tenant_json = strict_json(env["TF_VAR_resolved_tenant_json"]) if scope != "tenant" else None
+    if scope != "tenant":
+        tenant = load_scope(ROOT, "tenant", require_values=True)
+        expected_tenant = {"tenant": tenant["tenant"], "stacks": {"tenant_identity_sec": {
+            "identity": tenant["stacks"]["tenant_identity_sec"]["identity"]}}}
+        if tenant_json != expected_tenant:
+            raise ValueError("Resolved tenant input changed")
+    storage = scope_json if scope == storage_scope else load_scope(ROOT, storage_scope, require_values=True)
+    storage_global = storage["global"]
+    backend = {field: storage_global["state_backend"][field] for field in
+               ("resource_group_name", "storage_account_name", "container_name")}
+    backend.update(subscription_id=storage_global["subscription_id"], key=key)
+    check_backend(backend, key)
+    lockfile = ROOT / "stacks" / stack / ".terraform.lock.hcl"
+    tracked = command(["git", "-C", str(ROOT), "show", f"HEAD:stacks/{stack}/.terraform.lock.hcl"]).stdout
+    if tracked != lockfile.read_bytes().replace(b"\r\n", b"\n"):
+        raise ValueError("Provider lockfile differs from the triggering commit")
+    with lockfile.open(encoding="ascii") as stream:
+        providers = {address: settings["version"] for block in hcl2.load(stream)["provider"]
+                     for address, settings in block.items()}
+    targets = resolve(ROOT, scope, stack, region, component)
+    if scope_json != load_scope(ROOT, scope, require_values=True):
+        raise ValueError("Scope values changed while resolving targets")
+    config = json.dumps({"scope": scope_json, "tenant": tenant_json, "targets": targets},
+                        sort_keys=True, separators=(",", ":")).encode("ascii")
+    fields = {field: int(env[f"GITHUB_{field.upper()}"]) for field in IDENTIFIERS}
+    fields.update(
+        repository=env["GITHUB_REPOSITORY"], workflow_ref=env["GITHUB_WORKFLOW_REF"],
+        workflow_sha=env["GITHUB_WORKFLOW_SHA"],
+        job_workflow_ref=f'{env["GITHUB_REPOSITORY"]}/.github/workflows/terraform-plan.yml@{env["GITHUB_REF"]}',
+        job_workflow_sha=sha, commit_sha=sha, scope=scope, stack=stack,
+        environment="prod-plan" if scope == "prod" else scope, backend=backend,
+        terraform_version=TERRAFORM_VERSION, providers=providers, region=region, component=component,
+        lockfile_sha256=hash_file(lockfile), config_sha256=digest(config),
+        runner_platform=details["platform"], runner_image=runner_image,
+    )
+    return fields, scope_json, targets
+
+
+def terraform(fields, arguments, *, allowed=(0,)):
+    env = dict(os.environ)
+    forbidden = ("TF_CLI_ARGS", "TF_CLI_CONFIG_FILE", "TF_REATTACH_PROVIDERS", "TF_LOG", "TF_WORKSPACE",
+                 "TF_DATA_DIR", "TF_PLUGIN_CACHE")
+    fallback = {"AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_CLIENT_SECRET",
+                "AZURE_FEDERATED_TOKEN_FILE", "AZURE_CLIENT_CERTIFICATE_PATH"}
+    if fallback & env.keys() or any(name.startswith(("MSI_", "IDENTITY_", "AZURE_STORAGE_")) for name in env):
+        raise ValueError("Unexpected Azure credential fallback")
+    arm_inputs = {"ARM_USE_OIDC", "ARM_CLIENT_ID", "ARM_TENANT_ID", "ARM_SUBSCRIPTION_ID"}
+    if env.get("ARM_USE_OIDC", "true") != "true":
+        raise ValueError("Terraform runtime requires OIDC")
+    if any(name.startswith(forbidden) or (name.startswith("ARM_") and name not in arm_inputs) for name in env):
+        raise ValueError("Unexpected Terraform or Azure execution override")
+    if any(name.startswith("TF_VAR_") and name not in {
+        "TF_VAR_resolved_scope_json", "TF_VAR_resolved_tenant_json",
+    } for name in env):
+        raise ValueError("Unexpected Terraform variable override")
+    if (not env.get("ARM_CLIENT_ID") or env["ARM_CLIENT_ID"].lower() != env.get("EXPECTED_ROLE_CLIENT_ID", "").lower()
+            or not all(env.get(key) for key in
+                       ("ARM_TENANT_ID", "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"))):
+        raise ValueError("Missing or unexpected Terraform runtime credentials")
+    operation = arguments[0]
+    if env.get("SECURE_ROLE") == "plan" and not (
+        operation in {"init", "version", "show"} or arguments == ["state", "pull"]
+        or (operation == "plan" and arguments.count("-lock=false") == 1
+            and not any(flag.startswith("-lock=") and flag != "-lock=false" for flag in arguments))
+    ):
+        raise ValueError("Unexpected Terraform operation for the PLAN identity")
+    env.pop("GH_TOKEN", None)
+    env.pop("STATE_INTEGRITY_APPROVALS", None)
+    if "_data_dir" in fields:
+        env["TF_DATA_DIR"] = str(fields["_data_dir"])
+        env["TF_CLI_CONFIG_FILE"] = str(fields["_data_dir"].parent / "terraform.rc")
+    env.update(ARM_USE_OIDC="true", ARM_USE_CLI="false", ARM_USE_AZUREAD="true", ARM_USE_MSI="false",
+               ARM_RESOURCE_PROVIDER_REGISTRATIONS="none", TF_IN_AUTOMATION="true")
+    check_terraform("terraform")
+    return command(["terraform", f'-chdir={ROOT / "stacks" / fields["stack"]}', *arguments],
+                   env=env, allowed=allowed)
+
+
+def require_identity(scope_json):
+    env = os.environ
+    account = strict_json(command(["az", "account", "show", "--output", "json"]).stdout)
+    settings = scope_json["global"]
+    if (account["user"]["type"] != "servicePrincipal"
+            or account["environmentName"] != "AzureCloud"
+            or env["ARM_CLIENT_ID"].lower() != env["EXPECTED_ROLE_CLIENT_ID"].lower()
+            or account["user"]["name"].lower() != env["ARM_CLIENT_ID"].lower()
+            or account["tenantId"].lower() != settings["tenant_id"].lower()
+            or env["ARM_TENANT_ID"].lower() != settings["tenant_id"].lower()
+            or ("subscription_id" in settings and
+                (account["id"].lower() != settings["subscription_id"].lower()
+                 or env["ARM_SUBSCRIPTION_ID"].lower() != settings["subscription_id"].lower()))):
+        raise ValueError("Unexpected Azure runtime identity or target")
+
+
+def initialize(fields):
+    data_dir = fields["_data_dir"]
+    data_dir.mkdir(mode=0o700)
+    (data_dir.parent / "terraform.rc").write_text("", encoding="ascii")
+    flags = ["init", "-input=false", "-lockfile=readonly"]
+    if fields.get("_apply"):
+        metadata = (data_dir.parent / "backend.json").read_bytes()
+        verify_backend_metadata(metadata, fields["backend"])
+        # Terraform 1.9.5 can consult cached backend metadata even with
+        # -backend=false. Install it only after init in an empty data dir.
+        terraform(fields, [*flags, "-backend=false"])
+        (data_dir / "terraform.tfstate").write_bytes(metadata)
+    else:
+        terraform(fields, [*flags, "-reconfigure",
+                           *(f"-backend-config={key}={value}" for key, value in fields["backend"].items()),
+                           "-backend-config=use_azuread_auth=true"])
+    details = strict_json(terraform(fields, ["version", "-json"]).stdout)
+    if details["provider_selections"] != fields["providers"]:
+        raise ValueError("Provider selection differs from the lockfile")
+
+
+def bundle(plan, manifest, directory):
+    encrypted = directory / "payload.zip"
+    with ZipFile(encrypted, "w") as archive:
+        archive.writestr("manifest.json", json.dumps(manifest, sort_keys=True))
+        archive.write(plan, "tfplan")
+        metadata = (directory / "terraform-data" / "terraform.tfstate").read_bytes()
+        verify_backend_metadata(metadata, manifest["backend"])
+        archive.writestr("backend.json", metadata)
+    command(["bash", str(ROOT / "scripts/protect-saved-plan.sh"), "encrypt", str(encrypted)])
+    encrypted.unlink()
+    plan.unlink()
+
+
+def download(fields, artifact_id, directory, *, fetch=gh):
+    if not re.fullmatch(r"[1-9][0-9]*", artifact_id):
+        raise ValueError("Invalid artifact ID")
+    repository = fields["repository"]
+    base = f"repos/{repository}/actions"
+    endpoint = f"{base}/artifacts/{artifact_id}"
+    artifact = strict_json(fetch("api", endpoint))
+    run = strict_json(fetch("api", f'{base}/runs/{fields["run_id"]}'))
+    if (artifact["id"] != int(artifact_id) or artifact["expired"] is not False
+            or artifact["workflow_run"]["id"] != fields["run_id"]
+            or artifact["workflow_run"]["repository_id"] != fields["repository_id"]
+            or artifact["workflow_run"]["head_repository_id"] != fields["repository_id"]
+            or artifact["workflow_run"]["head_sha"] != fields["commit_sha"]
+            or run["id"] != fields["run_id"] or run["run_attempt"] != fields["run_attempt"]
+            or run["head_sha"] != fields["commit_sha"]
+            or run["repository"]["id"] != fields["repository_id"]
+            or run["repository"]["owner"]["id"] != fields["repository_owner_id"]):
+        raise ValueError("Artifact is not from the authorized workflow run")
+    if not 0 < artifact["size_in_bytes"] <= 128 * 1024 * 1024:
+        raise ValueError("Unsupported artifact size")
+    data = fetch("api", f"{endpoint}/zip")
+    if artifact["digest"] != f"sha256:{digest(data)}":
+        raise ValueError("Artifact archive digest mismatch")
+    with ZipFile(BytesIO(data)) as archive:
+        if archive.namelist() != ["payload.zip.gpg"] or archive.infolist()[0].file_size > 128 * 1024 * 1024:
+            raise ValueError("Unexpected artifact archive contents")
+        encrypted = directory / "payload.zip.gpg"
+        encrypted.write_bytes(archive.read("payload.zip.gpg"))
+    attestations = strict_json(fetch(
+        "attestation", "verify", str(encrypted), "--repo", repository,
+        "--signer-workflow", f"{repository}/.github/workflows/terraform-plan.yml",
+        "--signer-digest", fields["job_workflow_sha"], "--source-digest", fields["commit_sha"],
+        "--source-ref", "refs/heads/main", "--cert-oidc-issuer", "https://token.actions.githubusercontent.com",
+        "--predicate-type", "https://slsa.dev/provenance/v1", "--format", "json",
+    ))
+    invocation = f'https://github.com/{repository}/actions/runs/{fields["run_id"]}/attempts/{fields["run_attempt"]}'
+    expected_certificate = {
+        "sourceRepositoryIdentifier": str(fields["repository_id"]),
+        "sourceRepositoryOwnerIdentifier": str(fields["repository_owner_id"]),
+        "runInvocationURI": invocation,
+        "buildConfigURI": f'https://github.com/{fields["workflow_ref"]}',
+        "buildConfigDigest": fields["workflow_sha"],
+        "buildSignerURI": f'https://github.com/{fields["job_workflow_ref"]}',
+    }
+    encrypted_digest = hash_file(encrypted)
+
+    def verified(item):
+        result = item["verificationResult"]
+        statement = result["statement"]
+        return (
+            statement.get("predicateType") == "https://slsa.dev/provenance/v1"
+            and any(subject["digest"].get("sha256") == encrypted_digest for subject in statement["subject"])
+            and all(result["signature"]["certificate"].get(key) == value
+                    for key, value in expected_certificate.items())
+        )
+
+    if not isinstance(attestations, list) or not any(verified(item) for item in attestations):
+        raise ValueError("Plan attestation does not bind the expected run attempt and workflow")
+    print(json.dumps({"event": "verified_artifact", "artifact_id": int(artifact_id),
+                      "run_id": fields["run_id"], "archive_digest": artifact["digest"]}))
+
+
+def verify_payload(fields, directory):
+    with ZipFile(directory / "payload.zip") as archive:
+        if (archive.namelist() != ["manifest.json", "tfplan", "backend.json"]
+                or archive.getinfo("manifest.json").file_size > 64 * 1024
+                or archive.getinfo("backend.json").file_size > 64 * 1024
+                or archive.getinfo("tfplan").file_size > 128 * 1024 * 1024):
+            raise ValueError("Unexpected plan bundle contents")
+        manifest_bytes = archive.read("manifest.json")
+        manifest = validate_manifest(strict_json(manifest_bytes))
+        if any(manifest[key] != value for key, value in fields.items()):
+            raise ValueError("Manifest differs from the authorized execution context")
+        plan = archive.read("tfplan")
+        if digest(plan) != manifest["plan_sha256"]:
+            raise ValueError("Saved plan digest mismatch")
+        verify_saved_backend(BytesIO(plan), manifest["backend"])
+        metadata = archive.read("backend.json")
+        verify_backend_metadata(metadata, manifest["backend"])
+        (directory / "backend.json").write_bytes(metadata)
+        (directory / "tfplan").write_bytes(plan)
+    print(json.dumps({"event": "verified_plan", "manifest_sha256": digest(manifest_bytes),
+                      "plan_sha256": manifest["plan_sha256"]}))
+    return manifest
+
+
+def check_apply_controls(manifest):
+    require_apply_controls(manifest, os.environ.get("STATE_INTEGRITY_APPROVALS", ""),
+                           os.environ.get("EXPECTED_ROLE_CLIENT_ID", ""))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=("claims", "plan", "drift", "verify", "apply"))
+    parser.add_argument("scope", choices=("tenant", "test", "prod"))
+    parser.add_argument("stack", choices=STACKS)
+    parser.add_argument("region")
+    parser.add_argument("component")
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--artifact-id", default="")
+    args = parser.parse_args()
+    os.umask(0o077)
+    try:
+        fields, config, targets = context(args.scope, args.stack, args.region, args.component)
+        directory = args.directory.resolve()
+        plan = directory / "tfplan"
+        if args.mode == "claims":
+            check_job_claims(fields)
+            return 0
+        if os.environ["SECURE_ROLE"] != ("plan" if args.mode in {"plan", "drift"} else "apply"):
+            raise ValueError("Unexpected workflow role for this operation")
+        if args.mode in {"verify", "apply"}:
+            download(fields, args.artifact_id, directory)
+            command(["bash", str(ROOT / "scripts/protect-saved-plan.sh"), "decrypt", str(directory / "payload.zip")])
+            manifest = verify_payload(fields, directory)
+            check_apply_controls(manifest)
+            if args.mode == "verify":
+                return 0
+        else:
+            manifest = None
+        require_identity(config)
+        before = snapshot(args.scope, args.stack, fields["backend"], config)
+        if manifest:
+            require_same_snapshot(manifest, before, generation=True)
+        execution = dict(fields, _data_dir=directory / "terraform-data", _apply=bool(manifest))
+        initialize(execution)
+        require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
+        script = ROOT / "scripts"
+        validation_env = dict(os.environ, ENVIRONMENT=args.scope)
+        if args.stack == "03-platform-ops" and (config["platform_ops"].get("github_vmss_runners") or {}).get("enabled"):
+            command(["bash", str(script / "verify-live-readiness.sh"), args.scope], env=validation_env)
+        if not manifest and args.stack in {"02-network", "04-avd", "05-w365"}:
+            raw = terraform(execution, ["state", "pull"]).stdout
+            command([sys.executable, str(script / "domain-state-moves.py"), args.stack[3:]],
+                    data=raw, cwd=ROOT / "stacks" / args.stack)
+        if manifest:
+            if args.stack == "05-w365":
+                command([sys.executable, str(script / "validate-cloud-pc-steering.py"), "--live-scope", args.scope],
+                        env=validation_env)
+            if args.stack == "03-platform-ops":
+                model = terraform(execution, ["show", "-json", str(plan)]).stdout
+                command([sys.executable, str(script / "guard-runner-plan.py")], data=model)
+            require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
+            check_apply_controls(manifest)
+            terraform(execution, ["apply", "-input=false", "-lock=true", "-lock-timeout=0s", str(plan)])
+            after = snapshot(args.scope, args.stack, fields["backend"], config)
+            if (after["state"]["lineage"] != before["state"]["lineage"]
+                    or after["state"]["serial"] < before["state"]["serial"]
+                    or (after["state"]["serial"] == before["state"]["serial"]
+                        and after["state"]["content_sha256"] != before["state"]["content_sha256"])):
+                raise ValueError("Unexpected post-apply state generation")
+            require_same_snapshot(dict(before, state=after["state"]), after, generation=True)
+            print(json.dumps({"event": "post_apply", **after}))
+            if args.stack == "01-tenant-intune-mgmt":
+                validator = config["stacks"]["tenant_intune_mgmt"].get("validation_script")
+                if validator:
+                    if validator != "scripts/validate-intune-policy-conflicts.sh":
+                        raise ValueError("Unsupported Intune validator")
+                    command(["bash", str(ROOT / validator)], env=validation_env)
+            check = terraform(execution, ["plan", "-input=false", "-detailed-exitcode", "-lock=false",
+                                       f"-var=environment={args.scope}", *targets], allowed=(0, 2))
+            require_same_snapshot(after, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
+            if check.returncode:
+                raise ValueError("Apply ran but the post-apply check reports changes")
+            return 0
+        flags = ["plan", "-input=false", "-lock=false", f"-var=environment={args.scope}", *targets]
+        if args.mode == "drift":
+            result = terraform(execution, [*flags, "-detailed-exitcode"], allowed=(0, 2))
+            require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
+            return result.returncode
+        terraform(execution, [*flags, f"-out={plan}"])
+        verify_saved_backend(plan, fields["backend"])
+        require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
+        now = datetime.now(timezone.utc)
+        manifest = dict(
+            fields, **before, schema_version=1, plan_sha256=hash_file(plan),
+            created_at=now.isoformat().replace("+00:00", "Z"),
+            expires_at=(now + timedelta(hours=2)).isoformat().replace("+00:00", "Z"),
+        )
+        validate_manifest(manifest)
+        bundle(plan, manifest, directory)
+        return 0
+    except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError, BadZipFile, subprocess.SubprocessError) as exc:
+        # Terraform, API and state payloads are excluded from failure logs.
+        reason = str(exc) if type(exc) is ValueError else "Invalid execution context or external response"
+        print(f"Secure rollout blocked: {reason}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

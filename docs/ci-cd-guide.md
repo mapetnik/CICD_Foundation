@@ -1,36 +1,101 @@
 # CI and CD
 
+## Terraform execution baseline
+
+The six stack roots use Terraform 1.9.5 and one committed dependency
+lockfile per root. Initialize with `-lockfile=readonly`. The lockfiles have
+authenticated package checksums for Linux AMD64 and Windows AMD64.
+The root validation job checks the CLI version before each Terraform command.
+
+`scripts/deployment_contract.py` maps the two tenant stacks to the existing
+shared production storage and the four subscription stacks to their existing
+test or production storage and state keys. The associated tests compare
+the ten supported bindings with the existing Terraform backend declarations.
+
+`scripts/plan_manifest.py` defines the version 1 manifest for the proposed
+saved-plan flow. It validates the plan context, provider selections, backend,
+state fingerprints and expiry. Provenance and comparison with the live
+execution context belong to the PLAN and APPLY integration.
+
+## Secure PLAN and APPLY contract
+
+The reusable workflows in `.github/workflows/terraform-plan.yml` and
+`.github/workflows/terraform-apply.yml` require a protected main run on its
+first attempt. APPLY receives the artifact ID directly from the PLAN workflow
+output. The encrypted bundle is verified using GitHub archive metadata and
+an attestation for the expected reusable signer and run attempt. APPLY
+verifies the bundle and execution context before Azure login. It checks
+live state fingerprints after login and before backend initialization.
+It then applies only the verified saved plan with native locking.
+
+PLAN uses Entra Blob reads and refuses absent, empty, leased or ambiguous
+states. It reads the exact target and any active Network dependency before
+and after planning. It uses the lock exception for PLAN and drift only.
+State content fingerprints are compared independently of lock metadata.
+APPLY records the resulting fingerprint and checks convergence for the
+requested targets. Follow a targeted rollout with a separate full-stack PLAN.
+
+For Network, Platform Ops and AVD the lock order is subscription Network
+cohort, then scope and stack, then AzureRM lease on APPLY. The new reusable
+workflows acquire the cohort at workflow level and the state lock at job
+level. Callers must not acquire either lock around a reusable call.
+PLAN ending releases its locks. APPLY verifies freshness after acquiring
+them again. GitHub locks cover participating workflows in the repository.
+Recovery and other writers must be coordinated before cutover.
+
+Keep `SECURE_TERRAFORM_CUTOVER_READY` unset until the relevant live checks
+are approved. Routine callers now use the coordinated workflows.
+GitLab and local rollout writes are blocked in the repository checkout.
+Before activation verify role
+client IDs, exact OIDC subjects, expected repository IDs, environment
+approval, matched plan encryption keys and attestation support. Private
+runner environments also require a verified `PRIVATE_RUNNER_IMAGE`.
+Validate the actual cohort exclusion and pending approval behavior in
+GitHub. The local workflow checks cover the declared groups and guard order.
+
+The live capability tests need separate approval on a dedicated test
+binding. PLAN needs Graph and ARM read rights as applicable and Blob read
+on its exact target and active dependencies. Verify a denied Blob write
+and lease operation on a disposable test blob. APPLY needs the intended
+Graph and ARM deployment permissions and native lease and write access to
+the designated test state. Verify the saved plan uses its runtime
+credentials, aborting on unexpected identity, state, lease or scope. The
+test binding must contain no production state or workload.
+
 | Workflow | Purpose |
 | --- | --- |
-| `ci-pr.yml` | YAML preflight, matrix tests, formatting, lint, validation and mocked Terraform tests |
-| `deploy-domains.yml` | Domain discovery, advisory PR plans, main-branch applies and targeted dispatch |
-| `domain-execute.yml` | Environment-gated OIDC, backend setup, Terraform plan and saved-plan apply |
+| `ci-pr.yml` | Writer policy, YAML preflight, matrix tests, formatting, lint, validation and mocked Terraform tests |
+| `deploy-domains.yml` | Domain discovery, protected main-branch applies and targeted dispatch |
+| `domain-execute.yml` | Maps a domain and target to the coordinated stack dispatcher |
 | `deploy-tenant.yml`, `deploy-stack.yml` | Ordered tenant deployment called by the foundation workflow |
-| `plan-stack.yml` | Advisory previews for numbered tenant stacks |
+| `plan-stack.yml` | Protected advisory previews for numbered tenant stacks |
 | `drift-detection.yml` | Scheduled read-only drift plans for enabled tenant, test, and prod stacks |
 | `security-scan.yml` | Repository security checks |
 
 A YAML change selects the affected domains, including instances being removed or disabled. Changes to tenant naming standards select all domains. A changed domain file selects its domain. A changed subscription global file selects enabled domains in that environment. Enabling, changing or disabling the subscription budget also selects Platform Ops. The tenant global file selects enabled tenant stacks and subscription domains. Identity and Intune files select their own tenant stack. When both tiers are selected, workloads wait for Network. Targeted workload dispatches assume Network is already deployed and operate in just the selected domain.
 
-PR plans are advisory. Production applies require review in `prod-apply`, then compute a fresh saved plan against main. The Terraform job applies that file. Per-domain concurrency and backend blob locking serialize changes to each state.
+Pull requests run credential-free validation and mocked Terraform tests. Production PLAN produces an attested saved plan from protected main. After review in `prod-apply`, APPLY validates that artifact and uses it with backend locking.
 
 See the [deployment runbook](deployment-guide.md) for workflow inputs, authentication, approval gates, and operations.
 
 
 ## Nightly drift detection
 
-The workflow runs at 03:00 UTC and accepts manual dispatch from the default branch. It enumerates enabled roots using the same tenant and domain matrix tools as deployment. It uses the deployed backend keys and runs `terraform plan -detailed-exitcode -lock=false`. Exit code 2 writes a warning and a job summary. It can mean out-of-band drift or desired changes pending apply. Other nonzero exit codes fail the job. Avoid interpreting a drift run concurrent with a deployment as a stable result. [Terraform Azure backend](https://developer.hashicorp.com/terraform/language/backend/azurerm).
+The workflow runs at 03:00 UTC and accepts manual dispatch from protected
+main. It enumerates enabled roots through the tenant and domain matrix
+tools. Each matrix row invokes the reusable PLAN in drift mode using
+`ARM_CLIENT_ID_PLAN` and the canonical PLAN OIDC subject for its scope.
+Production uses `prod-plan`. The deployment cutover gate applies here,
+too. The previous drift-specific identities are retirement candidates in
+the separately approved cutover.
 
-Create separate Entra applications and GitHub environments for drift:
+PLAN checks that the exact state blob and active Network dependencies
+are readable before backend init. Drift mode passes
+`-detailed-exitcode -lock=false` and publishes no saved plan artifact.
+Exit code 2 adds a warning and summary. Other nonzero results fail the
+job. Drift coverage follows provider refresh behavior. Review Intune
+write-time provisioners and W365 assignment actions separately through
+the approved operations paths.
+[Phase 2B writer integration](phase-2b-writer-integration.md)
 
-| GitHub environment | Repository variable | Read access |
-| --- | --- | --- |
-| `tenant-drift` | `AZURE_TENANT_DRIFT_CLIENT_ID` | Storage Blob Data Reader on the shared state container and Microsoft Graph application roles `Policy.Read.All` and `Group.Read.All` |
-| `test-drift` | `AZURE_TEST_DRIFT_CLIENT_ID` | Azure Reader for the test subscription, Storage Blob Data Reader on its state container, and `CloudPC.Read.All` when W365 is enabled |
-| `prod-drift` | `AZURE_PROD_DRIFT_CLIENT_ID` | Azure Reader for the prod subscription, Storage Blob Data Reader on its state container, and `CloudPC.Read.All` when W365 is enabled |
-
-Bind each application to its GitHub environment through the federated subject `repo:<org>/<repo>:environment:<scope>-drift` and restrict the GitHub environment to the default branch. Grant admin consent for the listed Microsoft Graph application permissions. Scope any extra read permissions to configured data sources, such as a management group for policy assignments or the AD join secret for AVD. State read access can expose sensitive values. Keep the drift identities separate from deployment identities. [Conditional Access Graph permissions](https://learn.microsoft.com/en-us/graph/api/conditionalaccessroot-list-policies?view=graph-rest-1.0). [Cloud PC Graph permissions](https://learn.microsoft.com/en-us/graph/api/virtualendpoint-list-provisioningpolicies?view=graph-rest-1.0).
-
-Run the first drift check after the state blobs exist. A missing state or inaccessible data source can prevent a read-only plan. Drift coverage follows provider refresh behavior. The Intune templates use write-time provisioners and W365 assignment actions track the submitted payload, so review those remote objects separately in Intune or Graph.
-
-Before Wave 1, run `bash scripts/verify-live-readiness.sh` to check local tool versions and unresolved placeholders. Deployment discovery runs the same check after checkout and Terraform installation. A failed check prevents matrix discovery, plans and applies. See the [deployment runbook](deployment-guide.md) for scope selection and the rollout sequence.
+Before Wave 1, run `bash scripts/verify-live-readiness.sh` to check local tool versions and unresolved placeholders. Deployment jobs run the scope values gate and validate merged configuration before Terraform. See the [deployment runbook](deployment-guide.md) for scope selection and the rollout sequence.

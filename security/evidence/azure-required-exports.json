@@ -1,0 +1,267 @@
+{
+  "coverage_sources": {
+    "ancestry": [
+      "subscription",
+      "resource_group",
+      "management_ancestry"
+    ],
+    "assignments": [
+      "role_assignments",
+      "role_definition",
+      "arm_active_pim"
+    ],
+    "denies": [
+      "deny_assignments"
+    ],
+    "groups": [
+      "group_members",
+      "group_members_sp_crosscheck",
+      "group_active_pim",
+      "group_eligible_pim"
+    ],
+    "privileged_paths": [
+      "role_definition",
+      "arm_active_pim",
+      "arm_eligible_pim",
+      "application_owners",
+      "service_principal_owners",
+      "federated_identity",
+      "graph_role_definitions",
+      "graph_role_assignments",
+      "graph_active_pim",
+      "graph_eligible_pim",
+      "group_active_pim",
+      "group_eligible_pim"
+    ]
+  },
+  "external_paths": {
+    "account_sas": {
+      "current": "UNKNOWN",
+      "normalization": "False only with independently verified effective Shared Key denial; no token generation",
+      "sources": [
+        "storage_account",
+        "role_definition"
+      ]
+    },
+    "default_allow": {
+      "current": "UNKNOWN",
+      "normalization": "properties.networkAcls.defaultAction",
+      "sources": [
+        "storage_account"
+      ]
+    },
+    "hierarchical_namespace": {
+      "current": "UNKNOWN",
+      "normalization": "properties.isHnsEnabled; POSIX ACL not collected, remain unresolved if relevant",
+      "sources": [
+        "storage_account"
+      ]
+    },
+    "lifecycle_can_mutate_state": {
+      "current": "UNKNOWN",
+      "normalization": "Check current and version deletion rules against exact prefix/tag and key; unresolved evaluation stays null",
+      "sources": [
+        "lifecycle"
+      ]
+    },
+    "local_users_sftp": {
+      "current": "UNKNOWN",
+      "normalization": "properties.isLocalUserEnabled and isSftpEnabled; existence/privileges unknown when enabled",
+      "sources": [
+        "storage_account"
+      ]
+    },
+    "nfs": {
+      "current": "UNKNOWN",
+      "normalization": "properties.isNfsV3Enabled",
+      "sources": [
+        "storage_account"
+      ]
+    },
+    "object_replication_state_writes": {
+      "current": "UNKNOWN",
+      "normalization": "Inbound policy destination container and path filters; unknown if missing or ambiguous",
+      "sources": [
+        "replication"
+      ]
+    },
+    "private_dns": {
+      "current": "UNKNOWN",
+      "normalization": "Topology only. Keep null if effective authorized runner DNS cannot be established",
+      "sources": [
+        "private_dns_groups",
+        "private_dns_zone",
+        "private_dns_links",
+        "private_dns_record"
+      ]
+    },
+    "private_endpoint": {
+      "current": "UNKNOWN",
+      "normalization": "Approved connection to exact target account Blob subresource; metadata only",
+      "sources": [
+        "endpoint_connections",
+        "private_endpoint"
+      ]
+    },
+    "public_container": {
+      "current": "UNKNOWN",
+      "normalization": "Effective conjunction of account allowBlobPublicAccess and container properties.publicAccess; unknown if input incomplete",
+      "sources": [
+        "storage_account",
+        "container"
+      ]
+    },
+    "public_network_access": {
+      "current": "UNKNOWN",
+      "normalization": "properties.publicNetworkAccess. Preserve raw values; unsupported modes stay null",
+      "sources": [
+        "storage_account"
+      ]
+    },
+    "service_sas": {
+      "current": "UNKNOWN",
+      "normalization": "False only with independently verified effective Shared Key denial; no token generation",
+      "sources": [
+        "storage_account",
+        "role_definition"
+      ]
+    },
+    "shared_key": {
+      "current": "UNKNOWN",
+      "normalization": "allowSharedKeyAccess; explicit null on supported property means Azure default enabled; inaccessible/omitted stays null",
+      "sources": [
+        "storage_account"
+      ]
+    },
+    "soft_delete": {
+      "current": "UNKNOWN",
+      "normalization": "properties.deleteRetentionPolicy.enabled; separately retain containerDeleteRetentionPolicy metadata",
+      "sources": [
+        "blob_service"
+      ]
+    },
+    "stored_access_policy": {
+      "current": "UNKNOWN",
+      "normalization": "Null. ARM container GET does not expose stored access policies. Blob data-plane ACL requests are outside this package",
+      "sources": []
+    },
+    "trusted_service_exception": {
+      "current": "UNKNOWN",
+      "normalization": "properties.networkAcls.bypass; preserve network policy evidence",
+      "sources": [
+        "storage_account"
+      ]
+    },
+    "user_delegation_sas": {
+      "current": "UNKNOWN",
+      "normalization": "Issuer risk only. Existing ad hoc SAS cannot be enumerated. Null absent independent exclusion evidence",
+      "sources": [
+        "role_assignments",
+        "role_definition",
+        "arm_eligible_pim"
+      ]
+    },
+    "versioning": {
+      "current": "UNKNOWN",
+      "normalization": "properties.isVersioningEnabled",
+      "sources": [
+        "blob_service"
+      ]
+    }
+  },
+  "live_collection_status": "NOT_EXECUTED",
+  "missing_for_every_target": [
+    "Authoritative backend coordinates and evaluated active Network dependencies",
+    "Confirmed tenant-specific object IDs and role separation",
+    "Complete role, deny, custom definition, condition, ancestry and transitive membership evidence",
+    "Active and eligible administrator, application credential management and federation paths",
+    "All storage account, Blob service, container, network, DNS and policy posture",
+    "Separate evidence for nonenumerable or out-of-scope SAS, ACL and runtime paths"
+  ],
+  "normalized_fields": {
+    "assignments": [
+      "role_assignments",
+      "arm_active_pim",
+      "arm_eligible_pim (conditional only)"
+    ],
+    "collected_at": "end of collection window UTC",
+    "deny_assignments": [
+      "deny_assignments"
+    ],
+    "groups": [
+      "group_members",
+      "group_members_sp_crosscheck",
+      "group_active_pim",
+      "group_eligible_pim"
+    ],
+    "role_definitions": [
+      "role_definition"
+    ],
+    "source_id": "approved collection ID linked to evidence index",
+    "targets.backend": [
+      "subscription",
+      "resource_group",
+      "storage_account",
+      "container",
+      "local exact backend key"
+    ],
+    "targets.identities": [
+      "service_principal_by_client",
+      "service_principal",
+      "approved operator identity mapping"
+    ],
+    "targets.indirect_principals": [
+      "role_definition",
+      "arm_active_pim",
+      "arm_eligible_pim",
+      "application_owners",
+      "service_principal_owners",
+      "federated_identity",
+      "graph_role_definitions",
+      "graph_role_assignments",
+      "graph_active_pim",
+      "graph_eligible_pim",
+      "group_active_pim",
+      "group_eligible_pim"
+    ],
+    "targets.management_groups": [
+      "management_ancestry"
+    ]
+  },
+  "raw_page_envelope": {
+    "azure_scope": "exact ARM scope, including for Graph lookups",
+    "collected_at": "UTC ISO 8601 time of attempt",
+    "provenance": {
+      "collection_id": "approval/ticket reference",
+      "page": "positive ordinal",
+      "raw_file": "relative protected JSON path or null",
+      "reason": "sanitized reason code or null",
+      "sha256": "digest of saved raw bytes or null"
+    },
+    "source_operation": "azure-collection-manifest.json operation ID",
+    "status": [
+      "COLLECTED",
+      "UNKNOWN",
+      "OUT_OF_SCOPE"
+    ],
+    "subject_id": "ARM resource ID or lowercase principal object ID",
+    "target_id": "canonical scope/stack"
+  },
+  "validator_input_when_uncollected": {
+    "assignments": [],
+    "collected_at": "2026-11-26T15:47:48Z",
+    "coverage": {
+      "ancestry": false,
+      "assignments": false,
+      "denies": false,
+      "groups": false,
+      "privileged_paths": false
+    },
+    "deny_assignments": [],
+    "groups": {},
+    "role_definitions": {},
+    "source_id": "schema-only-no-azure-collection",
+    "targets": {}
+  },
+  "version": 1
+}

@@ -122,6 +122,10 @@ def markdown(root=ROOT):
     lines = [
         "# Placeholder inventory", "",
         "This inventory covers environment fragments and bootstrap templates.",
+        "Copy the matching example under `config-values/` to maintain the ignored scope file.",
+        "Rows under `environments/<scope>/` define that scope's example key inventory.",
+        "Bootstrap-only inputs belong to the bootstrap procedures.",
+        "See the [central scope values guide](../config-values/README.md) for schema and protected CI injection.",
         "Always-for-stage entries include shared configuration and bootstrap inputs needed when running the corresponding procedure.",
         "Regenerate with `python scripts/placeholder_inventory.py > docs/placeholder-inventory.md` using an ASCII shell.",
     ]

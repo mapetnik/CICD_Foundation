@@ -1,0 +1,11 @@
+{
+  "mode": "offline",
+  "repository": "runtime-validation.invalid/disposable-ci",
+  "storage_account_name": "phase2bmockstorage",
+  "container_name": "phase2b-disposable",
+  "key": "runtime-validation/disposable-only.tfstate",
+  "plan_identity": "mock-plan",
+  "apply_identity": "mock-apply",
+  "plan_environment": "runtime-validation-plan",
+  "apply_environment": "runtime-validation-apply"
+}

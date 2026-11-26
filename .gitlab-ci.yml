@@ -1,8 +1,6 @@
 stages:
   - hygiene-and-validate
   - preflight-readiness
-  - terraform-plan
-  - terraform-apply
 
 variables:
   DEPLOY_SCOPE:
@@ -20,10 +18,6 @@ variables:
   DEPLOY_COMPONENT:
     value: all
     description: Stable YAML component key across recursive fragments
-  DEPLOY_ACTION:
-    value: plan
-    options: [plan, apply]
-    description: Plan only or include an approval-gated apply
   TF_IN_AUTOMATION: "true"
 
 default:
@@ -45,6 +39,8 @@ default:
 hygiene:
   stage: hygiene-and-validate
   script:
+    - unset CONFIG_VALUES_TENANT_FILE CONFIG_VALUES_TEST_FILE CONFIG_VALUES_PROD_FILE
+    - bash scripts/validate-domain-config.sh
     - terraform fmt -check -recursive
     - git ls-files -z -- '*.sh' | xargs -0 -n1 bash -n
     - python -m unittest discover -s scripts/tests -p 'test_*.py'
@@ -60,67 +56,9 @@ preflight:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
-    - bash scripts/validate-domain-config.sh
+    - bash scripts/validate-domain-config.sh --scope "$DEPLOY_SCOPE"
     - bash scripts/resolve-deploy-targets.sh --scope "$DEPLOY_SCOPE" --stack "$DEPLOY_STACK" --region "$DEPLOY_REGION" --component "$DEPLOY_COMPONENT"
-    - bash scripts/check-go-live-readiness.sh --scope "$DEPLOY_SCOPE" --stage "${DEPLOY_STACK:0:2}"
+    - bash scripts/check-go-live-readiness.sh --scope "$DEPLOY_SCOPE" --stage "${DEPLOY_STACK:0:2}" --require-values
 
-.rollout:
-  resource_group: tfstate-${DEPLOY_SCOPE}-${DEPLOY_STACK}
-  id_tokens:
-    ARM_OIDC_TOKEN:
-      aud: api://AzureADTokenExchange
-  before_script:
-    - *toolchain
-    - |
-      curl --fail --silent --show-error --location https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor --output /usr/share/keyrings/microsoft-azure-cli.gpg
-      printf '%s\n' 'deb [signed-by=/usr/share/keyrings/microsoft-azure-cli.gpg] https://packages.microsoft.com/repos/azure-cli/ noble main' > /etc/apt/sources.list.d/azure-cli.list
-      apt-get update -qq
-      apt-get install -y -qq azure-cli
-    - |
-      case "$DEPLOY_SCOPE" in
-        tenant) config=environments/tenant/00-tenant-global.yaml; export ARM_CLIENT_ID="$AZURE_TENANT_CLIENT_ID" ;;
-        test) config=environments/test/00-global.yaml; export ARM_CLIENT_ID="$AZURE_TEST_CLIENT_ID" ;;
-        prod) config=environments/prod/00-global.yaml; export ARM_CLIENT_ID="$AZURE_PROD_CLIENT_ID" ;;
-        *) exit 2 ;;
-      esac
-      export ARM_USE_OIDC=true
-      ARM_TENANT_ID=$(yq -er '.global.tenant_id' "$config")
-      export ARM_TENANT_ID
-      az login --service-principal --username "$ARM_CLIENT_ID" --tenant "$ARM_TENANT_ID" \
-        --federated-token "$ARM_OIDC_TOKEN" --allow-no-subscriptions --output none
-      if [ "$DEPLOY_SCOPE" != tenant ]; then
-        ARM_SUBSCRIPTION_ID=$(yq -er '.global.subscription_id' "$config")
-        export ARM_SUBSCRIPTION_ID
-        az account set --subscription "$ARM_SUBSCRIPTION_ID"
-      fi
-
-plan:
-  extends: .rollout
-  stage: terraform-plan
-  needs: [preflight]
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && ($DEPLOY_ACTION == "plan" || $DEPLOY_ACTION == "apply")'
-  script:
-    - bash scripts/run-rollout.sh plan
-  artifacts:
-    access: maintainer
-    expire_in: 1 day
-    paths:
-      - stacks/$DEPLOY_STACK/tfplan
-      - stacks/$DEPLOY_STACK/tfplan.selection
-
-apply:
-  extends: .rollout
-  stage: terraform-apply
-  needs:
-    - job: plan
-      artifacts: true
-  environment:
-    name: $DEPLOY_SCOPE
-    deployment_tier: other
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $DEPLOY_ACTION == "apply"'
-      when: manual
-      allow_failure: false
-  script:
-    - bash scripts/run-rollout.sh apply
+# GitLab remains available for validation during the GitHub migration.
+# Routine deployment requires the coordinated GitHub rollout entry point.

@@ -11,7 +11,7 @@ from uuid import UUID
 
 import yaml
 
-from environment_config import load_config
+from scope_values import load_scope, security_gate
 from gallery_config import validate_managed_gallery
 from network_security import validate_central_private_dns
 from placeholder_inventory import list_placeholders
@@ -239,6 +239,8 @@ def main(argv=None, root=ROOT):
     parser.add_argument("--scope", required=True, choices=("tenant", "test", "prod", "all"))
     parser.add_argument("--stage", default="all", choices=(*STAGES, "all"))
     parser.add_argument("--live-azure", action="store_true")
+    parser.add_argument("--values-file", type=Path)
+    parser.add_argument("--require-values", action="store_true")
     parser.add_argument("--list-placeholders", action="store_true", help="List active and dormant placeholders without Azure checks.")
     args = parser.parse_args(argv)
     if args.list_placeholders:
@@ -257,7 +259,9 @@ def main(argv=None, root=ROOT):
     stages = supported if args.stage == "all" else (args.stage,)
     report = Report()
     try:
-        config = load_config(root / "environments" / args.scope)
+        if root == ROOT:
+            security_gate(root)
+        config = load_scope(root, args.scope, args.values_file, args.require_values)
         if config["global"]["environment"] != args.scope:
             raise ValueError("global.environment must match the selected scope")
         domain = config["stacks"] if args.scope == "tenant" else config

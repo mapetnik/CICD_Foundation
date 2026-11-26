@@ -19,3 +19,23 @@ run "uses_selected_tenant_break_glass_group" {
     error_message = "The break-glass group must come from the selected tenant configuration."
   }
 }
+
+run "uses_resolved_scope_configuration" {
+  command = plan
+
+  variables {
+    environment = "tenant"
+    resolved_scope_json = jsonencode({
+      global = { environment = "tenant" }
+      stacks = { tenant_identity_sec = {
+        enabled                        = false
+        break_glass_group_display_name = "resolved-test-break-glass"
+      } }
+    })
+  }
+
+  assert {
+    condition     = data.azuread_group.break_glass.display_name == "resolved-test-break-glass"
+    error_message = "Terraform must consume the merged in-memory scope document."
+  }
+}

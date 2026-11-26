@@ -41,25 +41,27 @@ jobs:
     if: needs.detect-changes.outputs.identity != '{}'
     permissions:
       id-token: write
+      actions: read
+      attestations: write
       contents: read
     uses: ./.github/workflows/deploy-stack.yml
+    secrets: inherit
     with:
-      stack_path: stacks/00-tenant-identity-sec
-      environment: tenant
-      target: tenant
-      gh_environment: tenant
-      validation_script: ${{ fromJSON(needs.detect-changes.outputs.identity).validation_script }}
+      stack: 00-tenant-identity-sec
+      scope: tenant
+      action: apply
 
   deploy-intune:
     needs: [detect-changes, deploy-identity]
     if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.deploy-identity.result == 'success' || needs.deploy-identity.result == 'skipped') && needs.detect-changes.outputs.intune != '{}' }}
     permissions:
       id-token: write
+      actions: read
+      attestations: write
       contents: read
     uses: ./.github/workflows/deploy-stack.yml
+    secrets: inherit
     with:
-      stack_path: stacks/01-tenant-intune-mgmt
-      environment: tenant
-      target: tenant
-      gh_environment: tenant
-      validation_script: ${{ fromJSON(needs.detect-changes.outputs.intune).validation_script }}
+      stack: 01-tenant-intune-mgmt
+      scope: tenant
+      action: apply

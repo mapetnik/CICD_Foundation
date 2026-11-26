@@ -31,59 +31,18 @@ on:
 permissions:
   contents: read
 
-env:
-  DEPLOY_SCOPE: ${{ inputs.scope }}
-  DEPLOY_STACK: ${{ inputs.stack }}
-  DEPLOY_REGION: ${{ inputs.region }}
-  DEPLOY_COMPONENT: ${{ inputs.component }}
-
 jobs:
-  preflight:
-    runs-on: ubuntu-latest
-    outputs:
-      runner: ${{ steps.runner.outputs.selection }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Require the protected default branch
-        env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          PROTECTED: ${{ github.ref_protected }}
-        run: |
-          if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" || "$PROTECTED" != true ]]; then
-            echo "Rollout requires the protected default branch." >&2
-            exit 1
-          fi
-      - run: python -m pip install -r scripts/ci-requirements.txt
-      - run: bash scripts/validate-domain-config.sh
-      - run: |
-          bash scripts/resolve-deploy-targets.sh --scope "$DEPLOY_SCOPE" --stack "$DEPLOY_STACK" --region "$DEPLOY_REGION" --component "$DEPLOY_COMPONENT"
-          bash scripts/check-go-live-readiness.sh --scope "$DEPLOY_SCOPE" --stage "${DEPLOY_STACK:0:2}"
-      - id: runner
-        run: |
-          selection=$(bash scripts/resolve-domain-runners.sh | jq -c --arg scope "$DEPLOY_SCOPE" '.[$scope]')
-          echo "selection=$selection" >> "$GITHUB_OUTPUT"
-
   rollout:
-    needs: preflight
-    runs-on: ${{ fromJSON(needs.preflight.outputs.runner) }}
-    environment: ${{ inputs.scope == 'prod' && inputs.action == 'apply' && 'prod-apply' || inputs.scope }}
-    concurrency:
-      group: tfstate-${{ inputs.scope }}-${{ inputs.stack }}
-      cancel-in-progress: false
     permissions:
       contents: read
+      actions: read
+      attestations: write
       id-token: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: 1.9.5
-          terraform_wrapper: false
-      - run: python -m pip install -r scripts/ci-requirements.txt
-      - uses: ./.github/actions/login-environment
-        with:
-          environment: ${{ inputs.scope }}
-          client-id: ${{ vars[format('AZURE_{0}_CLIENT_ID', inputs.scope)] }}
-      - run: bash scripts/run-rollout.sh plan
-      - if: inputs.action == 'apply'
-        run: bash scripts/run-rollout.sh apply
+    uses: ./.github/workflows/deploy-stack.yml
+    secrets: inherit
+    with:
+      scope: ${{ inputs.scope }}
+      stack: ${{ inputs.stack }}
+      region: ${{ inputs.region }}
+      component: ${{ inputs.component }}
+      action: ${{ inputs.action }}

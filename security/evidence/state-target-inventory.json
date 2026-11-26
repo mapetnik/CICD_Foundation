@@ -1,0 +1,263 @@
+{
+  "source": "repository_templates",
+  "targets": [
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "00-tenant-identity-sec.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "tenant/00-tenant-identity-sec",
+      "identity_references": {
+        "APPLY": "tenant/ARM_CLIENT_ID_APPLY",
+        "PLAN": "tenant/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": null,
+        "RUNNER_INITIALIZE": null,
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": null,
+      "potential_dependencies": [],
+      "scope": "tenant",
+      "stack": "00-tenant-identity-sec",
+      "state_lock": "tfstate-tenant-00-tenant-identity-sec",
+      "storage_scope": "prod"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "01-tenant-intune-mgmt.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "tenant/01-tenant-intune-mgmt",
+      "identity_references": {
+        "APPLY": "tenant/ARM_CLIENT_ID_APPLY",
+        "PLAN": "tenant/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": null,
+        "RUNNER_INITIALIZE": null,
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": null,
+      "potential_dependencies": [],
+      "scope": "tenant",
+      "stack": "01-tenant-intune-mgmt",
+      "state_lock": "tfstate-tenant-01-tenant-intune-mgmt",
+      "storage_scope": "prod"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/test/network.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "test/02-network",
+      "identity_references": {
+        "APPLY": "test/ARM_CLIENT_ID_APPLY",
+        "PLAN": "test/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": null,
+        "RUNNER_INITIALIZE": null,
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": "network-dependencies-test",
+      "potential_dependencies": [],
+      "scope": "test",
+      "stack": "02-network",
+      "state_lock": "tfstate-test-02-network",
+      "storage_scope": "test"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/test/platform-ops.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "test/03-platform-ops",
+      "identity_references": {
+        "APPLY": "test/ARM_CLIENT_ID_APPLY",
+        "PLAN": "test/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": "test-runner-destroy/RUNNER_DESTROY_CLIENT_ID",
+        "RUNNER_INITIALIZE": "test-runner-initialize/RUNNER_INITIALIZE_CLIENT_ID",
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": "network-dependencies-test",
+      "potential_dependencies": [
+        "test/02-network"
+      ],
+      "scope": "test",
+      "stack": "03-platform-ops",
+      "state_lock": "tfstate-test-03-platform-ops",
+      "storage_scope": "test"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/test/avd.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "test/04-avd",
+      "identity_references": {
+        "APPLY": "test/ARM_CLIENT_ID_APPLY",
+        "PLAN": "test/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": null,
+        "RUNNER_INITIALIZE": null,
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": "network-dependencies-test",
+      "potential_dependencies": [
+        "test/02-network"
+      ],
+      "scope": "test",
+      "stack": "04-avd",
+      "state_lock": "tfstate-test-04-avd",
+      "storage_scope": "test"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/test/w365.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "test/05-w365",
+      "identity_references": {
+        "APPLY": "test/ARM_CLIENT_ID_APPLY",
+        "PLAN": "test/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": null,
+        "RUNNER_INITIALIZE": null,
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": null,
+      "potential_dependencies": [],
+      "scope": "test",
+      "stack": "05-w365",
+      "state_lock": "tfstate-test-05-w365",
+      "storage_scope": "test"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/network.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "prod/02-network",
+      "identity_references": {
+        "APPLY": "prod-apply/ARM_CLIENT_ID_APPLY",
+        "PLAN": "prod-plan/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": null,
+        "RUNNER_INITIALIZE": null,
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": "network-dependencies-prod",
+      "potential_dependencies": [],
+      "scope": "prod",
+      "stack": "02-network",
+      "state_lock": "tfstate-prod-02-network",
+      "storage_scope": "prod"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/platform-ops.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "prod/03-platform-ops",
+      "identity_references": {
+        "APPLY": "prod-apply/ARM_CLIENT_ID_APPLY",
+        "PLAN": "prod-plan/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": "prod-runner-destroy/RUNNER_DESTROY_CLIENT_ID",
+        "RUNNER_INITIALIZE": "prod-runner-initialize/RUNNER_INITIALIZE_CLIENT_ID",
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": "network-dependencies-prod",
+      "potential_dependencies": [
+        "prod/02-network"
+      ],
+      "scope": "prod",
+      "stack": "03-platform-ops",
+      "state_lock": "tfstate-prod-03-platform-ops",
+      "storage_scope": "prod"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/avd.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "prod/04-avd",
+      "identity_references": {
+        "APPLY": "prod-apply/ARM_CLIENT_ID_APPLY",
+        "PLAN": "prod-plan/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": null,
+        "RUNNER_INITIALIZE": null,
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": "network-dependencies-prod",
+      "potential_dependencies": [
+        "prod/02-network"
+      ],
+      "scope": "prod",
+      "stack": "04-avd",
+      "state_lock": "tfstate-prod-04-avd",
+      "storage_scope": "prod"
+    },
+    {
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/w365.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "dependencies": [],
+      "id": "prod/05-w365",
+      "identity_references": {
+        "APPLY": "prod-apply/ARM_CLIENT_ID_APPLY",
+        "PLAN": "prod-plan/ARM_CLIENT_ID_PLAN",
+        "RECOVERY": "UNKNOWN",
+        "RUNNER_DESTROY": null,
+        "RUNNER_INITIALIZE": null,
+        "UNLOCK": "UNKNOWN"
+      },
+      "network_cohort": null,
+      "potential_dependencies": [],
+      "scope": "prod",
+      "stack": "05-w365",
+      "state_lock": "tfstate-prod-05-w365",
+      "storage_scope": "prod"
+    }
+  ]
+}

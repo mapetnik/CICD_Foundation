@@ -52,11 +52,11 @@ Prod configures `dc-01` in zone 1 at `10.10.2.4` and `dc-02` in zone 2 at `10.10
 
 ## A. Bootstrap Azure and GitHub
 
-Use Bash with Azure CLI, GitHub CLI, jq, Mike Farah yq v4, Python 3, and Terraform 1.9.5. Sign in as a bootstrap administrator who can create app registrations, consent to Microsoft Graph application permissions, assign Azure roles, and administer the GitHub repository. Fill in the environment values in step B before running the commands below.
+Use Bash with Azure CLI, GitHub CLI, jq, Mike Farah yq v4, Python 3, and Terraform 1.9.5. Sign in as a bootstrap administrator who can create app registrations, consent to Microsoft Graph application permissions, assign Azure roles, and administer the GitHub repository. Populate the [central scope values](../config-values/README.md) before running the commands below.
 
 ### Create the remote state backends
 
-To bootstrap locally before the first push, fill in the tenant ID, subscription ID and `global.state_backend` values in the destination `00-global.yaml`. Then run:
+To bootstrap locally before the first push, populate the tenant ID, subscription ID and backend entries in `config-values/test.yaml` and `config-values/prod.yaml`. Then run:
 
 ```bash
 bash scripts/bootstrap-azure-backend.sh test
@@ -73,17 +73,18 @@ Use separate storage accounts in the test and production subscriptions. Producti
 
 ```bash
 set -euo pipefail
-tenant=$(yq -er '.global.tenant_id' environments/tenant/00-tenant-global.yaml)
+tenant_config=$(python scripts/environment_config.py --scope tenant --require-values)
+tenant=$(jq -er '.global.tenant_id' <<<"$tenant_config")
 az login --tenant "$tenant"
 gh auth status
 
 for env in test prod; do
-  cfg="environments/$env/00-global.yaml"
-  sub=$(yq -er '.global.subscription_id' "$cfg")
-  rg=$(yq -er '.global.state_backend.resource_group_name' "$cfg")
-  account=$(yq -er '.global.state_backend.storage_account_name' "$cfg")
-  location=$(yq -er '.global.location' "$cfg")
-  container=$(yq -er '.global.state_backend.container_name' "$cfg")
+  cfg=$(python scripts/environment_config.py --scope "$env" --require-values)
+  sub=$(jq -er '.global.subscription_id' <<<"$cfg")
+  rg=$(jq -er '.global.state_backend.resource_group_name' <<<"$cfg")
+  account=$(jq -er '.global.state_backend.storage_account_name' <<<"$cfg")
+  location=$(jq -er '.global.location' <<<"$cfg")
+  container=$(jq -er '.global.state_backend.container_name' <<<"$cfg")
   az account set --subscription "$sub"
   az group create --name "$rg" --location "$location"
   az storage account create --resource-group "$rg" --name "$account" \
@@ -98,15 +99,16 @@ for env in test prod; do
 done
 ```
 
-The production base supplies the shared backend for production and tenant. The test base supplies the separate test backend. For an existing installation, fill the template placeholders with the current backend values. The domain roots use `greenfield/<domain>.tfstate` for production and `greenfield/test/<domain>.tfstate` for test.
+The production base supplies the shared backend for production and tenant. The test base supplies the separate test backend. For an existing installation, use the current backend coordinates in the matching central values files. The domain roots use `greenfield/<domain>.tfstate` for production and `greenfield/test/<domain>.tfstate` for test.
 
 ### Create OIDC identities and grant access
 
 The following creates the two subscription deployment identities and registers the Azure resource providers. The scoped custom role is defined in `bootstrap/azure-custom-role.json`. Runner first provisioning uses the separate `initialize` action in `runner-admin.yml`, with the protected Environment and temporary provisioning identity described in the [runner canary runbook](runner-canary.md).
 
 ```bash
-org=$(yq -er '.global.bootstrap.github.org' environments/tenant/00-tenant-global.yaml)
-repo=$(yq -er '.global.bootstrap.github.repo' environments/tenant/00-tenant-global.yaml)
+tenant_config=$(python scripts/environment_config.py --scope tenant --require-values)
+org=$(jq -er '.global.bootstrap.github.org' <<<"$tenant_config")
+repo=$(jq -er '.global.bootstrap.github.repo' <<<"$tenant_config")
 gh_repo="$org/$repo"
 graph=00000003-0000-0000-c000-000000000000
 cloudpc=$(az ad sp show --id "$graph" \
@@ -126,13 +128,13 @@ federate_environment() {
 }
 
 for env in test prod; do
-  cfg="environments/$env/00-global.yaml"
-  sub=$(yq -er '.global.subscription_id' "$cfg")
+  cfg=$(python scripts/environment_config.py --scope "$env" --require-values)
+  sub=$(jq -er '.global.subscription_id' <<<"$cfg")
   az account set --subscription "$sub"
   for provider in Microsoft.Network Microsoft.Storage Microsoft.Compute Microsoft.DesktopVirtualization Microsoft.Insights Microsoft.OperationalInsights Microsoft.KeyVault; do
     az provider register --namespace "$provider" --wait
   done
-  name=$(yq -er '.global.bootstrap.oidc_app_display_name' "$cfg")
+  name=$(jq -er '.global.bootstrap.oidc_app_display_name' <<<"$cfg")
   app=$(az ad app create --display-name "$name" --query appId -o tsv)
   principal=$(az ad sp create --id "$app" --query id -o tsv)
   federate_environment "$app" "$env"
@@ -146,9 +148,9 @@ for env in test prod; do
   az role assignment create --assignee-object-id "$principal" \
     --assignee-principal-type ServicePrincipal --role "$role" --scope "/subscriptions/$sub"
 
-  rg=$(yq -er '.global.state_backend.resource_group_name' "$cfg")
-  account=$(yq -er '.global.state_backend.storage_account_name' "$cfg")
-  container=$(yq -er '.global.state_backend.container_name' "$cfg")
+  rg=$(jq -er '.global.state_backend.resource_group_name' <<<"$cfg")
+  account=$(jq -er '.global.state_backend.storage_account_name' <<<"$cfg")
+  container=$(jq -er '.global.state_backend.container_name' <<<"$cfg")
   state_id=$(az storage account show --resource-group "$rg" --name "$account" --query id -o tsv)
   az role assignment create --assignee-object-id "$principal" \
     --assignee-principal-type ServicePrincipal --role "Storage Blob Data Contributor" \
@@ -169,7 +171,8 @@ For dedicated AVD subscriptions in the same tenant, assign the Windows Virtual D
 ```bash
 avd_principal=$(az ad sp show --id 9cdead84-a844-4324-93f2-b2e6bb768d07 --query id -o tsv)
 for env in test prod; do
-  sub=$(yq -er '.global.subscription_id' "environments/$env/00-global.yaml")
+  cfg=$(python scripts/environment_config.py --scope "$env" --require-values)
+  sub=$(jq -er '.global.subscription_id' <<<"$cfg")
   az role assignment create --assignee-object-id "$avd_principal" \
     --assignee-principal-type ServicePrincipal \
     --role "Desktop Virtualization Power On Contributor" --scope "/subscriptions/$sub"
@@ -181,7 +184,8 @@ For optional power-management autoscale, assign `Desktop Virtualization Power On
 ### Configure GitHub environment protection
 
 ```bash
-reviewer=$(yq -er '.global.bootstrap.github.prod_reviewers[0]' environments/tenant/00-tenant-global.yaml)
+tenant_config=$(python scripts/environment_config.py --scope tenant --require-values)
+reviewer=$(jq -er '.global.bootstrap.github.prod_reviewers[0]' <<<"$tenant_config")
 reviewer_id=$(gh api "users/$reviewer" --jq .id)
 for env in test prod prod-apply test-plan prod-plan; do
   reviewers='[]'
@@ -209,9 +213,9 @@ In repository settings, ensure `prod-apply` requires reviewers and restrict both
 
 For tenant roots, create the `tenant` environment and run `bash bootstrap/02-setup-github-oidc.sh --target tenant -o "$org" -r "$repo"`. Set the reported `AZURE_TENANT_CLIENT_ID` repository variable. Assign its service principal Storage Blob Data Contributor on the production state container as shown above. Confirm your emergency access accounts and Conditional Access report-only mode before merging changes to `environments/tenant/00-identity-security/`.
 
-## B. Fill in the environment files
+## B. Populate central scope values
 
-Replace `__TENANT_...__`, `__TEST_...__`, and `__PROD_...__` tokens in their matching directories. `__TENANT_ID__` and `__COMPANY_CODE__` are shared constants. Use the same values wherever they appear.
+Populate entries in the matching ignored file under `config-values/`. Keep the source template tokens in Git. Use consistent values for the shared `__TENANT_ID__` and `__COMPANY_CODE__` entries. [Central scope values](../config-values/README.md)
 
 | Placeholder | File | Where to obtain the value |
 | --- | --- | --- |
@@ -236,15 +240,15 @@ Resolve the emergency account UPN placeholders and review the enabled tenant sta
 
 ## C. Roll out in three waves
 
-For cost alerts before workload testing, set the monitored mailbox in `global.contacts.budget_alert_emails` and set `global.platform_management.budgets.enabled: true` in the environment's `00-global.yaml`. Plan and apply **platform-ops** before enabling AVD or W365. The budget can run independently of the optional platform add-ons. An existing deployment identity needs the updated budget permissions from the custom role.
+For cost alerts before workload testing, set the budget alert mailbox in the scope values file and set `global.platform_management.budgets.enabled: true` in the environment's `00-global.yaml`. Plan and apply **platform-ops** before enabling AVD or W365. The budget can run independently of the optional platform add-ons. An existing deployment identity needs the updated budget permissions from the custom role.
 
 The default subscription budget is 500 monthly with actual-spend email alerts at 80% and 100%. Azure uses the subscription billing currency, so the default is EUR 500 on a euro-billed subscription. Budgets send notifications and Azure continues running resources after thresholds are reached. Review eligibility and cost visibility for the subscription before rollout. [Microsoft Cost Management budgets](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets).
 
-Before Wave 1, run `bash scripts/verify-live-readiness.sh` from the repository root. It checks Azure CLI 2.30.0 or later, Terraform 1.9.5 or later, and reports unresolved placeholders with their YAML paths for enabled stacks and their shared settings. Disabled feature templates may retain placeholders. Deployment discovery runs this same check before Terraform initialization and stops on unresolved enabled-scope values. Pass `test` to check just the test rollout and its shared tenant settings. Use `all` or omit the argument to check all scopes. This is a local check of tool versions and configuration values. Azure authentication and permissions are exercised by the first live plan. [Azure CLI OIDC minimum](https://github.com/Azure/login/blob/master/README.md).
+Before Wave 1, run `bash scripts/verify-live-readiness.sh` from the repository root. It checks Azure CLI 2.30.0 or later, Terraform 1.9.5 or later, and reports unresolved placeholders with their YAML paths for enabled stacks and their shared settings. Disabled feature templates may retain placeholders. Deployment jobs validate the merged scope and stop on unresolved enabled-scope values before Terraform initialization. Pass `test` to check just the test rollout and its shared tenant settings. Use `all` or omit the argument to check all scopes. This is a local check of tool versions and configuration values. Azure authentication and permissions are exercised by the first live plan. [Azure CLI OIDC minimum](https://github.com/Azure/login/blob/master/README.md).
 
 1. Enable the West Europe hub and spoke in `environments/test/01-network/`. Review address ranges and resolve each `hub_ref`. Merge and wait for both peerings and baseline subnet NSGs. Check diagnostic delivery if you set `diagnostic_workspace_id`. A subnet with `route_via_firewall: true` requires a local firewall or an enabled referenced hub firewall. Validate next hops and firewall policy before onboarding hosts.
 2. In `environments/test/06-avd/`, enable the test AVD host pool, app group and workspace together. Set a valid future UTC registration expiration and review start-on-connect and scaling permissions for the Azure Virtual Desktop service principal. For optional session hosts, supply a subnet reference and `session_hosts.image_source` with either the Compute Gallery image version resource ID (`type: gallery`) or complete Marketplace coordinates (`type: marketplace`). For FSLogix, supply a globally unique Premium Files account name, share identity settings, an endpoint subnet reference, and a linked private DNS zone ID. Verify DNS, SMB, share permissions, profile creation and login with a pilot account. In `environments/test/07-w365/`, enable W365 with a validated image and join configuration, then add the pilot group after checking the policy in Intune. Verify licensing, Cloud PC provisioning, and SSO.
-3. Repeat the rollout using the corresponding files in `environments/prod/`, with production IDs, CIDRs, and group assignments. Review the advisory PR plan and the intended changes in YAML. The `prod-apply` gate controls access to the production job, which plans against main and applies that saved plan. Confirm successful runs and smoke-test both regions before expanding access.
+3. Repeat the rollout using the corresponding files in `environments/prod/`, with production IDs, CIDRs, and group assignments. Review the credential-free PR checks and the intended changes in YAML. The `prod-apply` gate controls access to the production job, which plans against main and applies that saved plan. Confirm successful runs and smoke-test both regions before expanding access.
 
 ## D. Operate the platform
 

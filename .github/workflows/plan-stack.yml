@@ -1,26 +1,14 @@
-name: Plan Stack (PR preview)
-
-# Advisory plan-and-comment workflow for human PR review. Deliberately
-# NOT consumed by deploy-stack.yml's apply job - see docs/ci-cd-guide.md's
-# "Saved plan artifacts" section for why the real deploy always re-plans
-# fresh against main at merge time instead of reusing this PR-stage plan.
+name: Plan Stack (protected preview)
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "modules/**"
-      - "stacks/**"
-      - "environments/**"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-env:
-  TF_VERSION: "1.9.5"
-
 jobs:
   detect-changes:
+    if: github.ref_protected && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     outputs:
       plans: ${{ steps.detect.outputs.plans }}
@@ -32,71 +20,23 @@ jobs:
       - id: detect
         uses: ./.github/actions/resolve-matrices
         with:
-          base: ${{ github.event.pull_request.base.sha }}
+          environments: tenant
 
   plan:
     needs: detect-changes
     if: needs.detect-changes.outputs.plans != '[]'
-    permissions:
-      id-token: write
-      contents: read
-      pull-requests: write
-    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJson(needs.detect-changes.outputs.plans) }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-
-      - name: Azure login (OIDC, pull_request-scoped federated credential)
-        uses: ./.github/actions/login-environment
-        with:
-          environment: ${{ matrix.environment }}
-          client-id: ${{ vars[format('AZURE_{0}_CLIENT_ID', matrix.environment)] }}
-
-      - name: Generate backend config
-        run: bash scripts/generate-backend-config.sh "${{ matrix.environment }}"
-
-      - name: Terraform init
-        run: terraform init -backend-config="${{ github.workspace }}/environments/${{ matrix.environment }}.backend.hcl"
-        working-directory: ${{ matrix.stack }}
-
-      - name: Terraform plan
-        id: plan
-        run: terraform plan -no-color -input=false -var "environment=${{ matrix.environment }}"
-        working-directory: ${{ matrix.stack }}
-        continue-on-error: true
-
-      - name: Comment plan on PR
-        uses: actions/github-script@v7
-        env:
-          STACK: ${{ matrix.stack }}
-          ENVIRONMENT: ${{ matrix.environment }}
-          PLAN_STDOUT: ${{ steps.plan.outputs.stdout }}
-          PLAN_STDERR: ${{ steps.plan.outputs.stderr }}
-        with:
-          script: |
-            const output = `#### Terraform Plan Preview - \`${process.env.STACK}\` (${process.env.ENVIRONMENT})
-            \`\`\`
-            ${process.env.PLAN_STDOUT}
-            ${process.env.PLAN_STDERR}
-            \`\`\`
-            This is an advisory plan computed against this PR's merge preview.
-            The actual deploy re-plans fresh at merge time - see docs/ci-cd-guide.md.
-            `;
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: output
-            });
-
-      - name: Fail if plan failed
-        if: steps.plan.outcome == 'failure'
-        run: exit 1
+        request: ${{ fromJSON(needs.detect-changes.outputs.plans) }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: write
+      id-token: write
+    uses: ./.github/workflows/terraform-plan.yml
+    secrets: inherit
+    with:
+      scope: ${{ matrix.request.environment }}
+      stack: ${{ fromJSON('{"stacks/00-tenant-identity-sec":"00-tenant-identity-sec","stacks/01-tenant-intune-mgmt":"01-tenant-intune-mgmt","stacks/02-network":"02-network","stacks/03-platform-ops":"03-platform-ops","stacks/04-avd":"04-avd","stacks/05-w365":"05-w365"}')[matrix.request.stack] }}
+      drift: true

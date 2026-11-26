@@ -122,7 +122,7 @@ case "${1:-}" in
           stacks/05-w365/*|modules/domain-w365-policy/*|modules/mw-w365/*) domain=w365 ;;
           stacks/03-platform-ops/*|modules/core-logging-kv/*|modules/core-governance/*|modules/core-operations/*|modules/ai-foundry-secure/*|modules/github-vmss-runners/*) domain=platform-ops ;;
           environments/tenant/00-tenant-global.yaml|environments/tenant/00-identity-security/03-hybrid-identity.yaml) select_enabled test; select_enabled prod; continue ;;
-          scripts/environment_config.py|scripts/domain-matrix.sh|scripts/resolve-domain-runners.sh|scripts/runner-topology.jq|scripts/domain-state-moves.py|scripts/validate-domain-config.sh|scripts/validate-network-egress.py|scripts/ci-requirements.txt|.github/workflows/deploy-domains.yml|.github/workflows/domain-execute.yml) select_all; continue ;;
+          scripts/environment_config.py|scripts/scope_values.py|scripts/with-scope-values.sh|config-values/*|.github/actions/inject-scope-values/action.yml|scripts/domain-matrix.sh|scripts/resolve-domain-runners.sh|scripts/runner-topology.jq|scripts/domain-state-moves.py|scripts/validate-domain-config.sh|scripts/validate-network-egress.py|scripts/ci-requirements.txt|.github/workflows/deploy-domains.yml|.github/workflows/domain-execute.yml) select_all; continue ;;
           *) continue ;;
         esac
         if [[ "$path" == environments/* ]]; then

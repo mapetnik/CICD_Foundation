@@ -60,26 +60,28 @@ source "./scripts/verify-live-readiness.sh" test
 
 class DriftWorkflowTest(unittest.TestCase):
     def test_drift_warns_and_plan_error_fails(self):
-        workflow = yaml.safe_load((ROOT / ".github/workflows/drift-detection.yml").read_text(encoding="utf-8"))
-        check = next(step["run"] for step in workflow["jobs"]["drift"]["steps"] if step.get("name") == "Plan and report drift")
+        workflow = yaml.safe_load((ROOT / ".github/workflows/terraform-plan.yml").read_text(encoding="utf-8"))
+        check = next(step["run"] for step in workflow["jobs"]["execute"]["steps"] if step.get("name") == "Execute Terraform plan")
         for code, expected in ((0, ""), (2, "::warning::"), (1, "::error::")):
             with self.subTest(code=code), tempfile.TemporaryDirectory() as temp:
                 summary = (Path(temp) / "summary").as_posix()
                 result = subprocess.run(
-                    [BASH, "-c", 'terraform() { return "$MOCK_EXIT"; }\n' + check],
-                    env=dict(os.environ, MOCK_EXIT=str(code), STACK="stacks/02-network", SCOPE="test", GITHUB_STEP_SUMMARY=summary),
+                    [BASH, "-c", 'bash() { return "$MOCK_EXIT"; }\n' + check],
+                    env=dict(os.environ, MOCK_EXIT=str(code), MODE="drift", STACK="02-network", SCOPE="test", GITHUB_STEP_SUMMARY=summary),
                     text=True, capture_output=True,
                 )
                 self.assertEqual(result.returncode, 1 if code == 1 else 0)
                 self.assertIn(expected, result.stdout)
-                self.assertIn("test / stacks/02-network", Path(summary).read_text(encoding="utf-8"))
+                self.assertIn("test / 02-network", Path(summary).read_text(encoding="utf-8"))
 
 class BackendBootstrapTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        for name in ("scripts/bootstrap-azure-backend.sh", "bootstrap/01-setup-azure-backend.sh"):
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        for name in ("scripts/bootstrap-azure-backend.sh", "bootstrap/01-setup-azure-backend.sh",
+                     "scripts/environment_config.py", "scripts/scope_values.py"):
             target = self.root / name
             target.parent.mkdir(exist_ok=True)
             shutil.copy(ROOT / name, target)
@@ -87,15 +89,27 @@ class BackendBootstrapTest(unittest.TestCase):
         config.parent.mkdir(parents=True)
         self.tenant = "00000000-0000-0000-0000-000000000001"
         config.write_text(yaml.safe_dump({"global": {
-            "tenant_id": self.tenant,
-            "subscription_id": "00000000-0000-0000-0000-000000000002",
+            "environment": "test",
+            "tenant_id": "__TENANT_ID__",
+            "company_code": "__COMPANY_CODE__",
+            "subscription_id": "__TEST_SUBSCRIPTION_ID__",
             "location": "westeurope",
             "state_backend": {
-                "resource_group_name": "rg-example-tfstate-test",
-                "storage_account_name": "stexampletfstatetest",
-                "container_name": "tfstate",
+                "resource_group_name": "__TEST_STATE_RG_NAME__",
+                "storage_account_name": "__TEST_STATE_STORAGE_ACCOUNT__",
+                "container_name": "__TEST_STATE_CONTAINER_NAME__",
             },
         }}), encoding="utf-8")
+        values = self.root / "config-values" / "test.yaml"
+        values.parent.mkdir()
+        values.write_text(yaml.safe_dump({"schema_version": 1, "scope": "test", "values": {
+            "__TENANT_ID__": self.tenant,
+            "__COMPANY_CODE__": "example",
+            "__TEST_SUBSCRIPTION_ID__": "00000000-0000-0000-0000-000000000002",
+            "__TEST_STATE_RG_NAME__": "rg-example-tfstate-test",
+            "__TEST_STATE_STORAGE_ACCOUNT__": "stexampletfstatetest",
+            "__TEST_STATE_CONTAINER_NAME__": "tfstate",
+        }}), encoding="ascii")
 
     def invoke(self, prefix):
         shell = """
@@ -131,10 +145,12 @@ class DeploymentGateTest(unittest.TestCase):
         workflow = yaml.safe_load((ROOT / ".github/workflows/deploy-domains.yml").read_text(encoding="utf-8"))
         jobs = workflow["jobs"]
         steps = jobs["discover"]["steps"]
-        check = next(index for index, step in enumerate(steps) if step.get("run") == "bash scripts/verify-live-readiness.sh")
+        check = next(index for index, step in enumerate(steps) if step.get("run") == "bash scripts/validate-domain-config.sh")
         matrix = next(index for index, step in enumerate(steps) if step.get("id") == "matrix")
         self.assertLess(check, matrix)
         self.assertFalse(steps[check].get("continue-on-error", False))
+        login = (ROOT / ".github/actions/login-environment/action.yml").read_text(encoding="ascii")
+        self.assertLess(login.index("validate-domain-config.sh --scope"), login.index("uses: azure/login@"))
         self.assertIn("discover", jobs["apply-tier1"]["needs"])
         sequence = ("tenant-foundation", "apply-tier1", "apply-platform-ops", "apply-avd", "apply-w365")
         for previous, current in zip(sequence, sequence[1:]):

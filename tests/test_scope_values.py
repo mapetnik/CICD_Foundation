@@ -1,0 +1,171 @@
+from hashlib import sha256
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from environment_config import load_config
+from scope_values import SCOPES, inventory, load_scope, load_values, security_gate
+
+
+class ScopeValuesTest(unittest.TestCase):
+    def test_inventory_and_source_immutability(self):
+        files = sorted((ROOT / "environments").rglob("*.yaml"))
+        self.assertEqual(len(files), 105)
+        snapshot = {file: sha256(file.read_bytes()).digest() for file in files}
+        markdown = (ROOT / "docs/placeholder-inventory.md").read_text(encoding="ascii")
+        for scope, count in zip(SCOPES, (16, 35, 30), strict=True):
+            with self.subTest(scope=scope):
+                expected = inventory(load_config(ROOT / "environments" / scope))
+                self.assertEqual(len(expected), count)
+                documented = set(re.findall(
+                    rf"^\| `([^\x60]+)` \| `environments/{scope}/", markdown, re.M,
+                ))
+                self.assertEqual(documented, expected)
+                example = ROOT / "config-values" / f"{scope}.yaml.example"
+                values = load_values(example, scope, expected)
+                self.assertTrue(all(value == "" for value in values.values()))
+                if scope == "tenant":
+                    with self.assertRaisesRegex(ValueError, "break_glass_accounts"):
+                        load_scope(ROOT, scope, example)
+                    values["__TENANT_BREAK_GLASS_PRIMARY_UPN__"] = "primary@example.org"
+                    values["__TENANT_BREAK_GLASS_SECONDARY_UPN__"] = "secondary@example.org"
+                resolved_file = self.root / f"{scope}.yaml"
+                resolved_file.write_text(yaml.safe_dump({
+                    "schema_version": 1, "scope": scope, "values": values,
+                }), encoding="ascii")
+                self.assertEqual(load_scope(ROOT, scope, resolved_file)["global"]["environment"], scope)
+        self.assertEqual(snapshot, {file: sha256(file.read_bytes()).digest() for file in files})
+        self.assertEqual(subprocess.check_output(
+            ["git", "diff", "HEAD", "--name-only", "--", "environments"], cwd=ROOT,
+        ), b"")
+
+    def test_values_files_are_ignored_and_untracked(self):
+        names = subprocess.check_output(
+            ["git", "ls-files", "config-values/"], cwd=ROOT, text=True,
+        ).splitlines()
+        self.assertEqual(set(names), {"config-values/README.md", *(
+            f"config-values/{scope}.yaml.example" for scope in SCOPES
+        )})
+        for scope in SCOPES:
+            subprocess.run(["git", "check-ignore", "-q", f"config-values/{scope}.yaml"], cwd=ROOT, check=True)
+        security_gate(ROOT)
+
+    def test_gate_reads_index_and_working_tree_without_echoing_identifiers(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q", directory], check=True)
+            path = root / "configuration.yaml"
+            path.write_text("tenant_id: __TENANT_ID__\n", encoding="ascii")
+            subprocess.run(["git", "add", path.name], cwd=root, check=True)
+            identifier = "01234567-0123-0123-0123-0123456789ab"
+            path.write_text(f"tenant_id: {identifier}\n", encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "configuration.yaml: literal") as first:
+                security_gate(root)
+            self.assertNotIn(identifier, str(first.exception))
+            subprocess.run(["git", "add", path.name], cwd=root, check=True)
+            path.write_text("tenant_id: __TENANT_ID__\n", encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "configuration.yaml: literal"):
+                security_gate(root)
+            values = root / "config-values" / "test.yaml"
+            values.parent.mkdir()
+            values.touch()
+            subprocess.run(["git", "add", values.relative_to(root)], cwd=root, check=True)
+            with self.assertRaisesRegex(ValueError, "operator values file is tracked"):
+                security_gate(root)
+
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.templates = self.root / "environments" / "test"
+        self.templates.mkdir(parents=True)
+        self.source = self.templates / "01.yaml"
+        self.source.write_text(
+            "global: {environment: test}\n"
+            "resource: {enabled: true, count: __TEST_COUNT__, audit: __TEST_AUDIT__}\n",
+            encoding="ascii",
+        )
+        (self.templates / "02.yaml").write_text(
+            "resource: {label: __TEST_LABEL__}\n"
+            "dormant: {enabled: false, label: prefix-__TEST_LABEL__}\n",
+            encoding="ascii",
+        )
+        self.file = self.root / "file.yaml"
+        self.document = {
+            "schema_version": 1, "scope": "test",
+            "values": {"__TEST_COUNT__": 3, "__TEST_AUDIT__": False, "__TEST_LABEL__": "sample"},
+        }
+
+    def resolve(self):
+        self.file.write_text(yaml.safe_dump(self.document), encoding="ascii")
+        return load_scope(self.root, "test", self.file)
+
+    def test_post_merge_scalar_types_and_whole_token_matching(self):
+        first = self.resolve()
+        self.assertEqual(first, self.resolve())
+        self.assertIs(type(first["resource"]["count"]), int)
+        self.assertIs(first["resource"]["audit"], False)
+        self.assertEqual(first["resource"]["label"], "sample")
+        self.assertEqual(first["dormant"]["label"], "prefix-__TEST_LABEL__")
+
+    def test_cross_scope_key_wrong_header_unknown_and_empty_input(self):
+        self.document["scope"] = "prod"
+        with self.assertRaisesRegex(ValueError, "invalid schema_version, scope"):
+            self.resolve()
+        self.document["scope"] = "test"
+        for unexpected in ("__PROD_COUNT__", "__TEST_UNKNOWN__"):
+            self.document["values"][unexpected] = 5
+            with self.assertRaisesRegex(ValueError, "unknown or cross-scope"):
+                self.resolve()
+            del self.document["values"][unexpected]
+        self.document["values"]["__TEST_LABEL__"] = ""
+        with self.assertRaisesRegex(ValueError, r"test .*02\.yaml resource\.label: unresolved"):
+            self.resolve()
+        del self.document["values"]["__TEST_LABEL__"]
+        with self.assertRaisesRegex(ValueError, r"test .*02\.yaml resource\.label: missing"):
+            self.resolve()
+
+    def test_duplicate_yaml_and_duplicate_merged_leaf(self):
+        self.file.write_text(yaml.safe_dump(self.document) + "  __TEST_LABEL__: other\n", encoding="ascii")
+        with self.assertRaisesRegex(ValueError, "invalid YAML or duplicate key"):
+            load_scope(self.root, "test", self.file)
+        self.file.unlink()
+        extra = self.templates / "03.yaml"
+        extra.write_text("resource: {count: 5}\n", encoding="ascii")
+        with self.assertRaisesRegex(ValueError, r"03\.yaml: duplicate configuration path resource\.count"):
+            load_scope(self.root, "test", self.file)
+        extra.write_text("resource: {count: 5, count: 6}\n", encoding="ascii")
+        with self.assertRaisesRegex(ValueError, "duplicate YAML key"):
+            load_scope(self.root, "test", self.file)
+
+    def test_partial_active_token_and_secret_material_fail(self):
+        path = self.templates / "02.yaml"
+        original = path.read_text(encoding="ascii")
+        path.write_text(original.replace("label: __TEST_LABEL__", "label: prefix-__TEST_LABEL__"), encoding="ascii")
+        with self.assertRaisesRegex(ValueError, r"02\.yaml resource\.label: unresolved"):
+            self.resolve()
+        path.write_text(original, encoding="ascii")
+        material = "-----BEGIN PRIVATE KEY-----"
+        self.document["values"]["__TEST_LABEL__"] = material
+        with self.assertRaisesRegex(ValueError, r"values\.__TEST_LABEL__") as error:
+            self.resolve()
+        self.assertNotIn(material, str(error.exception))
+
+    def test_file_variable_precedence_and_no_fallback(self):
+        self.resolve()
+        with patch.dict("os.environ", {"CONFIG_VALUES_TEST_FILE": str(self.file)}):
+            self.assertEqual(load_scope(self.root, "test")["resource"]["label"], "sample")
+        with patch.dict("os.environ", {"CONFIG_VALUES_TEST_FILE": "", "CONFIG_VALUES_PROD_FILE": str(self.file)}):
+            self.assertEqual(load_scope(self.root, "test")["resource"]["label"], "__TEST_LABEL__")
+            with self.assertRaisesRegex(ValueError, "required values file is missing"):
+                load_scope(self.root, "test", require_values=True)

@@ -2,6 +2,7 @@
 
 from ipaddress import ip_address, ip_network
 from itertools import combinations
+import json
 import re
 import sys
 from urllib.parse import urlsplit
@@ -287,7 +288,7 @@ def validate_spoke(spoke, region, hubs):
 
 
 def main(path):
-    document = load_config(path)
+    document = json.load(sys.stdin) if path == "-" else load_config(path)
     network = document["network"]
     groups = network.get("security_groups", {})
     regional_tables = network.get("route_tables", {})

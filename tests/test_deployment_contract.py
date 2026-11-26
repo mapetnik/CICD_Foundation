@@ -1,0 +1,124 @@
+from copy import deepcopy
+from datetime import datetime, timezone
+from pathlib import Path
+import re
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+
+import hcl2
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from deployment_contract import STACKS, binding, check_terraform
+from plan_manifest import strict_json, validate_manifest
+
+
+class DeploymentContractTest(unittest.TestCase):
+    def test_all_bindings_and_root_backend_keys(self):
+        roots = ROOT / "stacks"
+        self.assertEqual({path.name for path in roots.iterdir() if path.is_dir()}, set(STACKS))
+        expected = {
+            ("tenant", "00-tenant-identity-sec"): ("prod", "00-tenant-identity-sec.tfstate"),
+            ("tenant", "01-tenant-intune-mgmt"): ("prod", "01-tenant-intune-mgmt.tfstate"),
+        }
+        for stack, key in {
+            "02-network": "network", "03-platform-ops": "platform-ops",
+            "04-avd": "avd", "05-w365": "w365",
+        }.items():
+            expected["prod", stack] = ("prod", f"greenfield/{key}.tfstate")
+            expected["test", stack] = ("test", f"greenfield/test/{key}.tfstate")
+        for scope in ("tenant", "test", "prod", "unknown"):
+            for stack in (*STACKS, "unknown"):
+                if (scope, stack) in expected:
+                    self.assertEqual(binding(scope, stack), expected[scope, stack])
+                else:
+                    with self.assertRaises(ValueError):
+                        binding(scope, stack)
+        for stack in STACKS:
+            config = "\n".join(path.read_text(encoding="ascii") for path in (roots / stack).glob("*.tf"))
+            keys = re.findall(r'backend "azurerm"\s*\{[^}]*\bkey\s*=\s*"([^"]+)"', config)
+            self.assertEqual(keys, [expected["tenant" if stack in STACKS[:2] else "prod", stack][1]])
+
+    def test_version_guard(self):
+        with patch.object(subprocess, "check_output", return_value=b'{"terraform_version":"1.9.5"}'):
+            self.assertEqual(check_terraform("terraform")["terraform_version"], "1.9.5")
+        with patch.object(subprocess, "check_output", return_value=b'{"terraform_version":"1.9.6"}'):
+            with self.assertRaisesRegex(ValueError, "1.9.5"):
+                check_terraform("terraform")
+
+    def test_provider_lockfiles_cover_existing_selections(self):
+        expected = {
+            STACKS[0]: {"hashicorp/azuread": "3.10.0"},
+            STACKS[1]: {"hashicorp/local": "2.9.1", "hashicorp/null": "3.3.2", "microsoft/msgraph": "0.6.0"},
+            STACKS[2]: {"hashicorp/azurerm": "4.81.0"},
+            STACKS[3]: {"hashicorp/azurerm": "4.81.0"},
+            STACKS[4]: {"hashicorp/azurerm": "4.81.0", "hashicorp/random": "3.9.1"},
+            STACKS[5]: {"hashicorp/azurerm": "4.81.0", "microsoft/msgraph": "0.6.0"},
+        }
+        for stack, versions in expected.items():
+            with self.subTest(stack=stack):
+                with (ROOT / "stacks" / stack / ".terraform.lock.hcl").open(encoding="ascii") as lockfile:
+                    providers = hcl2.load(lockfile)["provider"]
+                actual = {}
+                for block in providers:
+                    for address, selection in block.items():
+                        actual[address.removeprefix("registry.terraform.io/")] = selection["version"]
+                        self.assertGreaterEqual(sum(h.startswith("h1:") for h in selection["hashes"]), 2)
+                        self.assertTrue(any(h.startswith("zh:") for h in selection["hashes"]))
+                self.assertEqual(actual, versions)
+
+
+class ManifestTest(unittest.TestCase):
+    now = datetime(2026, 1, 1, 12, tzinfo=timezone.utc)
+
+    def setUp(self):
+        backend = {
+            "subscription_id": "00000000-0000-0000-0000-000000000001",
+            "storage_account_name": "examplestate", "resource_group_name": "rg-state",
+            "container_name": "state", "key": "greenfield/avd.tfstate",
+        }
+        state = {"backend": backend, "lineage": "00000000-0000-0000-0000-000000000002",
+                 "serial": 0, "content_sha256": "a" * 64, "captured_at": "2026-01-01T11:59:00Z"}
+        self.manifest = {
+            "schema_version": 1, "repository_id": 1, "repository_owner_id": 2,
+            "run_id": 3, "run_attempt": 1, "repository": "org/repo",
+            "workflow_ref": "org/repo/.github/workflows/deploy-stack.yml@refs/heads/main",
+            "job_workflow_ref": "org/repo/.github/workflows/terraform-plan.yml@refs/heads/main",
+            "workflow_sha": "a" * 40, "job_workflow_sha": "b" * 40, "commit_sha": "a" * 40,
+            "scope": "prod", "stack": "04-avd", "environment": "prod-plan",
+            "terraform_version": "1.9.5", "runner_platform": "linux_amd64",
+            "runner_image": "private-linux", "region": "all", "component": "all", "backend": backend,
+            "providers": {"registry.terraform.io/hashicorp/azurerm": "4.81.0"},
+            "lockfile_sha256": "a" * 64, "config_sha256": "b" * 64, "plan_sha256": "c" * 64,
+            "state": state, "dependencies": {"02-network": dict(
+                state, backend=dict(backend, key="greenfield/network.tfstate"))},
+            "created_at": "2026-01-01T12:00:00Z", "expires_at": "2026-01-01T13:00:00Z",
+        }
+
+    def test_valid_manifest(self):
+        self.assertEqual(validate_manifest(self.manifest, now=self.now), self.manifest)
+
+    def test_invalid_context_and_lifetime(self):
+        for key, replacement in {
+            "schema_version": True, "scope": "test", "environment": "prod-apply",
+            "run_attempt": 2, "terraform_version": "1.9.6", "plan_sha256": "",
+            "expires_at": "2026-01-01T12:00:00Z", "providers": {},
+        }.items():
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                validate_manifest(dict(self.manifest, **{key: replacement}), now=self.now)
+
+    def test_invalid_fingerprints_and_unknown_fields(self):
+        invalid = deepcopy(self.manifest)
+        invalid["dependencies"]["02-network"]["backend"]["key"] = "greenfield/test/network.tfstate"
+        with self.assertRaises(ValueError):
+            validate_manifest(invalid, now=self.now)
+        invalid = deepcopy(self.manifest)
+        invalid["state"]["state_bytes"] = "unexpected"
+        with self.assertRaises(ValueError):
+            validate_manifest(invalid, now=self.now)
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            strict_json('{"state":{"serial":0,"serial":1}}')

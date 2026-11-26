@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+scope="${1:?Select a scope}"
+shift
+
+if [[ "$#" -lt 2 || "$2" != "$scope" ]]; then
+  echo "Use the coordinated GitHub Terraform workflow with a matching scope." >&2
+  exit 2
+fi
+
+case "$1" in
+  claims|verify|plan|drift|apply) ;;
+  *) echo "Only the coordinated Terraform runtime is supported." >&2; exit 2 ;;
+esac
+
+bash "$root/scripts/validate-domain-config.sh" --scope "$scope" >&2
+TF_VAR_resolved_scope_json=$(python "$root/scripts/environment_config.py" --scope "$scope" --require-values)
+export TF_VAR_resolved_scope_json
+if [[ "$scope" != tenant ]]; then
+  bash "$root/scripts/check-go-live-readiness.sh" --scope tenant --require-values >&2
+  TF_VAR_resolved_tenant_json=$(python "$root/scripts/environment_config.py" --scope tenant --require-values |
+    jq -c '{tenant, stacks: {tenant_identity_sec: {identity: .stacks.tenant_identity_sec.identity}}}')
+  export TF_VAR_resolved_tenant_json
+fi
+exec python "$root/scripts/secure_rollout.py" "$@"

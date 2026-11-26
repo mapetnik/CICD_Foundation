@@ -7,7 +7,7 @@ import re
 
 import yaml
 
-from environment_config import load_config
+from scope_values import load_scope
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -142,7 +142,7 @@ def resolve(root, scope, stack, region, component):
         return []
     if not re.fullmatch(r"[a-z0-9_.-]+", component):
         raise ValueError("Invalid component selector")
-    config = load_config(root / "environments" / scope)
+    config = load_scope(root, scope)
     if config["global"]["environment"] != scope:
         raise ValueError("The selected YAML scope does not match")
     matches = []

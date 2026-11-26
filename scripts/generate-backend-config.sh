@@ -3,7 +3,7 @@
 # generate-backend-config.sh
 #
 # Generates a Terraform `-backend-config` file from the `global.state_backend` section of
-# <environment>/00-global.yaml (prod for tenant), so that per-project backend.tf files can
+# merged environment configuration (prod for tenant), so that per-project backend.tf files can
 # use PARTIAL backend configuration (only the literal, project-specific
 # `key` + `use_oidc`) while the shared resource_group_name/
 # storage_account_name/container_name live in the environment parameter files
@@ -20,9 +20,7 @@
 #   ./scripts/generate-backend-config.sh <environment>
 #   terraform init -backend-config=../../environments/<environment>.backend.hcl
 #
-# Requires: yq (https://github.com/mikefarah/yq) - preinstalled on
-# GitHub-hosted ubuntu-latest runners; install locally via
-# `brew install yq` / `snap install yq` / `go install github.com/mikefarah/yq/v4@latest`.
+# Requires Python with PyYAML and jq.
 
 set -euo pipefail
 
@@ -37,38 +35,29 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 case "$ENVIRONMENT" in
-  tenant) CONFIG_FILE="${REPO_ROOT}/environments/prod/00-global.yaml" ;;
-  test|prod) CONFIG_FILE="${REPO_ROOT}/environments/$ENVIRONMENT/00-global.yaml" ;;
+  tenant) backend_scope=prod ;;
+  test|prod) backend_scope="$ENVIRONMENT" ;;
   *) echo "Unknown environment: $ENVIRONMENT" >&2; exit 1 ;;
 esac
 OUTPUT_FILE="${REPO_ROOT}/environments/${ENVIRONMENT}.backend.hcl"
 
-if [[ ! -f "${CONFIG_FILE}" ]]; then
-  echo "ERROR: ${CONFIG_FILE} not found." >&2
-  exit 1
-fi
-
-if ! command -v yq &> /dev/null; then
-  echo "ERROR: yq is required but not installed. See https://github.com/mikefarah/yq#install" >&2
-  exit 1
-fi
-
-echo "==> Reading state backend config from ${CONFIG_FILE}..."
-
-RESOURCE_GROUP_NAME=$(yq -e -r '.global.state_backend.resource_group_name' "${CONFIG_FILE}")
-STORAGE_ACCOUNT_NAME=$(yq -e -r '.global.state_backend.storage_account_name' "${CONFIG_FILE}")
-CONTAINER_NAME=$(yq -e -r '.global.state_backend.container_name' "${CONFIG_FILE}")
+python "${SCRIPT_DIR}/scope_values.py" --security-gate
+backend=$(python "${SCRIPT_DIR}/environment_config.py" --scope "$backend_scope" --require-values)
+RESOURCE_GROUP_NAME=$(jq -er '.global.state_backend.resource_group_name' <<<"$backend")
+STORAGE_ACCOUNT_NAME=$(jq -er '.global.state_backend.storage_account_name' <<<"$backend")
+CONTAINER_NAME=$(jq -er '.global.state_backend.container_name' <<<"$backend")
 
 for value in "$RESOURCE_GROUP_NAME" "$STORAGE_ACCOUNT_NAME" "$CONTAINER_NAME"; do
-  if [[ -z "$value" || "$value" == *__* ]]; then
-    echo "Resolve the central state_backend placeholders in ${CONFIG_FILE#"$REPO_ROOT/"} before Terraform initialization." >&2
+  if [[ ! "$value" =~ ^[a-zA-Z0-9_.()-]+$ || "$value" == *__* ]]; then
+    echo "Resolve the central state_backend placeholders in config-values/$backend_scope.yaml before Terraform initialization." >&2
     exit 1
   fi
 done
 
+umask 077
 cat > "${OUTPUT_FILE}" <<EOF
 # GENERATED FILE - do not edit by hand.
-# Produced by scripts/generate-backend-config.sh from ${CONFIG_FILE#"$REPO_ROOT/"}
+# Produced by scripts/generate-backend-config.sh from config-values/$backend_scope.yaml
 resource_group_name  = "${RESOURCE_GROUP_NAME}"
 storage_account_name = "${STORAGE_ACCOUNT_NAME}"
 container_name        = "${CONTAINER_NAME}"

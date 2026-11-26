@@ -1,0 +1,246 @@
+"""Offline fault injection at the existing backend and native command boundaries."""
+
+from datetime import datetime, timedelta, timezone
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import test_runtime_validation as fixture
+from deployment_contract import binding
+import secure_rollout
+from state_fingerprint import read_fingerprint
+from state_integrity_guard import CONTROLS, require_apply_controls
+
+
+STACK = "02-network"
+BACKEND = dict(fixture.BACKEND, key=binding("test", STACK)[1])
+CLIENT = "00000000-0000-0000-0000-000000000011"
+
+
+def stamp(instant):
+    return instant.isoformat().replace("+00:00", "Z")
+
+
+class BlobSimulation:
+    def __init__(self):
+        self.state = json.loads(fixture.STATE)
+        self.etag = "fixture-1"
+        self.version = "v1"
+        self.lease = False
+        self.failure = None
+        self.mutations = []
+        self.denied = []
+
+    def cli(self, args, **_):
+        operation = args[3]
+        if args[args.index("--name") + 1] != BACKEND["key"] or operation not in {"show", "download"}:
+            raise AssertionError("Unexpected Azure CLI operation")
+        if self.failure is not None:
+            if self.failure == "unavailable":
+                raise subprocess.TimeoutExpired(args, 30)
+            return subprocess.CompletedProcess(args, 1, b"", self.failure.encode())
+        body = json.dumps(self.state).encode()
+        response = {}
+        if operation == "download":
+            assert args[args.index("--if-match") + 1] == self.etag
+            Path(args[args.index("--file") + 1]).write_bytes(body)
+        else:
+            response = {"versionId": self.version, "properties": {
+                "etag": self.etag, "contentLength": len(body),
+                "lease": {"status": "locked" if self.lease else "unlocked", "state": "available"},
+            }}
+        return subprocess.CompletedProcess(args, 0, json.dumps(response).encode(), b"")
+
+    def external_attempt(self, operation):
+        # An explicit assumption of the approved Azure enforcement model.
+        self.denied.append(operation)
+        return False
+
+
+class StateIntegrityGuardTest(unittest.TestCase):
+    def setUp(self):
+        self.now = datetime.now(timezone.utc)
+        self.blob = BlobSimulation()
+        self.manifest = {
+            "scope": "test", "stack": STACK, "backend": BACKEND, "repository_id": 11,
+            "commit_sha": "a" * 40,
+            "state": read_fingerprint(BACKEND, invoke=self.blob.cli), "dependencies": {},
+        }
+        self.approval = {name: self.manifest[name] for name in (
+            "scope", "stack", "backend", "repository_id", "commit_sha", "dependencies",
+        )}
+        self.approval.update(approval_id="CHANGE-123", apply_client_id=CLIENT, environment="test",
+                             controls=dict.fromkeys(CONTROLS, True),
+                             reviewed_at=stamp(self.now - timedelta(minutes=1)),
+                             expires_at=stamp(self.now + timedelta(minutes=30)))
+
+    def exercise(self, *, prepare=None, native=None, approved=True, mode="apply"):
+        self.stages = []
+        observations = 0
+        with TemporaryDirectory() as folder:
+            directory = Path(folder)
+            permit = json.dumps({STACK: self.approval}) if approved else ""
+            env = {
+                "SECURE_ROLE": "apply", "STATE_INTEGRITY_APPROVALS": permit,
+                "EXPECTED_ROLE_CLIENT_ID": CLIENT, "ARM_CLIENT_ID": CLIENT, "ARM_TENANT_ID": "fixture",
+                "ACTIONS_ID_TOKEN_REQUEST_URL": "https://fixture.invalid",
+                "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "mock",
+            }
+
+            def verified(*_):
+                (directory / "backend.json").write_bytes(fixture.metadata(key=BACKEND["key"]))
+                return self.manifest
+
+            def state(*_, **__):
+                nonlocal observations
+                observations += 1
+                self.stages.append(f"snapshot-{observations}")
+                if prepare:
+                    prepare(observations)
+                return {"state": read_fingerprint(BACKEND, invoke=self.blob.cli), "dependencies": {}}
+
+            def command(argv, **kwargs):
+                if argv[0] == "bash":
+                    return subprocess.CompletedProcess(argv, 0, b"", b"")
+                self.assertEqual(argv[0], "terraform")
+                operation = argv[2]
+                self.assertIn(operation, {"init", "version", "apply", "plan"})
+                self.stages.append(operation)
+                if operation == "plan":
+                    self.assertIn("-lock=false", argv)
+                if operation == "init":
+                    self.assertIn("-backend=false", argv)
+                    self.assertFalse((directory / "terraform-data" / "terraform.tfstate").exists())
+                if operation == "apply":
+                    self.assertIn("-lock=true", argv)
+                    self.assertIn("-lock-timeout=0s", argv)
+                    if native:
+                        native()
+                return subprocess.CompletedProcess(argv, 0, b'{"provider_selections":{}}', b"")
+
+            argv = ["secure_rollout", mode, "test", STACK, "all", "all", folder, "--artifact-id", "1"]
+            with patch.dict(os.environ, env, clear=True), patch.object(sys, "argv", argv), patch.multiple(
+                secure_rollout, download=lambda *_: None, verify_payload=verified, command=command,
+                context=lambda *_: ({"backend": BACKEND, "stack": STACK, "providers": {}}, {}, []),
+                require_identity=lambda *_: self.stages.append("azure-account"),
+                snapshot=state, check_terraform=lambda *_: None,
+            ):
+                return secure_rollout.main()
+
+    def test_missing_or_wrong_approval_blocks_before_azure_login(self):
+        self.assertEqual(self.exercise(approved=False, mode="verify"), 1)
+        self.assertEqual(self.stages, [])
+        for field, value in (
+            ("backend", dict(BACKEND, key="unexpected")), ("apply_client_id", "wrong"),
+            ("repository_id", 12), ("commit_sha", "b" * 40), ("environment", "prod-apply"),
+            ("dependencies", {"02-network": BACKEND}), ("controls", {}),
+            ("expires_at", stamp(self.now - timedelta(seconds=30))),
+        ):
+            with self.subTest(field=field):
+                record = dict(self.approval, **{field: value})
+                with self.assertRaisesRegex(ValueError, "Azure write-exclusion approval"):
+                    require_apply_controls(self.manifest, json.dumps({STACK: record}), CLIENT, now=self.now)
+
+    def test_missing_before_init_does_not_recreate_state(self):
+        self.blob.failure = "missing"
+        self.assertEqual(self.exercise(), 1)
+        self.assertEqual(self.stages, ["azure-account", "snapshot-1"])
+        self.assertEqual(self.blob.mutations, [])
+
+    def test_unreadable_or_unavailable_during_preparation_stops_before_apply(self):
+        for failure in ("unreadable", "unavailable"):
+            with self.subTest(failure=failure):
+                self.blob.failure = None
+                def fault(number):
+                    if number == 2:
+                        self.blob.failure = failure
+                self.assertEqual(self.exercise(prepare=fault), 1)
+                self.assertEqual(self.stages[-3:], ["init", "version", "snapshot-2"])
+                self.assertEqual(self.blob.mutations, [])
+
+    def test_final_validation_detects_all_replaced_generations_and_existing_lease(self):
+        for fault in ("deleted", "recreated", "same-lineage-serial", "lineage", "serial", "etag", "version", "lease"):
+            with self.subTest(fault=fault):
+                self.setUp()
+
+                def change(number):
+                    if number != 3:
+                        return
+                    if fault == "deleted":
+                        self.blob.failure = "missing"
+                    if fault in {"recreated", "same-lineage-serial"}:
+                        self.blob.state["outputs"] = {"other": True}
+                    if fault == "lineage":
+                        self.blob.state["lineage"] = "00000000-0000-0000-0000-000000000099"
+                    if fault == "serial":
+                        self.blob.state["serial"] += 1
+                    if fault in {"recreated", "etag"}:
+                        self.blob.etag = "new"
+                    if fault in {"recreated", "version"}:
+                        self.blob.version = "new"
+                    if fault == "lease":
+                        self.blob.lease = True
+
+                self.assertEqual(self.exercise(prepare=change), 1)
+                self.assertEqual(self.stages[-1], "snapshot-3")
+                self.assertNotIn("apply", self.stages)
+                self.assertEqual(self.blob.mutations, [])
+
+    def test_approval_expiry_at_final_read_prevents_native_apply(self):
+        def expire(number):
+            if number == 3:
+                self.approval["expires_at"] = stamp(self.now - timedelta(seconds=1))
+                os.environ["STATE_INTEGRITY_APPROVALS"] = json.dumps({STACK: self.approval})
+        self.assertEqual(self.exercise(prepare=expire), 1)
+        self.assertEqual(self.stages[-1], "snapshot-3")
+        self.assertEqual(self.blob.mutations, [])
+
+    def test_native_boundary_models_external_delete_and_overwrite_denial(self):
+        def native():
+            self.assertEqual(self.stages[-2:], ["snapshot-3", "apply"])
+            for action in ("delete", "overwrite", "break"):
+                self.assertFalse(self.blob.external_attempt(action))
+            self.blob.mutations.extend(["native-acquire", "native-release"])
+        self.assertEqual(self.exercise(native=native), 0)
+        self.assertEqual(self.blob.denied, ["delete", "overwrite", "break"])
+        self.assertEqual(self.blob.mutations, ["native-acquire", "native-release"])
+
+    def test_delete_after_last_read_exposes_native_creation_boundary(self):
+        def native():
+            self.assertEqual(self.stages[-2:], ["snapshot-3", "apply"])
+            self.blob.failure = "missing"
+            self.blob.mutations.append("external-delete")
+            # This model denies the native fallback. The stock backend would
+            # otherwise attempt PutBlockBlob before acquiring its lease.
+            raise ValueError("Simulated Azure denial of native missing-blob creation")
+        self.assertEqual(self.exercise(native=native), 1)
+        self.assertEqual(self.stages[-1], "apply")
+        self.assertEqual(self.blob.mutations, ["external-delete"])
+
+    def test_lease_loss_stops_without_retry_or_convergence_plan(self):
+        def native():
+            self.blob.mutations.append("native-acquire")
+            raise ValueError("Simulated native lease loss")
+        self.assertEqual(self.exercise(native=native), 1)
+        self.assertEqual(self.stages[-1], "apply")
+        self.assertEqual(self.stages.count("apply"), 1)
+        self.assertEqual(self.blob.mutations, ["native-acquire"])
+
+    def test_post_apply_replacement_at_same_serial_stops_convergence_plan(self):
+        def native():
+            self.blob.mutations.extend(["native-acquire", "native-release"])
+            self.blob.state["outputs"] = {"unexpected": True}
+        self.assertEqual(self.exercise(native=native), 1)
+        self.assertEqual(self.stages[-2:], ["apply", "snapshot-4"])
+        self.assertNotIn("plan", self.stages)
+
+    def test_invalid_backend_target_fails_before_initialization(self):
+        self.manifest["backend"] = dict(BACKEND, key="unbound.tfstate")
+        self.assertEqual(self.exercise(), 1)
+        self.assertEqual(self.stages, [])
+        self.assertEqual(self.blob.mutations, [])

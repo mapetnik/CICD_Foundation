@@ -2,6 +2,7 @@
 
 from ipaddress import ip_network
 from itertools import combinations
+import json
 from pathlib import Path
 import re
 import sys
@@ -12,6 +13,7 @@ import yaml
 from environment_config import load_config
 from gallery_config import validate_managed_gallery
 from network_security import validate_central_private_dns
+from scope_values import ROOT, load_scope
 
 
 TOKEN = re.compile(r"__[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*__")
@@ -204,7 +206,7 @@ def validate_vnet_overlap(documents):
             raise ValueError(f"Overlapping VNet ranges: {left} {source} and {right} {target}")
 
 
-def main():
+def main(resolved=None):
     root = Path("environments")
     files = sorted(root.rglob("*.yaml"), key=lambda p: (p.name[:2], str(p)))
     for path in files:
@@ -214,6 +216,11 @@ def main():
         except ValueError as exc:
             raise ValueError(f"{path}: {exc}") from exc
     tenant = load_config(root / "tenant")
+    selected = resolved["global"]["environment"] if resolved else None
+    if selected == "tenant":
+        tenant = resolved
+    elif selected:
+        tenant = load_scope(ROOT, "tenant")
     identity = tenant["stacks"]["tenant_identity_sec"].get("identity", {}).get("hybrid_identity", {})
     if identity:
         validate_identity(identity)
@@ -224,8 +231,12 @@ def main():
     if naming.get("subnet_region_short_codes") != {"westeurope": "we", "northeurope": "ne", "germanywestcentral": "gwc"}:
         raise ValueError("CAF subnet shortcodes must be we, ne and gwc")
     documents = {scope: load_config(root / scope) for scope in ("test", "prod")}
+    if selected in documents:
+        documents[selected] = resolved
     validate_vnet_overlap(documents)
     for scope, document in documents.items():
+        if selected and scope != selected:
+            continue
         if document["global"]["region_short_codes"] != naming["subnet_region_short_codes"]:
             raise ValueError(f"{scope} region shortcodes must match the tenant CAF subnet shortcodes")
         validate_avd(document["avd"], identity)
@@ -247,6 +258,6 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        main(json.load(sys.stdin) if sys.argv[1:] == ["--resolved-stdin"] else None)
     except (KeyError, ValueError, TypeError) as exc:
         sys.exit(f"Environment template validation failed: {exc}")

@@ -8,7 +8,7 @@ import re
 import subprocess
 from urllib.parse import urlsplit
 
-from environment_config import load_config
+from scope_values import ROOT, load_scope
 
 
 KINDS = ("provisioning_policies", "user_settings_policies")
@@ -186,18 +186,19 @@ def get_members(group):
     return ids
 
 
-def main(live_scope):
+def main(live_scope, scope=None, values_file=None):
     from functools import lru_cache
 
-    tenant_config = load_config("environments/tenant")["stacks"]["tenant_intune_mgmt"]
+    tenant_config = load_scope(ROOT, "tenant", values_file if scope == "tenant" else None)["stacks"]["tenant_intune_mgmt"]
     tenant = tenant_config.get("host_configuration", {})
     contract = tenant_config.get("policy_steering")
     if tenant:
         validate_tenant(tenant)
     print("tenant: Intune host configuration " + ("configured" if tenant.get("enabled", False) else "disabled"))
     policies = []
-    for scope in ("test", "prod"):
-        config = load_config(f"environments/{scope}")["w365"] or {}
+    selected = live_scope or scope
+    for scope in (("test", "prod") if selected is None else (selected,) if selected != "tenant" else ()):
+        config = load_scope(ROOT, scope, values_file)["w365"] or {}
         if contract and "policy_steering" in config:
             for region in contract["regions"]:
                 for persona, names in contract["personas"].items():
@@ -223,7 +224,12 @@ def main(live_scope):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--live-scope", choices=["test", "prod"])
+    parser.add_argument("--scope", choices=["tenant", "test", "prod"])
+    parser.add_argument("--values-file")
+    args = parser.parse_args()
+    if args.values_file and not args.scope:
+        parser.error("--values-file requires --scope")
     try:
-        main(parser.parse_args().live_scope)
+        main(args.live_scope, args.scope, args.values_file)
     except (KeyError, ValueError, TypeError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"Cloud PC readiness blocked: {exc}\n")

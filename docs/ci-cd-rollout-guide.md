@@ -17,17 +17,27 @@ bash scripts/check-go-live-readiness.sh --list-placeholders --scope all --stage 
 
 The hostpool selection includes its enabled FSLogix and scaling resources. Network selections include their modeled subnet bindings and applicable peering and egress resources. Terraform can add dependencies to a targeted plan. Review those changes before apply, especially on an existing VNet, NSG, or subnet. Targeting an NSG alone selects the group and its rules. Target its VNet to reconcile subnet associations.
 
+## Scope values
+
+Copy each scope example into its ignored local YAML file, or inject the
+matching protected file in CI. Set `CONFIG_VALUES_TENANT_FILE`,
+`CONFIG_VALUES_TEST_FILE`, and `CONFIG_VALUES_PROD_FILE` as protected
+GitLab file-type variables. For GitHub Actions, set the protected multiline
+`CONFIG_VALUES_TENANT`, `CONFIG_VALUES_TEST`, and `CONFIG_VALUES_PROD`
+secrets in the trusted deployment context. Configure `TF_PLAN_ENCRYPTION_KEY`
+where plan and apply use separate jobs. [Input and artifact handling](../config-values/README.md)
+
 ## GitHub Actions
 
-Run **Granular Terraform rollout** on the protected default branch. Select `scope`, `stack`, `region`, `component`, and `action`. Select `plan` for review. An `apply` dispatch uses the configured GitHub Environment approval, then creates and applies the saved plan in the same state-scoped job. Production apply uses `prod-apply`. Protect the `tenant` and `test` environments with reviewers if those scopes also require independent approval. The existing change-based workflows continue to handle their normal push and PR events.
+Run **Granular Terraform rollout** on the protected default branch. Select `scope`, `stack`, `region`, `component`, and `action`. Select `plan` for review. An `apply` dispatch uses the configured GitHub Environment approval, then creates and applies the saved plan in the same state-scoped job. Production apply uses `prod-apply`. Protect the `tenant` and `test` environments with reviewers if those scopes also require independent approval. Protected pushes run change-based deployment jobs. Pull requests use offline validation and mocked Terraform tests. Use **Plan Stack (protected preview)** on the protected default branch for an advisory live tenant plan.
 
 ## GitLab CI
 
-Run a web pipeline on the protected default branch. Set `DEPLOY_SCOPE`, `DEPLOY_STACK`, `DEPLOY_REGION`, `DEPLOY_COMPONENT`, and `DEPLOY_ACTION`. For `apply`, review the plan job and approve the manual apply job. Protect the three GitLab environments and restrict access to saved plan artifacts.
-
-Configure a GitLab federated identity credential for each scope's Entra application. Use the GitLab issuer and exact protected-branch subject for the project. The audience is `api://AzureADTokenExchange`. Set the protected `AZURE_TENANT_CLIENT_ID`, `AZURE_TEST_CLIENT_ID`, and `AZURE_PROD_CLIENT_ID` CI variables. Grant each identity its existing state-container and stage-specific permissions. GitLab jobs request an `ARM_OIDC_TOKEN`. Keep credentials and generated plans out of source control.
-
-Both CI systems serialize deployment jobs using the scope and stack. Azure Blob backend locks protect the state across CI systems. A saved plan can become stale if another pipeline applies first. Run a fresh plan in that case.
+The GitLab configuration contains validation and readiness jobs. Submit
+routine deployment requests through **Granular Terraform rollout** in
+GitHub Actions. Retirement of old GitLab refs, OIDC trust and state
+permissions requires a separate approved cutover.
+[Phase 2B writer integration](phase-2b-writer-integration.md)
 
 ## Reconcile after a targeted apply
 
@@ -39,6 +49,6 @@ See the [placeholder inventory](placeholder-inventory.md) for activation inputs.
 
 ## Network role selectors
 
-For `02-network`, choose `hub-1` for the regional infrastructure hub, `spoke-1` for identity and shared services, or `spoke-2` for the regional application and AVD VNet. Select `westeurope` or `northeurope` to resolve the corresponding `we/` or `ne/` folder. Spoke fragments are in `vnet-01/` and AVD fragments are in `hp-01/`. Keep the YAML instance keys stable when adding another folder. The resolver reads the merged VNet, NSG, routing, and hub edge fragments. Both CI systems plan the selected component against the existing Network state. A route, NSG, or peering dependency can appear in the same targeted plan.
+For `02-network`, choose `hub-1` for the regional infrastructure hub, `spoke-1` for identity and shared services, or `spoke-2` for the regional application and AVD VNet. Select `westeurope` or `northeurope` to resolve the corresponding `we/` or `ne/` folder. Spoke fragments are in `vnet-01/` and AVD fragments are in `hp-01/`. Keep the YAML instance keys stable when adding another folder. The resolver reads the merged VNet, NSG, routing, and hub edge fragments. The GitHub rollout plans the selected component against the existing Network state. A route, NSG, or peering dependency can appear in the same targeted plan.
 
 For an existing Network deployment, review a full plan first to reconcile adapter address moves and any AVD subnet changes. Terraform can require that full plan before a targeted operation on the same state.

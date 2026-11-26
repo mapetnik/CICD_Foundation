@@ -9,6 +9,12 @@ import subprocess
 import yaml
 
 
+class DuplicateYamlKey(ValueError):
+    def __init__(self, key, mark):
+        self.mark = mark
+        super().__init__(f"{mark}: duplicate YAML key {key!r}")
+
+
 class EnvironmentLoader(yaml.SafeLoader):
     # Match Terraform's YAML boolean syntax.
     yaml_implicit_resolvers = {
@@ -21,7 +27,7 @@ class EnvironmentLoader(yaml.SafeLoader):
         for key_node, _ in node.value:
             key = self.construct_object(key_node, deep=deep)
             if key in seen:
-                raise ValueError(f"{key_node.start_mark}: duplicate YAML key {key!r}")
+                raise DuplicateYamlKey(key, key_node.start_mark)
             seen.add(key)
         return super().construct_mapping(node, deep=deep)
 
@@ -42,7 +48,18 @@ def merge(target, fragment, source, prefix=()):
             raise ValueError(f"{source}: duplicate configuration path {'.'.join(path)}")
 
 
-def load_config(*paths):
+def record_sources(node, source, sources, path=()):
+    if path:
+        sources[path] = source
+    if isinstance(node, dict):
+        for key, value in node.items():
+            record_sources(value, source, sources, (*path, str(key)))
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            record_sources(value, source, sources, (*path, str(index)))
+
+
+def load_config(*paths, sources=None):
     files = sorted({
         file
         for path in map(Path, paths)
@@ -53,7 +70,9 @@ def load_config(*paths):
     config = {}
     for path in files:
         with path.open(encoding="ascii") as stream:
-            merge_document(config, stream, path)
+            fragment = merge_document(config, stream, path)
+            if sources is not None:
+                record_sources(fragment, path, sources)
     return config
 
 
@@ -62,6 +81,7 @@ def merge_document(config, stream, source):
     if not isinstance(fragment, dict):
         raise ValueError(f"{source}: expected a YAML mapping")
     merge(config, fragment, source)
+    return fragment
 
 
 def load_git_config(ref, *paths):
@@ -77,11 +97,24 @@ def load_git_config(ref, *paths):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("paths", nargs="+")
+    parser.add_argument("paths", nargs="*")
     parser.add_argument("--git-ref", choices=["HEAD"], help="Read the committed workflow snapshot.")
+    parser.add_argument("--scope", choices=("tenant", "test", "prod"))
+    parser.add_argument("--values-file", type=Path)
+    parser.add_argument("--require-values", action="store_true")
     args = parser.parse_args()
     try:
-        config = load_git_config(args.git_ref, *args.paths) if args.git_ref else load_config(*args.paths)
-        print(json.dumps(config))
+        if args.scope:
+            from scope_values import ROOT, load_scope
+            if args.git_ref:
+                parser.error("--scope requires working-tree templates")
+            config = load_scope(ROOT, args.scope, args.values_file, args.require_values, paths=args.paths)
+        else:
+            if args.values_file or args.require_values:
+                parser.error("--values-file and --require-values require --scope")
+            if not args.paths:
+                parser.error("supply template paths or --scope")
+            config = load_git_config(args.git_ref, *args.paths) if args.git_ref else load_config(*args.paths)
+        print(json.dumps(config, separators=(",", ":")))
     except (OSError, ValueError, yaml.YAMLError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"{exc}\n")

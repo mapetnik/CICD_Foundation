@@ -16,20 +16,27 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         CLIENT_ID: ${{ inputs.client-id }}
       run: |
-        config="environments/tenant/00-tenant-global.yaml"
-        if [[ "$ENVIRONMENT" != tenant ]]; then config="environments/$ENVIRONMENT/00-global.yaml"; fi
+        python -m pip install -r scripts/ci-requirements.txt
+        bash scripts/validate-domain-config.sh --scope "$ENVIRONMENT"
+        config=$(python scripts/environment_config.py --scope "$ENVIRONMENT" --require-values)
+        if [[ "$ENVIRONMENT" == tenant ]]; then
+          context_scope=prod
+        else
+          context_scope=tenant
+        fi
+        python scripts/environment_config.py --scope "$context_scope" --require-values >/dev/null
         uuid='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-        tenant_id=$(yq -er '.global.tenant_id' "$config")
+        tenant_id=$(jq -er '.global.tenant_id' <<<"$config")
         subscription_id=""
         if [[ "$ENVIRONMENT" != tenant ]]; then
-          subscription_id=$(yq -er '.global.subscription_id' "$config")
+          subscription_id=$(jq -er '.global.subscription_id' <<<"$config")
           if [[ ! "$subscription_id" =~ $uuid ]]; then
-            echo "::error::Set global.subscription_id in $config to an Azure subscription ID."
+            echo "::error::Set global.subscription_id in the scope values file to an Azure subscription ID."
             exit 1
           fi
         fi
         if [[ ! "$tenant_id" =~ $uuid ]]; then
-          echo "::error::Set global.tenant_id in $config to an Entra tenant ID."
+          echo "::error::Set global.tenant_id in the scope values file to an Entra tenant ID."
           exit 1
         fi
         printf 'tenant-id=%s\nsubscription-id=%s\n' "$tenant_id" "$subscription_id" >> "$GITHUB_OUTPUT"
@@ -37,7 +44,7 @@ runs:
           printf 'ARM_USE_OIDC=true\nARM_CLIENT_ID=%s\nARM_TENANT_ID=%s\n' "$CLIENT_ID" "$tenant_id"
           if [[ -n "$subscription_id" ]]; then printf 'ARM_SUBSCRIPTION_ID=%s\n' "$subscription_id"; fi
         } >> "$GITHUB_ENV"
-    - uses: azure/login@v2
+    - uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2.3.0
       with:
         client-id: ${{ inputs.client-id }}
         tenant-id: ${{ steps.scope.outputs.tenant-id }}

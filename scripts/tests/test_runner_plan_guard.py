@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 GUARD = Path(__file__).resolve().parents[1] / "guard-runner-plan.py"
-DOMAIN_WORKFLOW = GUARD.parents[1] / ".github/workflows/domain-execute.yml"
+APPLY_WORKFLOW = GUARD.parents[1] / ".github/workflows/terraform-apply.yml"
 dedicated_destroy = runpy.run_path(str(GUARD))["dedicated_destroy"]
 GROUP = "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-test-github-runners"
 
@@ -89,9 +89,9 @@ class RunnerPlanGuardTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_domain_execution_blocks_fork_prs_before_oidc(self):
-        workflow = DOMAIN_WORKFLOW.read_text(encoding="utf-8")
-        job = workflow.split("  terraform:\n", 1)[1]
-        guard, execution = job.split("    runs-on:", 1)
+        workflow = APPLY_WORKFLOW.read_text(encoding="utf-8")
+        guard, execution = workflow.split("    runs-on:", 1)
         self.assertIn("github.event_name != 'pull_request_target'", guard)
-        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", guard)
+        self.assertIn("github.event_name != 'pull_request'", guard)
+        self.assertIn("github.ref_protected", guard)
         self.assertIn("id-token: write", execution)

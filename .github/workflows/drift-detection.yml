@@ -28,78 +28,26 @@ jobs:
         run: |
           set -euo pipefail
           domains=$(bash scripts/domain-matrix.sh --enabled)
-          runners=$(bash scripts/resolve-domain-runners.sh)
-          plans=$(jq -cn --argjson tenant "$TENANT_PLANS" --argjson domains "$domains" --argjson runners "$runners" '
-            ($tenant + [($domains.tier1 + $domains.tier2)[] | {environment: .env, stack: .path}])
-            | map(. + {runner: $runners[.environment]})')
+          plans=$(jq -cn --argjson tenant "$TENANT_PLANS" --argjson domains "$domains" '
+            ($tenant + [($domains.tier1 + $domains.tier2)[] | {environment: .env, stack: .path}])')
           echo "plans=$plans" >> "$GITHUB_OUTPUT"
 
   drift:
     needs: discover
     if: needs.discover.outputs.plans != '[]'
-    runs-on: ${{ github.ref_protected && matrix.runner || 'ubuntu-latest' }}
-    permissions:
-      contents: read
-      id-token: write
-    environment: ${{ format('{0}-drift', matrix.environment) }}
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
-        include: ${{ fromJSON(needs.discover.outputs.plans) }}
-    env:
-      ARM_USE_OIDC: "true"
-      ARM_USE_CLI: "false"
-      ARM_CLIENT_ID: ${{ vars[format('AZURE_{0}_DRIFT_CLIENT_ID', matrix.environment)] }}
-      STACK: ${{ matrix.stack }}
-      SCOPE: ${{ matrix.environment }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: "1.9.5"
-          terraform_wrapper: false
-      - name: Configure read-only OIDC scope and backend
-        run: |
-          set -euo pipefail
-          if [[ -z "$ARM_CLIENT_ID" ]]; then
-            echo "::error::Configure the dedicated drift OIDC client for $SCOPE in GitHub repository variables."
-            exit 1
-          fi
-          config="environments/$SCOPE/00-global.yaml"
-          backend_config="$config"
-          if [[ "$SCOPE" == tenant ]]; then
-            config="environments/tenant/00-tenant-global.yaml"
-            backend_config="environments/prod/00-global.yaml"
-          fi
-          echo "ARM_TENANT_ID=$(yq -er '.global.tenant_id' "$config")" >> "$GITHUB_ENV"
-          echo "ARM_SUBSCRIPTION_ID=$(yq -er '.global.subscription_id' "$backend_config")" >> "$GITHUB_ENV"
-          bash scripts/generate-backend-config.sh "$SCOPE"
-      - name: Initialize Terraform
-        run: |
-          set -euo pipefail
-          backend_args=(-backend-config="$GITHUB_WORKSPACE/environments/$SCOPE.backend.hcl")
-          if [[ "$SCOPE" != tenant ]]; then
-            root="${STACK#stacks/}"
-            domain="${root#*-}"
-            key="greenfield/$domain.tfstate"
-            if [[ "$SCOPE" == test ]]; then key="greenfield/test/$domain.tfstate"; fi
-            backend_args+=("-backend-config=key=$key")
-          fi
-          terraform -chdir="$STACK" init -input=false "${backend_args[@]}"
-      - name: Plan and report drift
-        run: |
-          code=0
-          terraform -chdir="$STACK" plan -detailed-exitcode -lock=false -input=false -no-color -var="environment=$SCOPE" >/dev/null || code=$?
-          case "$code" in
-            0) message="No changes detected for $SCOPE / $STACK." ;;
-            2)
-              message="Terraform detected differences for $SCOPE / $STACK. Review pending configuration or out-of-band changes."
-              echo "::warning::$message"
-              ;;
-            *)
-              message="Terraform drift plan failed for $SCOPE / $STACK (exit $code)."
-              echo "::error::$message"
-              ;;
-          esac
-          printf '%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$code" != 0 && "$code" != 2 ]]; then exit "$code"; fi
+        request: ${{ fromJSON(needs.discover.outputs.plans) }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: write
+      id-token: write
+    uses: ./.github/workflows/terraform-plan.yml
+    secrets: inherit
+    with:
+      scope: ${{ matrix.request.environment }}
+      stack: ${{ fromJSON('{"stacks/00-tenant-identity-sec":"00-tenant-identity-sec","stacks/01-tenant-intune-mgmt":"01-tenant-intune-mgmt","stacks/02-network":"02-network","stacks/03-platform-ops":"03-platform-ops","stacks/04-avd":"04-avd","stacks/05-w365":"05-w365"}')[matrix.request.stack] }}
+      drift: true

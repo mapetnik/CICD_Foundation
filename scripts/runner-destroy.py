@@ -196,6 +196,7 @@ def main(plan):
 
 
 if __name__ == "__main__":
+    raise SystemExit("Runner state writes are blocked pending coordinated privileged migration.")
     try:
         main(None if sys.argv[1] == "--check" else Path(sys.argv[1]).resolve(strict=True))
     except Exception as exc:

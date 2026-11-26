@@ -19,8 +19,8 @@ locals {
   environment_dir = "${path.module}/../../environments/${var.environment}"
   fragments = concat([
     for name in sort(concat(["00-tenant-global.yaml"], tolist(fileset(local.environment_dir, "01-intune-endpoints/**/*.yaml")))) :
-    yamldecode(file("${local.environment_dir}/${name}")) if var.config_path == null
-  ], [for config_path in var.config_path[*] : yamldecode(file(config_path))])
+    yamldecode(file("${local.environment_dir}/${name}")) if var.resolved_scope_json == null && var.config_path == null
+  ], [for config_path in(var.resolved_scope_json == null ? var.config_path : null)[*] : yamldecode(file(config_path))], [for document in var.resolved_scope_json[*] : jsondecode(document)])
   config = merge(merge(local.fragments...), {
     stacks = {
       tenant_intune_mgmt = merge(merge([for fragment in local.fragments : try(fragment.stacks.tenant_intune_mgmt, {})]...), {

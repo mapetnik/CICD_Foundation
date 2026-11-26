@@ -6,6 +6,8 @@ The foundation deploys in root order 00-05. Platform operations, shared images, 
 
 A Terraform platform for Azure hub-and-spoke networking, Azure Virtual Desktop, Windows 365, and tenant-wide Entra ID and Intune configuration. Use the [go-live checklist](docs/go-live-checklist.md) for rollout and repository change controls.
 
+Maintain one ignored values file per scope for tenant, subscription, and workload identifiers. Use the tracked examples and protected CI injection. [Central scope values](config-values/README.md)
+
 Operational changes go through the recursive YAML trees under `environments/tenant/`, `environments/test/`, and `environments/prod/`. Start with the [deployment and operations runbook](docs/deployment-guide.md) for bootstrap, rollout, targeting, and decommissioning.
 
 | Configuration | Roots | Deployment |

@@ -33,6 +33,10 @@ on:
       - "modules/domain-w365-policy/**"
       - "modules/mw-w365/**"
       - "scripts/environment_config.py"
+      - "scripts/scope_values.py"
+      - "scripts/with-scope-values.sh"
+      - "config-values/**"
+      - ".github/actions/inject-scope-values/action.yml"
       - "scripts/domain-matrix.sh"
       - "scripts/resolve-domain-runners.sh"
       - "scripts/runner-topology.jq"
@@ -88,11 +92,6 @@ jobs:
       avd: ${{ steps.matrix.outputs.avd }}
       w365: ${{ steps.matrix.outputs.w365 }}
     steps:
-      - name: Reject untrusted fork plans
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        run: |
-          echo "::error::Azure OIDC plans are not run on fork pull requests; use a trusted branch."
-          exit 1
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -102,10 +101,6 @@ jobs:
           terraform_wrapper: false
       - name: Install configuration validation tools
         run: python -m pip install -r scripts/ci-requirements.txt
-      - name: Hard-stop on unresolved live settings
-        env:
-          RUNNER_READINESS_CONFIG_ONLY: "true"
-        run: bash scripts/verify-live-readiness.sh
       - name: Validate YAML before Terraform
         run: bash scripts/validate-domain-config.sh
       - name: Require main for apply
@@ -149,8 +144,6 @@ jobs:
           if [[ -n "$TARGET_KEY" && "$DOMAIN" != network ]]; then
             matrix=$(jq -c '.tier1 = []' <<< "$matrix")
           fi
-          runners=$(bash scripts/resolve-domain-runners.sh)
-          matrix=$(jq -c --argjson runners "$runners" 'map_values(map(. + {runner: $runners[.env]}))' <<< "$matrix")
           echo "tier1=$(jq -c '.tier1' <<< "$matrix")" >> "$GITHUB_OUTPUT"
           for domain in platform-ops avd w365; do
             selected=$(jq -c --arg domain "$domain" '.tier2 | map(select(.domain == $domain))' <<< "$matrix")
@@ -162,86 +155,93 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      actions: read
+      attestations: write
     uses: ./.github/workflows/deploy-tenant.yml
+    secrets: inherit
     with:
       base: ${{ github.event.before }}
 
   apply-tier1:
     needs: [discover, tenant-foundation]
-    if: ${{ !cancelled() && needs.discover.result == 'success' && needs.discover.outputs.tier1 != '[]' && (needs.tenant-foundation.result == 'success' || needs.tenant-foundation.result == 'skipped') }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.discover.result == 'success' && needs.discover.outputs.tier1 != '[]' && (needs.tenant-foundation.result == 'success' || needs.tenant-foundation.result == 'skipped') }}
     permissions:
       contents: read
       id-token: write
-      pull-requests: write
+      actions: read
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.discover.outputs.tier1) }}
     uses: ./.github/workflows/domain-execute.yml
+    secrets: inherit
     with:
       domain: ${{ matrix.domain }}
       environment: ${{ matrix.env }}
-      runner: ${{ toJSON(matrix.runner) }}
       operation: ${{ github.event_name == 'push' && 'apply' || inputs.operation || 'plan' }}
       resource_type: ${{ inputs.domain == matrix.domain && inputs.resource_type || 'all' }}
       target_key: ${{ inputs.domain == matrix.domain && inputs.target_key || '' }}
 
   apply-platform-ops:
     needs: [discover, tenant-foundation, apply-tier1]
-    if: ${{ !cancelled() && needs.discover.result == 'success' && needs.discover.outputs.platform_ops != '[]' && (needs.tenant-foundation.result == 'success' || needs.tenant-foundation.result == 'skipped') && (needs.apply-tier1.result == 'success' || needs.apply-tier1.result == 'skipped') }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.discover.result == 'success' && needs.discover.outputs.platform_ops != '[]' && (needs.tenant-foundation.result == 'success' || needs.tenant-foundation.result == 'skipped') && (needs.apply-tier1.result == 'success' || needs.apply-tier1.result == 'skipped') }}
     permissions:
       contents: read
       id-token: write
-      pull-requests: write
+      actions: read
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.discover.outputs.platform_ops) }}
     uses: ./.github/workflows/domain-execute.yml
+    secrets: inherit
     with:
       domain: ${{ matrix.domain }}
       environment: ${{ matrix.env }}
-      runner: ${{ toJSON(matrix.runner) }}
       operation: ${{ github.event_name == 'push' && 'apply' || inputs.operation || 'plan' }}
       resource_type: ${{ inputs.domain == matrix.domain && inputs.resource_type || 'all' }}
       target_key: ${{ inputs.domain == matrix.domain && inputs.target_key || '' }}
 
   apply-avd:
     needs: [discover, tenant-foundation, apply-tier1, apply-platform-ops]
-    if: ${{ !cancelled() && needs.discover.result == 'success' && needs.discover.outputs.avd != '[]' && (needs.tenant-foundation.result == 'success' || needs.tenant-foundation.result == 'skipped') && (needs.apply-tier1.result == 'success' || needs.apply-tier1.result == 'skipped') && (needs.apply-platform-ops.result == 'success' || needs.apply-platform-ops.result == 'skipped') }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.discover.result == 'success' && needs.discover.outputs.avd != '[]' && (needs.tenant-foundation.result == 'success' || needs.tenant-foundation.result == 'skipped') && (needs.apply-tier1.result == 'success' || needs.apply-tier1.result == 'skipped') && (needs.apply-platform-ops.result == 'success' || needs.apply-platform-ops.result == 'skipped') }}
     permissions:
       contents: read
       id-token: write
-      pull-requests: write
+      actions: read
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.discover.outputs.avd) }}
     uses: ./.github/workflows/domain-execute.yml
+    secrets: inherit
     with:
       domain: ${{ matrix.domain }}
       environment: ${{ matrix.env }}
-      runner: ${{ toJSON(matrix.runner) }}
       operation: ${{ github.event_name == 'push' && 'apply' || inputs.operation || 'plan' }}
       resource_type: ${{ inputs.domain == matrix.domain && inputs.resource_type || 'all' }}
       target_key: ${{ inputs.domain == matrix.domain && inputs.target_key || '' }}
 
   apply-w365:
     needs: [discover, tenant-foundation, apply-tier1, apply-platform-ops, apply-avd]
-    if: ${{ !cancelled() && needs.discover.result == 'success' && needs.discover.outputs.w365 != '[]' && (needs.tenant-foundation.result == 'success' || needs.tenant-foundation.result == 'skipped') && (needs.apply-tier1.result == 'success' || needs.apply-tier1.result == 'skipped') && (needs.apply-platform-ops.result == 'success' || needs.apply-platform-ops.result == 'skipped') && (needs.apply-avd.result == 'success' || needs.apply-avd.result == 'skipped') }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.discover.result == 'success' && needs.discover.outputs.w365 != '[]' && (needs.tenant-foundation.result == 'success' || needs.tenant-foundation.result == 'skipped') && (needs.apply-tier1.result == 'success' || needs.apply-tier1.result == 'skipped') && (needs.apply-platform-ops.result == 'success' || needs.apply-platform-ops.result == 'skipped') && (needs.apply-avd.result == 'success' || needs.apply-avd.result == 'skipped') }}
     permissions:
       contents: read
       id-token: write
-      pull-requests: write
+      actions: read
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.discover.outputs.w365) }}
     uses: ./.github/workflows/domain-execute.yml
+    secrets: inherit
     with:
       domain: ${{ matrix.domain }}
       environment: ${{ matrix.env }}
-      runner: ${{ toJSON(matrix.runner) }}
       operation: ${{ github.event_name == 'push' && 'apply' || inputs.operation || 'plan' }}
       resource_type: ${{ inputs.domain == matrix.domain && inputs.resource_type || 'all' }}
       target_key: ${{ inputs.domain == matrix.domain && inputs.target_key || '' }}

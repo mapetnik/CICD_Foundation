@@ -4,7 +4,7 @@
 #
 # Orchestrates the one-time bootstrap (see docs/deployment-guide.md) by
 # running the scripts in this folder in sequence, reading shared parameters
-# from the environment parameter files (via `yq`) instead of repeating them on the command
+# from the environment parameter files (via the scope values loader) instead of repeating them on the command
 # line:
 #
 #   1. 01-setup-azure-backend.sh  - creates the TWO Terraform state backends
@@ -22,9 +22,9 @@
 #                                 Environments, and branch protection
 #
 # Usage:
-#   ./bootstrap/00-bootstrap-all.sh [path-to-00-tenant-global.yaml]
+#   ./bootstrap/00-bootstrap-all.sh [--values-file path-to-tenant-values.yaml]
 #
-# Requires: az CLI (az login), GitHub CLI (gh auth login), and yq, all
+# Requires: az CLI (az login), GitHub CLI (gh auth login), Python with PyYAML, and jq, all
 # already set up with sufficient privileges - see each script's own header
 # comment for the exact roles/permissions required.
 #
@@ -36,40 +36,35 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-CONFIG_FILE="${1:-${REPO_ROOT}/environments/tenant/00-tenant-global.yaml}"
-TEST_CONFIG="${REPO_ROOT}/environments/test/00-global.yaml"
-PROD_CONFIG="${REPO_ROOT}/environments/prod/00-global.yaml"
+python "${REPO_ROOT}/scripts/scope_values.py" --security-gate
+tenant_config=$(python "${REPO_ROOT}/scripts/environment_config.py" --scope tenant --require-values "$@")
+test_config=$(python "${REPO_ROOT}/scripts/environment_config.py" --scope test --require-values)
+prod_config=$(python "${REPO_ROOT}/scripts/environment_config.py" --scope prod --require-values)
 
-if ! command -v yq &>/dev/null; then
-  echo "Error: 'yq' is required but not found on PATH." >&2
-  exit 1
-fi
+GITHUB_ORG=$(jq -e -r '.global.bootstrap.github.org' <<<"$tenant_config")
+GITHUB_REPO=$(jq -e -r '.global.bootstrap.github.repo' <<<"$tenant_config")
+DEFAULT_BRANCH=$(jq -e -r '.global.bootstrap.github.default_branch' <<<"$tenant_config")
+# jq emits one reviewer per line for a sequence; drop any placeholder entries.
+mapfile -t PROD_REVIEWERS < <(jq -r '.global.bootstrap.github.prod_reviewers[]' <<<"$tenant_config" | grep -v '^__.*__$' || true)
 
-echo "==> Reading bootstrap configuration from ${CONFIG_FILE}"
-GITHUB_ORG=$(yq -e -r '.global.bootstrap.github.org' "${CONFIG_FILE}")
-GITHUB_REPO=$(yq -e -r '.global.bootstrap.github.repo' "${CONFIG_FILE}")
-DEFAULT_BRANCH=$(yq -e -r '.global.bootstrap.github.default_branch' "${CONFIG_FILE}")
-# yq emits one reviewer per line for a sequence; drop any placeholder entries.
-mapfile -t PROD_REVIEWERS < <(yq -r '.global.bootstrap.github.prod_reviewers[]' "${CONFIG_FILE}" | grep -v '^__.*__$' || true)
+TENANT_APP_NAME=$(jq -e -r '.global.bootstrap.oidc_app_display_name' <<<"$tenant_config")
+TEST_APP_NAME=$(jq -e -r '.global.bootstrap.oidc_app_display_name' <<<"$test_config")
+PROD_APP_NAME=$(jq -e -r '.global.bootstrap.oidc_app_display_name' <<<"$prod_config")
+TENANT_ID=$(jq -e -r '.global.tenant_id' <<<"$tenant_config")
+TEST_TENANT_ID=$(jq -e -r '.global.tenant_id' <<<"$test_config")
+PROD_TENANT_ID=$(jq -e -r '.global.tenant_id' <<<"$prod_config")
+TEST_SUBSCRIPTION_ID=$(jq -e -r '.global.subscription_id' <<<"$test_config")
+PROD_SUBSCRIPTION_ID=$(jq -e -r '.global.subscription_id' <<<"$prod_config")
 
-TENANT_APP_NAME=$(yq -e -r '.global.bootstrap.oidc_app_display_name' "${CONFIG_FILE}")
-TEST_APP_NAME=$(yq -e -r '.global.bootstrap.oidc_app_display_name' "${TEST_CONFIG}")
-PROD_APP_NAME=$(yq -e -r '.global.bootstrap.oidc_app_display_name' "${PROD_CONFIG}")
-TENANT_ID=$(yq -e -r '.global.tenant_id' "${CONFIG_FILE}")
-TEST_TENANT_ID=$(yq -e -r '.global.tenant_id' "${TEST_CONFIG}")
-PROD_TENANT_ID=$(yq -e -r '.global.tenant_id' "${PROD_CONFIG}")
-TEST_SUBSCRIPTION_ID=$(yq -e -r '.global.subscription_id' "${TEST_CONFIG}")
-PROD_SUBSCRIPTION_ID=$(yq -e -r '.global.subscription_id' "${PROD_CONFIG}")
+SHARED_STATE_RG=$(jq -e -r '.global.state_backend.resource_group_name' <<<"$prod_config")
+SHARED_STATE_LOCATION=$(jq -e -r '.global.location' <<<"$prod_config")
+SHARED_STATE_ACCOUNT=$(jq -e -r '.global.state_backend.storage_account_name' <<<"$prod_config")
+SHARED_STATE_CONTAINER=$(jq -e -r '.global.state_backend.container_name' <<<"$prod_config")
 
-SHARED_STATE_RG=$(yq -e -r '.global.state_backend.resource_group_name' "${PROD_CONFIG}")
-SHARED_STATE_LOCATION=$(yq -e -r '.global.location' "${PROD_CONFIG}")
-SHARED_STATE_ACCOUNT=$(yq -e -r '.global.state_backend.storage_account_name' "${PROD_CONFIG}")
-SHARED_STATE_CONTAINER=$(yq -e -r '.global.state_backend.container_name' "${PROD_CONFIG}")
-
-TEST_STATE_RG=$(yq -e -r '.global.state_backend.resource_group_name' "${TEST_CONFIG}")
-TEST_STATE_LOCATION=$(yq -e -r '.global.location' "${TEST_CONFIG}")
-TEST_STATE_ACCOUNT=$(yq -e -r '.global.state_backend.storage_account_name' "${TEST_CONFIG}")
-TEST_STATE_CONTAINER=$(yq -e -r '.global.state_backend.container_name' "${TEST_CONFIG}")
+TEST_STATE_RG=$(jq -e -r '.global.state_backend.resource_group_name' <<<"$test_config")
+TEST_STATE_LOCATION=$(jq -e -r '.global.location' <<<"$test_config")
+TEST_STATE_ACCOUNT=$(jq -e -r '.global.state_backend.storage_account_name' <<<"$test_config")
+TEST_STATE_CONTAINER=$(jq -e -r '.global.state_backend.container_name' <<<"$test_config")
 
 for required in GITHUB_ORG GITHUB_REPO DEFAULT_BRANCH TENANT_APP_NAME TEST_APP_NAME PROD_APP_NAME \
                 TENANT_ID TEST_TENANT_ID PROD_TENANT_ID \

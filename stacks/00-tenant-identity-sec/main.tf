@@ -6,10 +6,10 @@
 # modules/sec-conditional-access/README.md for the break-glass safety requirement.
 locals {
   environment_dir = "${path.module}/../../environments/${var.environment}"
-  fragments = [
+  fragments = concat([
     for name in sort(concat(["00-tenant-global.yaml"], tolist(fileset(local.environment_dir, "00-identity-security/**/*.yaml")))) :
-    yamldecode(file("${local.environment_dir}/${name}"))
-  ]
+    yamldecode(file("${local.environment_dir}/${name}")) if var.resolved_scope_json == null
+  ], [for document in var.resolved_scope_json[*] : jsondecode(document)])
   config = merge(merge(local.fragments...), {
     stacks = {
       tenant_identity_sec = merge([for fragment in local.fragments : try(fragment.stacks.tenant_identity_sec, {})]...)

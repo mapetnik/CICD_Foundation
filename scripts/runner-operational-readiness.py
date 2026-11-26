@@ -2,12 +2,11 @@
 
 from datetime import datetime, timedelta, timezone
 import json
-from pathlib import Path
 import re
 import subprocess
 import sys
 
-from environment_config import load_config
+from scope_values import ROOT, load_scope
 
 
 def check_image_age(published, limit, now):
@@ -123,8 +122,7 @@ def check_egress(network, runner, subscription):
 
 
 def main(scope):
-    directory = Path("environments") / scope
-    config = load_config(directory)
+    config = load_scope(ROOT, scope, require_values=True)
 
     runner = config["platform_ops"]["github_vmss_runners"]
     global_config = config["global"]

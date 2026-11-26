@@ -43,11 +43,14 @@ scopes=(tenant test prod)
 if [[ "${1:-all}" != all ]]; then scopes=("$1"); fi
 tenant_needed=false
 prod_backend_needed=false
-if [[ -d environments/tenant/01-intune-endpoints &&
-  -d environments/test/07-w365 && -d environments/prod/07-w365 ]]; then
-  python scripts/validate-cloud-pc-steering.py || errors=1
-  python -X utf8 scripts/validate-environment-templates.py || errors=1
-fi
+load_document() {
+  local scope="$1" variable="CONFIG_VALUES_${1^^}_FILE"
+  if [[ -n "${!variable:-}" || -f "config-values/$scope.yaml" ]]; then
+    python scripts/environment_config.py --scope "$scope" --require-values
+  else
+    python scripts/environment_config.py "environments/$scope"
+  fi
+}
 
 scan() {
   local file="$1" context="$2" document="$3" matches
@@ -72,12 +75,12 @@ scan() {
 
 for scope in "${scopes[@]}"; do
   directory="environments/$scope"
-  if ! document=$(python scripts/environment_config.py "$directory"); then
+  if ! document=$(load_document "$scope"); then
     errors=1
     continue
   fi
   if [[ ${RUNNER_READINESS_CONFIG_ONLY:-false} != true && -d "$directory/01-network" ]] &&
-    ! python scripts/validate-network-egress.py "$directory"; then
+    ! python scripts/validate-network-egress.py - <<<"$document"; then
     errors=1
   fi
   active=false
@@ -134,21 +137,23 @@ for scope in "${scopes[@]}"; do
     if [[ "$scope" == tenant ]]; then
       prod_backend_needed=true
     else
-      scan "$directory/00-global.yaml" global "$(python scripts/environment_config.py "$directory/00-global.yaml")"
+      scan "$directory/00-global.yaml" global "$document"
       if [[ "$scope" == prod ]]; then prod_backend_needed=false; fi
     fi
   fi
 done
 
 if [[ "$tenant_needed" == true ]]; then
-  scan environments/tenant/00-tenant-global.yaml global "$(python scripts/environment_config.py environments/tenant/00-tenant-global.yaml)"
+  tenant_document=$(load_document tenant) || exit 1
+  scan environments/tenant/00-tenant-global.yaml global "$tenant_document"
 fi
 if [[ "$prod_backend_needed" == true ]]; then
-  scan environments/prod/00-global.yaml backend "$(python scripts/environment_config.py environments/prod/00-global.yaml)"
+  prod_document=$(load_document prod) || exit 1
+  scan environments/prod/00-global.yaml backend "$prod_document"
 fi
 
 if [[ "$errors" != 0 ]]; then
-  echo "Readiness check failed. Replace the listed placeholders in the named files and fix any tool versions." >&2
+  echo "Readiness check failed. Populate the matching scope values file and fix any tool versions." >&2
   exit 1
 fi
 echo "Local tool versions and enabled-scope placeholders passed."
