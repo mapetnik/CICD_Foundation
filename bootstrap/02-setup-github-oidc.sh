@@ -2,10 +2,10 @@
 #
 # 02-setup-github-oidc.sh
 #
-# One-time bootstrap script for ONE of this repository's three separate
-# Terraform CI/CD identities - see docs/security-and-permissions.md for
-# why 'tenant', 'test', and 'prod' each get their own App Registration
-# rather than sharing one. Run this once per --target.
+# One-time bootstrap script for either a legacy target identity or one of the
+# PLAN, APPLY, and IMAGE_BUILD identities for a target. Role mode creates a
+# distinct App Registration and Service Principal per role. Run once per
+# --target/--identity-role pair while the higher-level bootstrap is blocked.
 #
 # For every target, this:
 #   - Creates an Entra ID (Azure AD) App Registration + Service Principal
@@ -50,6 +50,8 @@ ROLE_NAME_PREFIX="CICD Foundation Terraform Operator"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROLE_TEMPLATE="${SCRIPT_DIR}/azure-custom-role.json"
 ROLE_ONLY=false
+IDENTITY_ROLE=""
+FEDERATED_SUBJECT=""
 
 # Microsoft Graph application (client) ID is a well-known constant.
 GRAPH_RESOURCE_ID="00000003-0000-0000-c000-000000000000"
@@ -65,6 +67,7 @@ GROUP_READ_ALL_ID="5b567255-7703-4780-807c-7be8301ae99b"
 usage() {
   echo "Usage: $0 --target {tenant|test|prod} -o <github-org> -r <github-repo> [-a <app-display-name>] [-b <default-branch>] [-s <subscription-id>]"
   echo "       $0 --target {test|prod} -s <subscription-id> --harden-role-only"
+  echo "       $0 --target {tenant|test|prod} -o <github-org> -r <github-repo> --identity-role {PLAN|APPLY|IMAGE_BUILD|RG_PROVISIONER} --federated-subject <exact-subject> [-a <role-specific-app-display-name>] [-s <subscription-id>]"
   exit "${1:-0}"
 }
 
@@ -76,6 +79,8 @@ while [[ $# -gt 0 ]]; do
     -a) APP_NAME="$2"; shift 2 ;;
     -b) DEFAULT_BRANCH="$2"; shift 2 ;;
     -s) SUBSCRIPTION_ID="$2"; shift 2 ;;
+    --identity-role) IDENTITY_ROLE="$2"; shift 2 ;;
+    --federated-subject) FEDERATED_SUBJECT="$2"; shift 2 ;;
     --harden-role-only) ROLE_ONLY=true; shift ;;
     -h|--help) usage 0 ;;
     *) echo "Unknown option: $1" >&2; usage 1 ;;
@@ -97,7 +102,52 @@ if [[ "${TARGET}" != "tenant" && -z "${SUBSCRIPTION_ID}" ]]; then
   usage 1
 fi
 
-APP_NAME="${APP_NAME:-gh-oidc-cicd-foundation-${TARGET}}"
+if [[ -n "$IDENTITY_ROLE" ]]; then
+  case "$IDENTITY_ROLE" in PLAN|APPLY|IMAGE_BUILD|RG_PROVISIONER) ;; *) echo "Invalid identity role." >&2; exit 1 ;; esac
+  if [[ "$IDENTITY_ROLE" == RG_PROVISIONER && "$TARGET" == tenant ]]; then
+    echo "RG_PROVISIONER requires a subscription target." >&2; exit 1
+  fi
+  if [[ "$ROLE_ONLY" == true || -z "$FEDERATED_SUBJECT" || ${#FEDERATED_SUBJECT} -gt 600 ||
+        "$FEDERATED_SUBJECT" != "repo:${GITHUB_ORG}/${GITHUB_REPO}:"* ||
+        "$FEDERATED_SUBJECT" != *':job_workflow_ref:'* || "$FEDERATED_SUBJECT" == *[$'\r\n\t']* ]]; then
+    echo "An exact repository-scoped reusable-workflow OIDC subject is required." >&2; exit 1
+  fi
+  if [[ ! "$GITHUB_ORG" =~ ^[A-Za-z0-9_.-]+$ || ! "$GITHUB_REPO" =~ ^[A-Za-z0-9_.-]+$ || ! "$DEFAULT_BRANCH" =~ ^[A-Za-z0-9_./-]+$ ]]; then
+    echo "Invalid repository or branch identifier." >&2; exit 1
+  fi
+  role_environment="$TARGET"
+  if [[ "$TARGET" == prod && "$IDENTITY_ROLE" != IMAGE_BUILD ]]; then role_environment="prod-${IDENTITY_ROLE,,}"; fi
+  if [[ "$IDENTITY_ROLE" == IMAGE_BUILD ]]; then role_environment="${TARGET}-image-build"; fi
+  if [[ "$IDENTITY_ROLE" == RG_PROVISIONER ]]; then role_environment="${TARGET}-rg-provisioner"; fi
+  subject_prefix="repo:${GITHUB_ORG}/${GITHUB_REPO}:environment:${role_environment}:job_workflow_ref:${GITHUB_ORG}/${GITHUB_REPO}/.github/workflows/"
+  subject_suffix="@refs/heads/${DEFAULT_BRANCH}"
+  if [[ "$FEDERATED_SUBJECT" != "$subject_prefix"*"$subject_suffix" ]]; then
+    echo "Federated subject does not match the role environment and repository." >&2; exit 1
+  fi
+  subject_workflow="${FEDERATED_SUBJECT#"$subject_prefix"}"
+  subject_workflow="${subject_workflow%"$subject_suffix"}"
+  if [[ ! "$subject_workflow" =~ ^[A-Za-z0-9_-]+[.](yml|yaml)$ ]]; then
+    echo "Federated subject has an invalid workflow reference." >&2; exit 1
+  fi
+  if [[ "$IDENTITY_ROLE" == RG_PROVISIONER && "$subject_workflow" != "terraform-rg-provision.yml" ]]; then
+    echo "Federated subject references the wrong role workflow." >&2; exit 1
+  fi
+  if [[ "$IDENTITY_ROLE" != IMAGE_BUILD && "$IDENTITY_ROLE" != RG_PROVISIONER && "$subject_workflow" != "terraform-${IDENTITY_ROLE,,}.yml" ]]; then
+    echo "Federated subject references the wrong role workflow." >&2; exit 1
+  fi
+elif [[ -n "$FEDERATED_SUBJECT" ]]; then
+  echo "--federated-subject requires --identity-role." >&2; exit 1
+fi
+
+if [[ -n "$IDENTITY_ROLE" ]]; then
+  ROLE_NAME_SUFFIX="${IDENTITY_ROLE,,}"
+  ROLE_NAME_SUFFIX="${ROLE_NAME_SUFFIX//_/-}"
+  # A supplied display name is role-specific already; otherwise derive one
+  # from the legacy target base name without ever sharing an application.
+  APP_NAME="${APP_NAME:-gh-oidc-cicd-foundation-${TARGET}-${ROLE_NAME_SUFFIX}}"
+else
+  APP_NAME="${APP_NAME:-gh-oidc-cicd-foundation-${TARGET}}"
+fi
 ROLE_NAME="${ROLE_NAME_PREFIX} (${TARGET})"
 
 update_operator_role() {
@@ -124,28 +174,69 @@ fi
 
 TENANT_ID=$(az account show --query tenantId -o tsv)
 
-echo "==> [${TARGET}] Creating App Registration: ${APP_NAME}"
-APP_ID=$(az ad app create --display-name "${APP_NAME}" --query appId -o tsv)
+echo "==> [${TARGET}] Resolving App Registration: ${APP_NAME}" >&2
+matches=$(az ad app list --display-name "${APP_NAME}" --output json --only-show-errors |
+  jq -c --arg name "${APP_NAME}" '[.[] | select(.displayName == $name) | .appId]')
+count=$(jq -r 'length' <<<"$matches")
+case "$count" in
+  0) APP_ID=$(az ad app create --display-name "${APP_NAME}" --query appId -o tsv --only-show-errors) ;;
+  1) APP_ID=$(jq -er '.[0]' <<<"$matches") ;;
+  *) echo "Multiple app registrations have the requested display name; refusing ambiguous reuse." >&2; exit 1 ;;
+esac
+if [[ ! "$APP_ID" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
+  echo "Application ID is invalid." >&2; exit 1
+fi
 
-echo "==> [${TARGET}] Creating Service Principal for App: ${APP_ID}"
-az ad sp create --id "${APP_ID}" --only-show-errors --output none || true
+principals=$(az ad sp list --filter "appId eq '${APP_ID}'" --output json --only-show-errors)
+principal_count=$(jq -r 'length' <<<"$principals")
+case "$principal_count" in
+  0) if [[ -n "$IDENTITY_ROLE" ]]; then
+       PRINCIPAL_ID=$(az ad sp create --id "${APP_ID}" --query id --output tsv --only-show-errors)
+     else
+       az ad sp create --id "${APP_ID}" --only-show-errors --output none
+     fi ;;
+  1) if [[ -n "$IDENTITY_ROLE" ]]; then PRINCIPAL_ID=$(jq -er '.[0].id' <<<"$principals"); fi ;;
+  *) echo "Multiple service principals match the application; refusing ambiguous reuse." >&2; exit 1 ;;
+esac
 
 create_federated_credential() {
   local cred_name="$1"
   local subject="$2"
+  local existing count
 
-  echo "==> [${TARGET}] Creating federated credential: ${cred_name} (subject: ${subject})"
+  existing=$(az ad app federated-credential list --id "${APP_ID}" --output json --only-show-errors |
+    jq -c --arg name "$cred_name" '[.[] | select(.name == $name)]')
+  count=$(jq -r 'length' <<<"$existing")
+  if [[ "$count" == 1 ]]; then
+    if ! jq -e --arg subject "$subject" '.[0] | .issuer == "https://token.actions.githubusercontent.com" and .subject == $subject and .audiences == ["api://AzureADTokenExchange"]' <<<"$existing" >/dev/null; then
+      echo "Existing federated credential differs from the expected trust; refusing to replace it." >&2
+      return 1
+    fi
+    return 0
+  elif [[ "$count" != 0 ]]; then
+    echo "Multiple federated credentials share the requested name." >&2
+    return 1
+  fi
+
+  echo "==> [${TARGET}] Creating federated credential: ${cred_name} (subject: ${subject})" >&2
   az ad app federated-credential create \
     --id "${APP_ID}" \
-    --parameters "{
-      \"name\": \"${cred_name}\",
-      \"issuer\": \"https://token.actions.githubusercontent.com\",
-      \"subject\": \"${subject}\",
-      \"audiences\": [\"api://AzureADTokenExchange\"]
-    }" \
+    --parameters "$(jq -cn --arg name "$cred_name" --arg subject "$subject" '{name:$name,issuer:"https://token.actions.githubusercontent.com",subject:$subject,audiences:["api://AzureADTokenExchange"]}')" \
     --only-show-errors \
     --output none
 }
+
+if [[ -n "$IDENTITY_ROLE" ]]; then
+  if [[ ! "$PRINCIPAL_ID" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
+    echo "Service principal object ID is invalid." >&2; exit 1
+  fi
+  create_federated_credential "gh-${TARGET}-${ROLE_NAME_SUFFIX}" "$FEDERATED_SUBJECT"
+  jq -cn --arg scope "$TARGET" --arg role "$IDENTITY_ROLE" --arg name "$APP_NAME" \
+    --arg client_id "$APP_ID" --arg principal_object_id "$PRINCIPAL_ID" --arg tenant_id "$TENANT_ID" \
+    --arg subject "$FEDERATED_SUBJECT" \
+    '{scope:$scope,role:$role,app_name:$name,client_id:$client_id,principal_object_id:$principal_object_id,tenant_id:$tenant_id,federated_subject:$subject}'
+  exit 0
+fi
 
 if [[ "${TARGET}" == "tenant" ]]; then
   create_federated_credential "gh-${GITHUB_REPO}-tenant-main" \

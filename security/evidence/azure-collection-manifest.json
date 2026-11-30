@@ -5,6 +5,14 @@
   ],
   "execution_authorized": false,
   "live_collection_status": "NOT_EXECUTED",
+  "operation_inventory": {
+    "added": [
+      "subscription_storage_accounts",
+      "storage_account_blob_containers",
+      "storage_container_blob_inventory"
+    ],
+    "original_count": 33
+  },
   "operations": [
     {
       "expected_shape": "resource",
@@ -335,6 +343,44 @@
       "required_read_permission": "PrivilegedEligibilitySchedule.Read.AzureADGroup",
       "target_expansion": "relevant privileged groups",
       "uri_template": "https://graph.microsoft.com/v1.0/identityGovernance/privilegedAccess/group/eligibilityScheduleInstances?%24filter=groupId%20eq%20%27{group_id}%27"
+    },
+    {
+      "expected_shape": "value[].id,name,type,location + optional nextLink",
+      "id": "subscription_storage_accounts",
+      "method": "GET",
+      "phase": 2,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Storage/storageAccounts/read",
+      "requires_separate_live_approval": true,
+      "subscription_sha256": {
+        "prod": "9bb697e34d468218cf4e2c3aecdaf8e52fbdfa5d2deb2d01f13626136290ff00",
+        "test": "399d209b7c8c17d1f04e771d7559901c4c55df1c27bf4259a8fc549412f6182e"
+      },
+      "target_expansion": "exact TEST and PROD subscriptions; dedicated discovery collector only",
+      "tenant_sha256": "ec36157310fb75ccfa02332bab61d4c26ae3af5e543a15028ebece028530da4f",
+      "uri_template": "https://management.azure.com/subscriptions/{subscriptionId}/providers/Microsoft.Storage/storageAccounts?api-version=2023-05-01"
+    },
+    {
+      "expected_shape": "value[].id,name,type + optional nextLink",
+      "id": "storage_account_blob_containers",
+      "method": "GET",
+      "phase": 2,
+      "plane": "ARM",
+      "required_read_permission": "Microsoft.Storage/storageAccounts/blobServices/containers/read",
+      "requires_separate_live_approval": true,
+      "target_expansion": "only accounts in verified subscription_storage_accounts evidence",
+      "uri_template": "https://management.azure.com{account_scope}/blobServices/default/containers?api-version=2023-05-01"
+    },
+    {
+      "expected_shape": "Blob names and continuation marker only",
+      "id": "storage_container_blob_inventory",
+      "method": "GET",
+      "phase": 2,
+      "plane": "Blob",
+      "required_read_permission": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read",
+      "requires_separate_live_approval": true,
+      "target_expansion": "five verified PROD tfstate containers and the verified TEST test container",
+      "uri_template": "https://{storage_account_name}.blob.core.windows.net/{container_name}?restype=container&comp=list"
     }
   ],
   "scope_templates": {

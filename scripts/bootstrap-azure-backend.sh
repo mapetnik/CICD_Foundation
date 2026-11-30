@@ -37,6 +37,7 @@ location=$(jq -er '.global.location' <<<"$document")
 group=$(jq -er '.global.state_backend.resource_group_name' <<<"$document")
 account=$(jq -er '.global.state_backend.storage_account_name' <<<"$document")
 container=$(jq -er '.global.state_backend.container_name' <<<"$document")
+storage_sku=$(jq -er '.global.bootstrap.state_storage_sku // "Standard_ZRS"' <<<"$document")
 
 guid='^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
 if [[ ! "$configured_tenant" =~ $guid || ! "$subscription" =~ $guid ]]; then
@@ -77,4 +78,4 @@ if [[ "${active_tenant,,}" != "${configured_tenant,,}" ]]; then
   exit 1
 fi
 
-bash "$root/bootstrap/01-setup-azure-backend.sh" -g "$group" -l "$location" -s "$account" -c "$container"
+bash "$root/bootstrap/01-setup-azure-backend.sh" -g "$group" -l "$location" -s "$account" -c "$container" -k "$storage_sku"

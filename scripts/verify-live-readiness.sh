@@ -28,6 +28,7 @@ check_version() {
   fi
 }
 if command -v jq >/dev/null; then
+  check_version jq 1.6 "$(jq --version | sed 's/^jq-//')"
   if command -v az >/dev/null; then
     check_version "Azure CLI" 2.30.0 "$(az version --output json | jq -r '."azure-cli" // ""')"
   fi

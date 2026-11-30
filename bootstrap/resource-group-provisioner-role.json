@@ -1,0 +1,15 @@
+{
+  "Name": "CICD Foundation Resource Group Provisioner",
+  "IsCustom": true,
+  "Description": "Separately authorized resource group provisioning for Terraform ownership.",
+  "Actions": [
+    "Microsoft.Resources/subscriptions/resourceGroups/read",
+    "Microsoft.Resources/subscriptions/resourceGroups/write"
+  ],
+  "NotActions": [],
+  "DataActions": [],
+  "NotDataActions": [],
+  "AssignableScopes": [
+    "/subscriptions/__BOOTSTRAP_SUBSCRIPTION_ID__"
+  ]
+}

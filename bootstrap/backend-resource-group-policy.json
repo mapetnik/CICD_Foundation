@@ -1,0 +1,20 @@
+{
+  "mode": "All",
+  "displayName": "Deny updates to the dedicated State resource group",
+  "description": "Deny resource group create and update requests matching the protected backend group. Does not protect delete operations or child resources.",
+  "parameters": {
+    "backendResourceGroup": {
+      "type": "String",
+      "metadata": {"displayName": "Dedicated backend resource group"}
+    }
+  },
+  "policyRule": {
+    "if": {
+      "allOf": [
+        {"field": "type", "equals": "Microsoft.Resources/subscriptions/resourceGroups"},
+        {"field": "name", "equals": "[parameters('backendResourceGroup')]"}
+      ]
+    },
+    "then": {"effect": "deny"}
+  }
+}

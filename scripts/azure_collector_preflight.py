@@ -14,7 +14,10 @@ from scope_values import load_scope
 from state_security_evidence import ROOT, UUID, inventory
 
 EVIDENCE = Path("security/evidence")
-MANIFEST_DIGEST = "89151375a26c93736b014a2fdce2b669ecc797e70a8348f326f84c1f745eb3f4"
+ORIGINAL_MANIFEST_DIGEST = "89151375a26c93736b014a2fdce2b669ecc797e70a8348f326f84c1f745eb3f4"
+MANIFEST_34_DIGEST = "1672beb1cfd35d0c79233b98561deddd7cc914aea9e3d65cb0353bba70f121ca"
+MANIFEST_35_DIGEST = "95d9664b9884c07a01904c5cb48a00ab9576488fef963009028642b41709b5e7"
+MANIFEST_DIGEST = "182d67ef6a4ed0172d5f43d3974c8418d0294665ff67904df5023ca379443012"
 SCOPES = ("tenant", "test", "prod")
 SUBSCRIPTION_SCOPES = {"test", "prod"}
 ROUTINE_ROLES = {"PLAN", "APPLY"}
@@ -35,13 +38,32 @@ def json_file(path):
     return strict_json(path.read_bytes())
 
 
-def inspect_contract(root=ROOT):
+def catalog_digest(document):
+    return sha256(json.dumps(document, sort_keys=True, separators=(",", ":")).encode("ascii")).hexdigest()
+
+
+def approved_manifest(root=ROOT):
     manifest = json_file(root / EVIDENCE / "azure-collection-manifest.json")
-    digest = sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("ascii")).hexdigest()
+    digest = catalog_digest(manifest)
     operations = manifest.get("operations", [])
-    if (digest != MANIFEST_DIGEST or len(operations) != 33
+    if (digest != MANIFEST_DIGEST or len(operations) != 36
             or any(op["method"] != "GET" for op in operations)):
-        raise ValueError("Approved 33-operation manifest differs from its pinned content")
+        raise ValueError("Approved 36-operation manifest differs from its pinned content")
+    previous35 = dict(manifest, operations=operations[:35], operation_inventory={"added": ["subscription_storage_accounts", "storage_account_blob_containers"], "original_count": 33})
+    if catalog_digest(previous35) != MANIFEST_35_DIGEST:
+        raise ValueError("Original 35-operation manifest differs from its pinned content")
+    previous = dict(manifest, operations=operations[:34], operation_inventory={"added": ["subscription_storage_accounts"], "original_count": 33})
+    if catalog_digest(previous) != MANIFEST_34_DIGEST:
+        raise ValueError("Original 34-operation manifest differs from its pinned content")
+    original = {key: value for key, value in manifest.items() if key != "operation_inventory"}
+    original["operations"] = operations[:33]
+    if catalog_digest(original) != ORIGINAL_MANIFEST_DIGEST:
+        raise ValueError("Original 33-operation manifest differs from its pinned content")
+    return manifest
+
+
+def inspect_contract(root=ROOT):
+    manifest = approved_manifest(root)
     baseline = json_file(root / EVIDENCE / "state-target-inventory.json")
     if baseline != inventory(root) or manifest["targets"] != baseline["targets"]:
         raise ValueError("The repository inventory and approved target mappings differ")
@@ -86,6 +108,14 @@ def uuid(value, label, examples):
 
 def prepare(config, root=ROOT):
     approved = inspect_contract(root)
+    if config.get("phase") == "subscription_storage_discovery":
+        from azure_storage_discovery import discovery_configuration
+        require_fields(config, {"phase", "collection_id", "collector", "subscriptions", "export_directory"}, "discovery configuration")
+        require_fields(config["collector"], {"tenant_id", "object_id"}, "collector")
+        validated = discovery_configuration(config["collector"]["tenant_id"], config["collector"]["object_id"],
+                                            config["subscriptions"], config["collection_id"])
+        validated.update(phase=config["phase"], export_directory=str(export_directory(config["export_directory"], root)))
+        return validated
     location = "values_files" if "values_files" in config else "values_directory"
     require_fields(config, {"collection_id", location, "export_directory", "collector",
                             "management_root_group_id", "identities", "subscriptions"}, "collector configuration")
@@ -266,7 +296,10 @@ def main():
         # Parser errors can include input fragments. Never echo supplied values.
         print("BLOCKED - CONFIGURATION CONFLICT OR VALIDATION FAILURE", file=sys.stderr)
         return 1
-    print(f"Offline preflight verified the approved catalog and {len(result['targets'])} bindings.")
+    if result.get("phase") == "subscription_storage_discovery":
+        print("Offline preflight verified the approved discovery configuration; backend bindings remain unresolved.")
+    else:
+        print(f"Offline preflight verified the approved catalog and {len(result['targets'])} bindings.")
     return 0
 
 

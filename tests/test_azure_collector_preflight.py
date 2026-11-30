@@ -232,7 +232,7 @@ class CollectorPreflightTest(unittest.TestCase):
         for update in ({"method": "POST"}, {"uri_template": "https://graph.microsoft.com/v1.0/users"}):
             with self.subTest(update=update):
                 manifest = json.loads(manifest_path.read_bytes())
-                self.assertEqual(len(manifest["operations"]), 33)
+                self.assertEqual(len(manifest["operations"]), 36)
                 manifest["operations"][0].update(update)
                 with patch.object(preflight, "json_file", return_value=manifest):
                     with self.assertRaisesRegex(ValueError, "manifest differs"):

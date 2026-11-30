@@ -41,7 +41,13 @@ global:
     storage_account_name: "__TEST_STATE_STORAGE_ACCOUNT__" # State storage | Options: 3-24 lowercase letters or digits, e.g., sttesttfstate01
     container_name: "__TEST_STATE_CONTAINER_NAME__" # State blob container | Options: blob container name such as tfstate
   bootstrap:
+    state_storage_sku: Standard_ZRS # Backend redundancy | Options: Standard_LRS, Standard_ZRS, Standard_GRS, Standard_GZRS, Standard_RAGRS, Standard_RAGZRS; region support must be verified
+    # Legacy shared identity name, retained while bootstrap execution remains blocked.
     oidc_app_display_name: gh-oidc-cicd-foundation-test # Federated application | Options: registered application display name
+    oidc_plan_app_display_name: gh-oidc-cicd-foundation-test-plan # PLAN federated application | Options: registered application display name
+    oidc_apply_app_display_name: gh-oidc-cicd-foundation-test-apply # APPLY federated application | Options: registered application display name
+    oidc_image_build_app_display_name: gh-oidc-cicd-foundation-test-image-build # IMAGE_BUILD federated application | Options: registered application display name
+    oidc_rg_provisioner_app_display_name: gh-oidc-cicd-foundation-test-rg-provisioner # Dedicated RG provisioning identity
 
 
   # ------------------------------------------------------------------------------

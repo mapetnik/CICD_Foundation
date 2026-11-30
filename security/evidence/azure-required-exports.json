@@ -247,6 +247,31 @@
     "subject_id": "ARM resource ID or lowercase principal object ID",
     "target_id": "canonical scope/stack"
   },
+  "storage_discovery": {
+    "backend_usage_evidence": "An independently approved resolved scope configuration remains necessary. Inventory evidence is not a normalized RBAC validator input.",
+    "classification": [
+      "CONFIRMED",
+      "HISTORICAL_ONLY",
+      "CONFLICTING",
+      "UNKNOWN"
+    ],
+    "evidence": [
+      "source_operation",
+      "collected_at",
+      "page",
+      "sha256"
+    ],
+    "live_collection_status": "NOT_EXECUTED",
+    "projection": [
+      "subscription_id",
+      "resource_group",
+      "account_name",
+      "resource_id",
+      "location"
+    ],
+    "requires_separate_live_approval": true,
+    "source_operation": "subscription_storage_accounts"
+  },
   "validator_input_when_uncollected": {
     "assignments": [],
     "collected_at": "2026-11-26T15:47:48Z",

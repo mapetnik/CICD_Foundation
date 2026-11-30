@@ -54,6 +54,8 @@ Prod configures `dc-01` in zone 1 at `10.10.2.4` and `dc-02` in zone 2 at `10.10
 
 Use Bash with Azure CLI, GitHub CLI, jq, Mike Farah yq v4, Python 3, and Terraform 1.9.5. Sign in as a bootstrap administrator who can create app registrations, consent to Microsoft Graph application permissions, assign Azure roles, and administer the GitHub repository. Populate the [central scope values](../config-values/README.md) before running the commands below.
 
+On Windows with Git Bash, install jq for the current user with `winget install --id jqlang.jq --exact --scope user`. Restart Git Bash or add `$LOCALAPPDATA/Microsoft/WinGet/Links` to its `PATH`, then verify `jq --version`. The readiness check requires jq 1.6 or newer.
+
 ### Create the remote state backends
 
 To bootstrap locally before the first push, populate the tenant ID, subscription ID and backend entries in `config-values/test.yaml` and `config-values/prod.yaml`. Then run:
@@ -70,6 +72,8 @@ Optional `--region` and `--tenant` arguments must match the central YAML. An exp
 The following Azure CLI commands are the equivalent manual procedure.
 
 Use separate storage accounts in the test and production subscriptions. Production and tenant roots use the backend settings in `environments/prod/00-global.yaml` with distinct state keys. The backend helper generates ignored `*.backend.hcl` files for Terraform. Align the storage account names in the YAML with globally available names. The bootstrap operator needs Storage Blob Data Contributor on each state account to create its container.
+
+Set `global.bootstrap.state_storage_sku` independently for TEST and PROD. The default is `Standard_ZRS`; select another supported SKU only after checking availability and resilience requirements in the chosen region. This setting provisions new backend storage and does not change Terraform state keys.
 
 ```bash
 set -euo pipefail

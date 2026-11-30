@@ -1,0 +1,18 @@
+{
+  "Name": "CICD Foundation State Writer",
+  "IsCustom": true,
+  "Description": "Read and write Terraform State blobs and use native leases without Blob or container deletion.",
+  "Actions": [
+    "Microsoft.Storage/storageAccounts/read",
+    "Microsoft.Storage/storageAccounts/blobServices/containers/read"
+  ],
+  "NotActions": [],
+  "DataActions": [
+    "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read",
+    "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write"
+  ],
+  "NotDataActions": [],
+  "AssignableScopes": [
+    "/subscriptions/__BOOTSTRAP_SUBSCRIPTION_ID__"
+  ]
+}

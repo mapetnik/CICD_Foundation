@@ -116,6 +116,7 @@ class BackendBootstrapTest(unittest.TestCase):
 az() {
   case "$1 $2" in
     "account show") printf '%s\\n' "$MOCK_TENANT" ;;
+    "storage account") if [[ "$3" == check-name ]]; then printf 'true\\n'; else printf 'AZ: %s\\n' "$*"; fi ;;
     *) printf 'AZ: %s\\n' "$*" ;;
   esac
 }

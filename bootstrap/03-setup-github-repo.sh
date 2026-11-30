@@ -28,6 +28,7 @@ GITHUB_ORG=""
 GITHUB_REPO=""
 DEFAULT_BRANCH="main"
 PROD_REVIEWERS=()
+ROLE_IDENTITIES_ONLY=false
 
 TENANT_CLIENT_ID=""
 TENANT_TENANT_ID=""
@@ -55,6 +56,7 @@ while [[ $# -gt 0 ]]; do
     -r) GITHUB_REPO="$2"; shift 2 ;;
     -b) DEFAULT_BRANCH="$2"; shift 2 ;;
     -u) PROD_REVIEWERS+=("$2"); shift 2 ;;
+    --role-identities-only) ROLE_IDENTITIES_ONLY=true; shift ;;
     --tenant-client-id) TENANT_CLIENT_ID="$2"; shift 2 ;;
     --tenant-tenant-id) TENANT_TENANT_ID="$2"; shift 2 ;;
     --test-client-id) TEST_CLIENT_ID="$2"; shift 2 ;;
@@ -85,14 +87,16 @@ fi
 REPO="${GITHUB_ORG}/${GITHUB_REPO}"
 
 echo "==> Setting repository variables on ${REPO} (not secrets - OIDC needs no client secret)"
-gh variable set AZURE_TENANT_CLIENT_ID --repo "${REPO}" --body "${TENANT_CLIENT_ID}"
+if [[ "$ROLE_IDENTITIES_ONLY" == false ]]; then
+  gh variable set AZURE_TENANT_CLIENT_ID --repo "${REPO}" --body "${TENANT_CLIENT_ID}"
+  gh variable set AZURE_TEST_CLIENT_ID --repo "${REPO}" --body "${TEST_CLIENT_ID}"
+  gh variable set AZURE_PROD_CLIENT_ID --repo "${REPO}" --body "${PROD_CLIENT_ID}"
+fi
 gh variable set AZURE_TENANT_TENANT_ID --repo "${REPO}" --body "${TENANT_TENANT_ID}"
 
-gh variable set AZURE_TEST_CLIENT_ID --repo "${REPO}" --body "${TEST_CLIENT_ID}"
 gh variable set AZURE_TEST_TENANT_ID --repo "${REPO}" --body "${TEST_TENANT_ID}"
 gh variable set AZURE_TEST_SUBSCRIPTION_ID --repo "${REPO}" --body "${TEST_SUBSCRIPTION_ID}"
 
-gh variable set AZURE_PROD_CLIENT_ID --repo "${REPO}" --body "${PROD_CLIENT_ID}"
 gh variable set AZURE_PROD_TENANT_ID --repo "${REPO}" --body "${PROD_TENANT_ID}"
 gh variable set AZURE_PROD_SUBSCRIPTION_ID --repo "${REPO}" --body "${PROD_SUBSCRIPTION_ID}"
 
@@ -134,6 +138,8 @@ create_environment "prod" "true"
 create_environment "prod-apply" "true"
 create_environment "test-plan" "true"
 create_environment "prod-plan" "true"
+create_environment "test-rg-provisioner" "true"
+create_environment "prod-rg-provisioner" "true"
 create_environment "test-runner-admin" "true"
 create_environment "prod-runner-admin" "true"
 create_environment "test-runner-destroy" "true"

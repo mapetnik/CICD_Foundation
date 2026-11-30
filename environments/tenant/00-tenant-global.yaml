@@ -46,7 +46,11 @@ global:
     cost_center: "__TENANT_COST_CENTER__" # Billing allocation | Options: finance tag such as CC-1042
     owner: "__TENANT_OWNER_EMAIL__" # Operational contact | Options: monitored owner mailbox
   bootstrap:
+    # Legacy shared identity name, retained while bootstrap execution remains blocked.
     oidc_app_display_name: "gh-oidc-cicd-foundation-tenant" # Federated application | Options: registered application display name
+    oidc_plan_app_display_name: "gh-oidc-cicd-foundation-tenant-plan" # PLAN federated application | Options: registered application display name
+    oidc_apply_app_display_name: "gh-oidc-cicd-foundation-tenant-apply" # APPLY federated application | Options: registered application display name
+    oidc_image_build_app_display_name: "gh-oidc-cicd-foundation-tenant-image-build" # IMAGE_BUILD federated application | Options: registered application display name
     github:
       org: "__GITHUB_ORG__" # Repository owner | Options: GitHub organization login
       repo: "__GITHUB_REPO__" # Repository slug | Options: GitHub repository name

@@ -1,11 +1,9 @@
 {
   "Name": "CICD Foundation Terraform Operator",
   "IsCustom": true,
-  "Description": "Subscription-scoped Terraform operator for network, Azure Virtual Desktop, and Windows 365 storage, and optional platform operations.",
+  "Description": "Workload-scoped Terraform operator for network, Azure Virtual Desktop, and Windows 365 storage, and optional platform operations.",
   "Actions": [
     "*/read",
-
-    "Microsoft.Resources/subscriptions/resourceGroups/write",
 
     "Microsoft.Network/virtualNetworks/write",
     "Microsoft.Network/virtualNetworks/delete",
@@ -62,11 +60,9 @@
     "Microsoft.Network/privateDnsZones/virtualNetworkLinks/delete",
 
     "Microsoft.Storage/storageAccounts/write",
-    "Microsoft.Storage/storageAccounts/delete",
     "Microsoft.Storage/storageAccounts/fileServices/fileshares/write",
     "Microsoft.Storage/storageAccounts/fileServices/fileshares/delete",
     "Microsoft.Storage/storageAccounts/blobServices/containers/write",
-    "Microsoft.Storage/storageAccounts/blobServices/containers/delete",
 
     "Microsoft.OperationalInsights/workspaces/write",
     "Microsoft.OperationalInsights/workspaces/delete",

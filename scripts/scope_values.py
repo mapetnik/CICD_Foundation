@@ -1,6 +1,7 @@
 """Resolve operator-owned values after merging scope templates."""
 
 import argparse
+from hashlib import sha256
 from io import BytesIO
 import os
 from pathlib import Path
@@ -144,6 +145,32 @@ def interpolate(document, values, scope, values_path, sources):
     return visit(document)
 
 
+def resolve_greenfield_backend(scope, values):
+    """Fill an entirely unspecified backend deterministically from scope inputs."""
+    if scope not in {"test", "prod"}:
+        return values
+    tokens = [f"__{scope.upper()}_STATE_RG_NAME__", f"__{scope.upper()}_STATE_STORAGE_ACCOUNT__",
+              f"__{scope.upper()}_STATE_CONTAINER_NAME__"]
+    if any(token not in values for token in tokens):
+        return values
+    present = [bool(values[token]) for token in tokens]
+    if all(present):
+        return values
+    if any(present):
+        raise ValueError(f"{scope}: backend coordinates must be entirely supplied or entirely generated")
+    company = values.get("__COMPANY_CODE__")
+    subscription = values.get(f"__{scope.upper()}_SUBSCRIPTION_ID__")
+    if not isinstance(company, str) or not re.fullmatch(r"[a-z0-9]+", company) or not isinstance(subscription, str) or not re.fullmatch(GUID, subscription):
+        return values
+    suffix = sha256(subscription.lower().encode("ascii")).hexdigest()[:8]
+    prefix = company[:8]
+    result = dict(values)
+    result[tokens[0]] = f"rg-{prefix}-tfstate-{scope}-{suffix}"
+    result[tokens[1]] = f"st{prefix}{scope}{suffix}"
+    result[tokens[2]] = "tfstate"
+    return result
+
+
 def load_scope(root, scope, values_file=None, require_values=False, *, paths=()):
     if scope not in SCOPES:
         raise ValueError("unknown configuration scope")
@@ -166,6 +193,8 @@ def load_scope(root, scope, values_file=None, require_values=False, *, paths=())
     if any(token not in SHARED and not token.startswith(f"__{scope.upper()}_") for token in expected):
         raise ValueError(f"{scope} {scope_path}: template contains a cross-scope placeholder")
     values = load_values(path, scope, expected, locations, sources)
+    if require_values:
+        values = resolve_greenfield_backend(scope, values)
     result = interpolate(document, values, scope, path, sources)
     if require_values:
         def require_identifier(mapping, *keys):

@@ -20,7 +20,7 @@ RECORD = {
 }
 
 
-def require_apply_controls(manifest, raw, client_id, *, now=None):
+def require_apply_controls(manifest, raw, client_id, *, now=None, environment=None):
     """An Environment-owned record gates dispatch. It does not inspect Azure."""
     try:
         records = strict_json(raw)
@@ -32,7 +32,7 @@ def require_apply_controls(manifest, raw, client_id, *, now=None):
         if not isinstance(records, dict) or not isinstance(approval, dict) or approval.keys() != RECORD:
             raise ValueError
         expected = {name: manifest[name] for name in ("repository_id", "commit_sha", "scope", "stack", "backend")}
-        expected["environment"] = "prod-apply" if scope == "prod" else scope
+        expected["environment"] = environment or ("prod-apply" if scope == "prod" else scope)
         expected["apply_client_id"] = client_id.lower()
         expected["dependencies"] = {
             name: fingerprint["backend"] for name, fingerprint in manifest["dependencies"].items()

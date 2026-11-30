@@ -1,7 +1,8 @@
 """Inventory canonical Terraform State targets and assess sanitized Azure exports offline."""
 
 import argparse
-from datetime import datetime, timezone
+import copy
+from datetime import datetime, timedelta, timezone
 from fnmatch import fnmatchcase
 import json
 from pathlib import Path
@@ -314,6 +315,79 @@ def evaluate_action(export, principal, plane, action, destination, ancestry):
     if granted and not possible_deny and clear["denies"] and clear["ancestry"] and clear["groups"]:
         return "ALLOWED", evidence
     return (UNKNOWN if indeterminate or possible_deny else "DENIED"), evidence
+
+
+def authorize_provisioner(export, *, scope, subscription, backend, principal, policy_status,
+                          lock_verified, enforcement_attestation, role_template, now=None):
+    """Evaluate existing and proposed provisioner access using supplied evidence.
+
+    The policy enforcement attestation is an external assertion, not a live
+    Azure policy test. Callers must keep the live gate until independently verified.
+    """
+    validate_export(export)
+    now = now or datetime.now(timezone.utc)
+    collected = timestamp(export["collected_at"])
+    if not collected <= now <= collected + timedelta(minutes=15) or not all(export["coverage"].values()):
+        raise ValueError("Incomplete or stale provisioner evidence")
+    if scope not in {"test", "prod"} or not is_text(subscription, UUID) or not is_text(principal, UUID):
+        raise ValueError("Invalid provisioner scope or identity")
+    principal = principal.lower()
+    target = export["targets"].get(f"{scope}/02-network")
+    if not target or target["backend"]["subscription_id"].lower() != subscription.lower() or target["backend"]["resource_group_name"].lower() != backend.lower():
+        raise ValueError("Provisioner evidence is not bound to the backend")
+    expected_assignment = f"/subscriptions/{subscription}/providers/Microsoft.Authorization/policyAssignments/cicd-state-backend-rg-deny"
+    if (not isinstance(policy_status, dict) or policy_status.get("status") != "POLICY_CONFIGURATION_VERIFIED"
+            or policy_status.get("subscription", "").lower() != subscription.lower()
+            or policy_status.get("backend_resource_group", "").lower() != backend.lower()
+            or policy_status.get("assignment_id", "").lower() != expected_assignment.lower()
+            or lock_verified is not True or not isinstance(enforcement_attestation, dict)
+            or enforcement_attestation.get("effective") is not True
+            or enforcement_attestation.get("assignment_id", "").lower() != expected_assignment.lower()
+            or not collected <= timestamp(enforcement_attestation.get("verified_at")) <= now):
+        raise ValueError("Backend protection is not independently attested")
+    for holder in target["indirect_principals"]:
+        if holder == principal or applies_to(export, principal, {"principal_id": holder, "principal_type": "Group"}) is not False:
+            raise ValueError("Indirect privileged path is present or unresolved")
+    allowed = {"Microsoft.Resources/subscriptions/resourceGroups/read", "Microsoft.Resources/subscriptions/resourceGroups/write"}
+    if (set(role_template.get("Actions", [])) != allowed or role_template.get("NotActions") != []
+            or role_template.get("DataActions") != [] or role_template.get("NotDataActions") != []):
+        raise ValueError("Unexpected provisioner role permissions")
+    projected = copy.deepcopy(export)
+    projected_role = "ffffffff-ffff-ffff-ffff-ffffffffffff"
+    if projected_role in projected["role_definitions"]:
+        raise ValueError("Projected role identifier collision")
+    projected["role_definitions"][projected_role] = {"name": "Projected provisioner", "permissions": [{
+        "actions": role_template["Actions"], "notActions": [], "dataActions": [], "notDataActions": []}]}
+    projected["assignments"].append({"principal_id": principal, "principal_type": "ServicePrincipal",
+                                    "scope": f"/subscriptions/{subscription}", "role_id": projected_role, "conditional": False})
+    scopes = target_scopes({"backend": target["backend"]})
+    rg = f"/subscriptions/{subscription}/resourceGroups/{backend}".lower()
+    subscription_scope = f"/subscriptions/{subscription}".lower()
+    forbidden = {
+        subscription_scope: ["Microsoft.Authorization/roleAssignments/write", "Microsoft.Authorization/roleAssignments/delete",
+                             "Microsoft.Authorization/roleDefinitions/write", "Microsoft.Authorization/policyDefinitions/write",
+                             "Microsoft.Authorization/policyDefinitions/delete", "Microsoft.Authorization/policyAssignments/write",
+                             "Microsoft.Authorization/policyAssignments/delete", "Microsoft.Authorization/policyExemptions/write",
+                             "Microsoft.Authorization/policyExemptions/delete"],
+        rg: ["Microsoft.Resources/subscriptions/resourceGroups/delete", "Microsoft.Authorization/locks/delete",
+             "Microsoft.Authorization/locks/write", "Microsoft.Authorization/policyAssignments/write",
+             "Microsoft.Authorization/policyAssignments/delete", "Microsoft.Authorization/policyExemptions/write",
+             "Microsoft.Authorization/policyExemptions/delete", "Microsoft.Authorization/roleAssignments/write"],
+        scopes["account"]: ["Microsoft.Storage/storageAccounts/delete", "Microsoft.Storage/storageAccounts/write",
+                            "Microsoft.Storage/storageAccounts/listKeys/action"],
+        scopes["container"]: ["Microsoft.Storage/storageAccounts/blobServices/containers/delete"],
+    }
+    ancestry = [entry.lower() for entry in target["management_groups"]]
+    for evidence in (export, projected):
+        for destination, actions in forbidden.items():
+            for action in actions:
+                result, _ = evaluate_action(evidence, principal, "management", action, destination, ancestry)
+                if result != "DENIED":
+                    raise ValueError(f"Provisioner permission is not denied: {action}")
+        result, _ = evaluate_action(evidence, principal, "data", f"{BLOB}/delete", scopes["container"], ancestry)
+        if result != "DENIED":
+            raise ValueError("Provisioner State deletion is not denied")
+    return {"status": "PROVISIONER_AUTHORIZATION_REVIEWED", "principal": principal, "subscription": subscription}
 
 
 def actionable_permissions(export, principal, scopes, ancestry, external):

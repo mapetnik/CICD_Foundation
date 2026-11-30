@@ -126,7 +126,8 @@ its own access token during those calls. No token is requested explicitly,
 printed or retained by this helper. The approval variables below are
 operator-provided records, not substitutes for authorization.
 
-Use a new ACL-restricted, encrypted evidence directory outside the
+Use `scripts/azure_collection_helper.ps1` as the executable helper below;
+the inline definition is retained as its reviewed reference. Use a new ACL-restricted, encrypted evidence directory outside the
 repository. The directory must already exist. Raw CLI JSON per page is
 protected and separate from redacted validator input. Each stdout export
 is stored as UTF-8 text and hashed before indexing. The evidence index
@@ -146,7 +147,8 @@ function Save-ApprovedMetadata {
         [Parameter(Mandatory)][string]$TargetId,
         [Parameter(Mandatory)][string]$SubjectId,
         [Parameter(Mandatory)][string]$AzureScope,
-        [Parameter(Mandatory)][hashtable]$Parameters
+        [Parameter(Mandatory)][hashtable]$Parameters,
+        [switch]$SeparateLiveReadOnlyApproval
     )
     $ErrorActionPreference = 'Stop'
     $guidPattern = '[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
@@ -168,6 +170,7 @@ function Save-ApprovedMetadata {
         role_definition_id = "^(?:$scopePath)?/providers/Microsoft[.]Authorization/roleDefinitions/$guidPattern$"
         private_endpoint_id = "^$groupPath/providers/Microsoft[.]Network/privateEndpoints/$resourceName$"
         private_dns_zone_id = "^$groupPath/providers/Microsoft[.]Network/privateDnsZones/$resourceName$"
+        subscriptionId = "^$guidPattern$"
         storage_account_name = '^[a-z0-9]{3,24}$'
         client_id = "^$guidPattern$"
         application_object_id = "^$guidPattern$"
@@ -175,6 +178,9 @@ function Save-ApprovedMetadata {
         group_id = "^$guidPattern$"
     }
     $definition = @($catalog.operations | Where-Object { $_.id -ceq $OperationId })
+    if ($definition.Count -eq 1 -and $definition[0].requires_separate_live_approval -and -not $SeparateLiveReadOnlyApproval) {
+        throw 'Separate live read-only approval is required'
+    }
     if ($definition.Count -ne 1 -or $definition[0].method -cne 'GET' -or
         @($catalog.targets | Where-Object { $_.id -ceq $TargetId }).Count -ne 1) {
         throw 'Unknown operation or target'
@@ -192,6 +198,12 @@ function Save-ApprovedMetadata {
             throw 'Unrecognized request parameter'
         }
         if (-not $template.Contains('{' + $name + '}')) { throw 'Unexpected request parameter' }
+        if ($name -eq 'subscriptionId') {
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try { $digest = ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($value.ToLowerInvariant())))).Replace('-', '').ToLowerInvariant() }
+            finally { $sha.Dispose() }
+            if ($digest -notin @($definition[0].subscription_sha256.psobject.Properties.Value)) { throw 'Subscription is outside the manifest allowlist' }
+        }
         if ($name -eq 'authorization_scope' -and $value -eq '/') { $value = '' }
         $template = $template.Replace(('{' + $name + '}'), $value)
     }
@@ -410,8 +422,9 @@ cutover follows from this package.
 
 ## Preparation verification
 
-The catalog matches all ten canonical bindings and contains 33
-allowlisted ARM/Graph GET operation templates. All posture and coverage
+The catalog matches all ten canonical bindings and contains 34
+ARM/Graph GET templates, comprising the original 33 and a subscription
+Storage discovery template that requires separate approval. All posture and coverage
 sources were cross-checked against the existing validator schema.
 The schema-only export was evaluated locally and returned the expected
 exit 2, ten blocked targets and NOT_TESTED live validation. The
@@ -419,3 +432,41 @@ checked-in baseline check also passed. All PowerShell blocks parsed
 locally, and a stubbed CLI exercised raw export, SHA-256 attribution
 and UNKNOWN after a failed read. No Azure CLI binary, cloud
 authentication, token acquisition or live service call was used.
+
+## Subscription Storage discovery
+
+The original 33 GET definitions and all ten bindings remain pinned.
+The 34th definition, `subscription_storage_accounts`, requires separate
+explicit live approval. `scripts/azure_collection_helper.ps1` reads the
+operation and subscription allowlist only from the manifest, and rejects
+this operation unless `-SeparateLiveReadOnlyApproval` is supplied.
+
+The helper saves each returned page through the protected evidence index
+and returns projections containing the actual account name, resource group,
+resource ID and location. The existing discovery module provides the
+offline validation coverage for the bounded continuation contract.
+
+Only the operator-confirmed TEST and PROD subscriptions can use the GET
+below. Supply the operator-confirmed subscription UUID at runtime. The
+catalog pins the SHA-256 allowlist; discovery does not accept a Storage
+account or resource group name as input. The required read action is
+`Microsoft.Storage/storageAccounts/read`.
+
+```text
+GET https://management.azure.com/subscriptions/{subscriptionId}/providers/Microsoft.Storage/storageAccounts?api-version=2023-05-01
+```
+
+The next request can use only an immediately preceding response's `nextLink`.
+It must retain the HTTPS host, exact subscription and resource path, and
+API version. Its only additional parameter can be a single `$skiptoken`.
+Repeated decoded cursors, redirects and out-of-scope responses fail closed.
+Save only the returned projected evidence in the approved protected export
+location. Each page records its subscription, ordinal, projected accounts,
+operation ID, UTC time and SHA-256 of the canonical projection before adding
+the hash. Exact resource checks have their own operation ID, time and hash.
+
+Inventory establishes account existence. Feed the returned actual account
+and resource-group metadata into the existing preflight-approved backend
+tuple, then run the original exact `storage_account` and `container`
+operations for that matched tuple. Confirmation requires successful exact
+reads; discovery evidence alone does not close any RBAC coverage finding.

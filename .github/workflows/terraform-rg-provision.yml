@@ -1,0 +1,78 @@
+name: Terraform resource group provisioning
+
+on:
+  workflow_call:
+    inputs:
+      scope:
+        required: true
+        type: string
+    secrets:
+      CONFIG_VALUES_TENANT:
+        required: true
+      CONFIG_VALUES_TEST:
+        required: false
+      CONFIG_VALUES_PROD:
+        required: false
+  workflow_dispatch:
+    inputs:
+      scope:
+        required: true
+        type: choice
+        options: [test, prod]
+
+permissions:
+  contents: read
+
+jobs:
+  provisioning:
+    if: github.ref == 'refs/heads/main' && github.ref_protected
+    environment: ${{ format('{0}-rg-provisioner', inputs.scope) }}
+    runs-on:
+      group: cicd-foundation-admin
+      labels: [self-hosted, linux]
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Block provisioning until Azure authorization and execution are validated
+        run: |
+          echo '::error::Resource group provisioning is not enabled.'
+          exit 1
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/ci-requirements.txt
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: 1.9.5
+          terraform_wrapper: false
+      - uses: ./.github/actions/inject-scope-values
+        with:
+          tenant: ${{ secrets.CONFIG_VALUES_TENANT }}
+          test: ${{ inputs.scope == 'test' && secrets.CONFIG_VALUES_TEST || '' }}
+          prod: ${{ inputs.scope == 'prod' && secrets.CONFIG_VALUES_PROD || '' }}
+      - uses: ./.github/actions/login-environment
+        with:
+          environment: ${{ inputs.scope }}
+          client-id: ${{ vars.ARM_CLIENT_ID_RG_PROVISIONER }}
+      - name: Run provisioning entry point
+        env:
+          PROVISION_SCOPE: ${{ inputs.scope }}
+          GITHUB_ENVIRONMENT: ${{ format('{0}-rg-provisioner', inputs.scope) }}
+          ARM_CLIENT_ID_RG_PROVISIONER: ${{ vars.ARM_CLIENT_ID_RG_PROVISIONER }}
+          RG_PROVISIONER_OBJECT_ID: ${{ vars.RG_PROVISIONER_OBJECT_ID }}
+          PLAN_CLIENT_ID: ${{ vars.PLAN_CLIENT_ID }}
+          PLAN_OBJECT_ID: ${{ vars.PLAN_OBJECT_ID }}
+          APPLY_CLIENT_ID: ${{ vars.APPLY_CLIENT_ID }}
+          APPLY_OBJECT_ID: ${{ vars.APPLY_OBJECT_ID }}
+          RBAC_ADMIN_CLIENT_ID: ${{ vars.RBAC_ADMIN_CLIENT_ID }}
+          RBAC_ADMIN_OBJECT_ID: ${{ vars.RBAC_ADMIN_OBJECT_ID }}
+          RBAC_ADMIN_AZURE_CONFIG_DIR: ${{ vars.RBAC_ADMIN_AZURE_CONFIG_DIR }}
+          STATE_INTEGRITY_APPROVALS: ${{ secrets.STATE_INTEGRITY_APPROVALS }}
+        run: python scripts/provision_pending_groups.py --scope "$PROVISION_SCOPE"
+      - if: always() && env.PHASE_2B_VALUES_DIR != ''
+        env:
+          VALUES_DIRECTORY: ${{ env.PHASE_2B_VALUES_DIR }}
+        run: |
+          case "$VALUES_DIRECTORY" in "$RUNNER_TEMP"/config-values.*) rm -rf -- "$VALUES_DIRECTORY" ;; esac

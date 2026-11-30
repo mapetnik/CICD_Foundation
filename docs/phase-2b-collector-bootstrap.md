@@ -167,9 +167,11 @@ path, rejects Git worktrees, and writes no files. Its path check guards
 against accidental Git inclusion. Encryption and ACL ownership must
 still be confirmed by the operator.
 
-The approved manifest's canonical JSON SHA-256 is
+The original 33-operation manifest's canonical JSON SHA-256 is
 89151375a26c93736b014a2fdce2b669ecc797e70a8348f326f84c1f745eb3f4.
-Preflight checks the entire pinned content and the 33 GET methods.
+Preflight checks that baseline and pins the full 34-operation catalog to
+1672beb1cfd35d0c79233b98561deddd7cc914aea9e3d65cb0353bba70f121ca.
+Live subscription Storage discovery requires separate explicit approval.
 Even replacing a GET with another GET of the same count is rejected.
 Operator JSON cannot supply operations, methods, hosts or URI templates.
 No command uses the collector ID to authenticate during preflight.
@@ -376,3 +378,58 @@ preflight with the confirmed root and subscription mapping still
 returned exit 2 for missing inputs. The manifest hash and staged files
 were preserved. No authentication, ARM or Graph request, or cloud
 change occurred.
+
+## Offline Storage coordinate discovery, 2026-11-30
+
+Actual TEST and PROD backend coordinates remain UNKNOWN. The two
+subscription assignments remain OPERATOR_CONFIRMED. The historical TEST
+candidate exceeds Azure's 24-character Storage Account name limit, so it
+is invalid and must never be used as an account name. Live discovery
+reports only account names returned by ARM.
+
+| Storage scope | Resource group | Storage Account | Container | Exact source | Confidence |
+| --- | --- | --- | --- | --- | --- |
+| TEST | rg-tfstate-shared-test | sttfstatecicdfoundationtest | tfstate | 72a911d:environments/test/00-global.yaml lines 15-17, global.state_backend | High confidence in historical configuration. Current assignment unverified |
+| PROD | rg-tfstate-shared | sttfstatecicdfoundation | tfstate | 72a911d:environments/prod/00-global.yaml lines 15-17, global.state_backend | High confidence in historical configuration. Current assignment unverified |
+
+Both historical files have a subscription placeholder at line 6.
+Neither tuple establishes a connection to the currently confirmed
+subscription UUIDs or confirms that the resources still exist.
+Commit ca885e8 replaced both coordinate sets with placeholders at
+lines 16-18 of the same scope files. The current templates still
+use placeholders for all three fields.
+
+| Source inspected | Observation and confidence |
+| --- | --- |
+| stacks/00-tenant-identity-sec/backend.tf and stacks/01-tenant-intune-mgmt/backend.tf plus main.tf of Network, Platform Ops, AVD and W365 | Each root declares a partial AzureRM backend. Exact keys are unchanged. The roots supply no authoritative account, group or container |
+| stacks/03-platform-ops/github-runners.tf lines 20-26 and stacks/04-avd/fslogix.tf lines 15-21 | Remote Network references use resolved backend settings. Separate FSLogix workload references in AVD and W365 are not State Storage |
+| scripts/generate-backend-config.sh lines 38-48 and scripts/secure_rollout.py lines 121-125 | Resolve global.state_backend plus subscription from the authorized scope values. Tenant uses the PROD scope |
+| bootstrap/01-setup-azure-backend.sh and scripts/bootstrap-azure-backend.sh lines 37-39 | Provisioning entry and values-based lookups, no verified current coordinates |
+| config-values/{tenant,test,prod}.yaml, environments/{tenant,test,prod}.backend.hcl, six stack-local backend metadata cache paths | No resolved source file or CLI backend metadata cache found. Only scope examples are present and no scope-values or Terraform data-directory override was configured |
+| Local Azure CLI azureProfile.json, subscriptions entries for both confirmed UUIDs | Both entries match the confirmed tenant. The cached subscription metadata contains no Resource Group, Storage Account or container fields |
+| docs/deployment-guide.md lines 72 and 228-229, PLAN/APPLY workflows and scope-value injection | Describe the scope-based backend and value input references. These sources do not expose actual settings |
+
+The pinned collector inventory and existing backend contract confirm
+all ten exact keys listed above. Four keys use TEST subscription
+34fa6ea2-e323-4f68-b5d4-2114f4badc12. Four production keys and both
+tenant keys use PROD subscription 642fc136-9247-4936-b32f-897197eeb1a7.
+The historical tuples were not written into runtime configuration or
+used to execute any collection.
+
+For each confirmed subscription the remaining Storage inputs are
+global.state_backend.resource_group_name,
+global.state_backend.storage_account_name and
+global.state_backend.container_name. They cannot be established from
+the currently available offline evidence. Approved current local
+values or deployment evidence tying each tuple to its confirmed
+subscription would allow verification without API access.
+
+Offline regression discovered 205 Python tests. 203 passed and the
+two tests requiring execution of a Terraform binary were skipped.
+Standalone Terraform mock tests were not invoked because preparation
+or execution would require Terraform init, plan or apply operations.
+Actionlint, validation of 105 environment YAML files, Bash syntax
+for 23 scripts, Writer Policy, the evidence baseline and git diff
+checks passed. No authentication, ARM or Graph request, or Terraform
+command ran. The approved manifest SHA-256 and exact ten-key
+inventory were unchanged.
