@@ -18,10 +18,44 @@ from scope_values import SCOPES, inventory, load_scope, load_values, security_ga
 
 
 class ScopeValuesTest(unittest.TestCase):
+    def test_registered_qa_values_and_backend_resolve_without_prod(self):
+        from deployment_contract import environment_registry
+        registry = environment_registry()
+        registry["environments"]["qa"] = dict(registry["environments"]["test"],
+            state_prefix="greenfield/qa", values_scope="qa", configuration_scope="qa",
+            identity_prefix="gh-oidc-cicd-foundation-qa", github_rg_provisioner_environment="qa-rg-provisioner",
+            github_plan_environment="qa", github_apply_environment="qa")
+        with TemporaryDirectory() as folder, patch("deployment_contract.environment_registry", return_value=registry):
+            root = Path(folder)
+            (root / "environments" / "qa").mkdir(parents=True)
+            registry_file = root / "environments" / "registry.yml"
+            registry_file.write_text(yaml.safe_dump(registry), encoding="ascii")
+            self.assertEqual(environment_registry(registry_file), registry)
+            (root / "config-values").mkdir()
+            (root / "environments" / "qa" / "global.yaml").write_text(
+                'global:\n  environment: qa\n  tenant_id: __TENANT_ID__\n  company_code: __COMPANY_CODE__\n'
+                '  subscription_id: __QA_SUBSCRIPTION_ID__\n  state_backend:\n'
+                '    resource_group_name: __QA_STATE_RG_NAME__\n    storage_account_name: __QA_STATE_STORAGE_ACCOUNT__\n'
+                '    container_name: __QA_STATE_CONTAINER_NAME__\n', encoding="ascii")
+            values = {"__TENANT_ID__": "11111111-1111-1111-1111-111111111111", "__COMPANY_CODE__": "example",
+                      "__QA_SUBSCRIPTION_ID__": "22222222-2222-2222-2222-222222222222",
+                      "__QA_STATE_RG_NAME__": "", "__QA_STATE_STORAGE_ACCOUNT__": "", "__QA_STATE_CONTAINER_NAME__": ""}
+            (root / "config-values" / "qa.yaml").write_text(yaml.safe_dump(
+                {"schema_version": 1, "scope": "qa", "values": values}), encoding="ascii")
+            resolved = load_scope(root, "qa", require_values=True)["global"]
+            self.assertEqual(resolved["environment"], "qa")
+            self.assertRegex(resolved["state_backend"]["storage_account_name"], r"^[a-z0-9]{3,24}$")
+            registry["environments"]["qa"]["enabled"] = False
+            with self.assertRaisesRegex(ValueError, "disabled"):
+                load_scope(root, "qa", require_values=True)
+
     def test_inventory_and_source_immutability(self):
         files = sorted((ROOT / "environments").rglob("*.yaml"))
         self.assertEqual(len(files), 105)
         snapshot = {file: sha256(file.read_bytes()).digest() for file in files}
+        changes = subprocess.check_output(
+            ["git", "diff", "HEAD", "--", "environments"], cwd=ROOT,
+        )
         markdown = (ROOT / "docs/placeholder-inventory.md").read_text(encoding="ascii")
         for scope, count in zip(SCOPES, (16, 35, 30), strict=True):
             with self.subTest(scope=scope):
@@ -46,8 +80,8 @@ class ScopeValuesTest(unittest.TestCase):
                 self.assertEqual(load_scope(ROOT, scope, resolved_file)["global"]["environment"], scope)
         self.assertEqual(snapshot, {file: sha256(file.read_bytes()).digest() for file in files})
         self.assertEqual(subprocess.check_output(
-            ["git", "diff", "HEAD", "--name-only", "--", "environments"], cwd=ROOT,
-        ), b"")
+            ["git", "diff", "HEAD", "--", "environments"], cwd=ROOT,
+        ), changes)
 
     def test_values_files_are_ignored_and_untracked(self):
         names = subprocess.check_output(

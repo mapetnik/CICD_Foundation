@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from provision_pending_groups import execute_configured
 from resolve_workload_scopes import resolve
 from state_integrity_guard import CONTROLS
+from state_security_evidence import EXTERNAL_FIELDS
 
 
 def uid(n): return f"00000000-0000-0000-0000-{n:012d}"
@@ -41,6 +42,26 @@ class ProvisionIntegrationTest(unittest.TestCase):
                     "expires_at": stamp(now + timedelta(hours=1))}
         approvals = json.dumps({"02-network": approval})
         role = json.loads((ROOT / "bootstrap" / "azure-custom-role.json").read_text())
+        provisioner_role = json.loads((ROOT / "bootstrap" / "resource-group-provisioner-role.json").read_text())
+        policy = json.loads((ROOT / "bootstrap" / "backend-resource-group-policy.json").read_text())
+        policy_base = f"/subscriptions/{uid(1)}/providers/Microsoft.Authorization"
+        definition_id = policy_base + "/policyDefinitions/cicd-state-backend-rg-deny"
+        policy_assignment_id = policy_base + "/policyAssignments/cicd-state-backend-rg-deny"
+        definition = {"id": definition_id, "properties": policy}
+        policy_assignment = {"id": policy_assignment_id, "properties": {
+            "scope": f"/subscriptions/{uid(1)}", "policyDefinitionId": definition_id,
+            "enforcementMode": "Default", "notScopes": [], "parameters": {"backendResourceGroup": {"value": "rg-state"}}}}
+        provisioner_assignment = {"scope": f"/subscriptions/{uid(1)}", "principalId": uid(8),
+            "roleDefinitionId": "/providers/Microsoft.Authorization/roleDefinitions/" + uid(12), "condition": None}
+        evidence = {"source_id": "fixture", "collected_at": stamp(now),
+                    "coverage": dict.fromkeys(("assignments", "ancestry", "denies", "groups", "privileged_paths"), True),
+                    "targets": {"test/02-network": {"backend": backend, "management_groups": [], "identities": {},
+                        "external_paths": dict.fromkeys(EXTERNAL_FIELDS, False), "indirect_principals": {}}},
+                    "role_definitions": {uid(12): {"name": "Provisioner", "permissions": [{
+                        "actions": provisioner_role["Actions"], "notActions": [], "dataActions": [], "notDataActions": []}]}},
+                    "assignments": [{"principal_id": uid(8), "principal_type": "ServicePrincipal",
+                                     "scope": f"/subscriptions/{uid(1)}", "role_id": uid(12), "conditional": False}],
+                    "deny_assignments": [], "groups": {}}
         state, assignments, calls = {"exists": False, "serial": 1}, [], []
         def snapshot(scope, stack, backend, config):
             return {"state": {"backend": backend, "lineage": "same", "serial": state["serial"],
@@ -67,12 +88,26 @@ class ProvisionIntegrationTest(unittest.TestCase):
             if args[:2] == ["account", "show"]:
                 data = {"id": uid(1), "tenantId": uid(2), "environmentName": "AzureCloud",
                         "user": {"type": "servicePrincipal", "name": uid(3)}}
-            elif args[:3] == ["ad", "sp", "show"]: data = {"id": uid(4)}
+            elif args[:3] == ["ad", "sp", "show"]:
+                client = args[args.index("--id") + 1]
+                data = {"id": {uid(3): uid(4), uid(5): uid(8), uid(6): uid(9), uid(7): uid(10)}[client]}
             elif args[:2] == ["group", "exists"]: data = state["exists"]
+            elif args[:2] == ["rest", "--method"]:
+                path = args[args.index("--url") + 1].split("?", 1)[0]
+                if path.endswith("/policyDefinitions"): data = {"value": [definition]}
+                elif path.endswith("/policyAssignments"): data = {"value": [policy_assignment]}
+                elif path.endswith("/policyExemptions"): data = {"value": []}
+                elif path.endswith(definition_id): data = definition
+                elif path.endswith(policy_assignment_id): data = policy_assignment
+                else: raise AssertionError(path)
+            elif args[:2] == ["lock", "list"]:
+                data = [{"id": f"/subscriptions/{uid(1)}/resourceGroups/rg-state/providers/Microsoft.Authorization/locks/cicd-state-backend-protection", "level": "CanNotDelete"}]
             elif args[:3] == ["role", "definition", "list"]:
-                data = [{"name": uid(11), "permissions": [{k[0].lower() + k[1:]: role[k]
+                selected = provisioner_role if args[args.index("--name") + 1] == provisioner_role["Name"] else role
+                data = [{"name": uid(12) if selected is provisioner_role else uid(11), "permissions": [{k[0].lower() + k[1:]: selected[k]
                     for k in ("Actions", "NotActions", "DataActions", "NotDataActions")}]}]
-            elif args[:3] == ["role", "assignment", "list"]: data = assignments
+            elif args[:3] == ["role", "assignment", "list"]:
+                data = [provisioner_assignment] if args[args.index("--assignee") + 1] == uid(8) else assignments
             elif args[:3] == ["role", "assignment", "create"]:
                 get = lambda key: args[args.index(key) + 1]
                 assignments.append({"scope": get("--scope"), "principalId": get("--assignee-object-id"),
@@ -81,13 +116,29 @@ class ProvisionIntegrationTest(unittest.TestCase):
             else: raise AssertionError(args)
             return subprocess.CompletedProcess(command, 0, json.dumps(data), "")
         with TemporaryDirectory() as directory, patch.dict(os.environ, {"ARM_CLIENT_ID": uid(5), "USERPROFILE": directory, "HOME": directory}, clear=True):
+            evidence_path = Path(directory) / "evidence.json"
+            evidence_path.write_text(json.dumps({"export": evidence, "policy_enforcement": {
+                "effective": True, "verified_at": stamp(now), "assignment_id": policy_assignment_id}}), encoding="utf-8")
             kwargs = dict(root=ROOT, admin_directory=directory, admin_invoke=az, terraform_invoke=terraform,
-                          read_snapshot=snapshot, verify_backend=lambda *args: None)
+                          read_snapshot=snapshot, verify_backend=lambda *args: None, authorization_evidence=evidence_path)
             context = {"repository_id": 42, "commit_sha": "a" * 40}
             result = execute_configured(scope, config, tenant, identities, approvals, context, **kwargs)
             self.assertEqual(result["pending"], [])
             self.assertEqual(len(assignments), 2)
             self.assertEqual(calls.count("apply"), 1)
+            policy_assignment["properties"]["enforcementMode"] = "DoNotEnforce"
+            with self.assertRaises(ValueError):
+                execute_configured(scope, config, tenant, identities, approvals, context, **kwargs)
+            self.assertEqual(calls.count("apply"), 1)
+            policy_assignment["properties"]["enforcementMode"] = "Default"
+            evidence["collected_at"] = stamp(now - timedelta(hours=1))
+            evidence_path.write_text(json.dumps({"export": evidence, "policy_enforcement": {
+                "effective": True, "verified_at": stamp(now), "assignment_id": policy_assignment_id}}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "stale"):
+                execute_configured(scope, config, tenant, identities, approvals, context, **kwargs)
+            evidence["collected_at"] = stamp(now)
+            evidence_path.write_text(json.dumps({"export": evidence, "policy_enforcement": {
+                "effective": True, "verified_at": stamp(now), "assignment_id": policy_assignment_id}}), encoding="utf-8")
             execute_configured(scope, config, tenant, identities, approvals, context, **kwargs)
             self.assertEqual(len(assignments), 2)
             self.assertEqual(calls.count("apply"), 1)

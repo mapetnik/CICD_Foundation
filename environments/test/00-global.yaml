@@ -47,7 +47,7 @@ global:
     oidc_plan_app_display_name: gh-oidc-cicd-foundation-test-plan # PLAN federated application | Options: registered application display name
     oidc_apply_app_display_name: gh-oidc-cicd-foundation-test-apply # APPLY federated application | Options: registered application display name
     oidc_image_build_app_display_name: gh-oidc-cicd-foundation-test-image-build # IMAGE_BUILD federated application | Options: registered application display name
-    oidc_rg_provisioner_app_display_name: gh-oidc-cicd-foundation-test-rg-provisioner # Dedicated RG provisioning identity
+    oidc_rg_provisioner_app_display_name: gh-oidc-cicd-foundation-test-rg-provisioner # Dedicated RG provisioning identity | Options: registered application display name
 
 
   # ------------------------------------------------------------------------------

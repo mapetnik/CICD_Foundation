@@ -1,3 +1,7 @@
+variables {
+  environment = "prod"
+}
+
 mock_provider "azurerm" {
   mock_resource "azurerm_virtual_desktop_host_pool" {
     defaults = {

@@ -7,6 +7,7 @@ from fnmatch import fnmatchcase
 import json
 from pathlib import Path
 import re
+import sys
 
 from deployment_contract import STACKS, binding
 from environment_config import load_config
@@ -83,8 +84,9 @@ def matches(patterns, action):
     return any(fnmatchcase(action.lower(), pattern.lower()) for pattern in patterns)
 
 
-def inventory(root=ROOT, values_dir=None, *, documents=None):
-    scopes = ("tenant", "test", "prod")
+def inventory(root=ROOT, values_dir=None, *, documents=None, scopes=("tenant", "test", "prod")):
+    if scopes not in (("tenant", "test", "prod"), ("test",)):
+        raise ValueError("Unsupported inventory scope")
     documents = documents if documents is not None else {
         scope: load_scope(root, scope, values_file=values_dir / f"{scope}.yaml", require_values=True)
         if values_dir else load_config(root / "environments" / scope)
@@ -107,16 +109,16 @@ def inventory(root=ROOT, values_dir=None, *, documents=None):
                 "dependencies": [
                     {"id": f"{scope}/{name}", "key": remote_key} for name, remote_key in sorted(resources.items())
                 ],
-                "potential_dependencies": [f"{scope}/02-network"] if stack in {"03-platform-ops", "04-avd"} else [],
+                "potential_dependencies": [f"{scope}/02-network"] if stack in {"03-platform", "04-avd"} else [],
                 "network_cohort": f"network-dependencies-{scope}"
-                if stack in {"02-network", "03-platform-ops", "04-avd"} else None,
+                if stack in {"02-network", "03-platform", "04-avd"} else None,
                 "state_lock": f"tfstate-{scope}-{stack}",
                 "identity_references": {"PLAN": f"{'prod-plan' if scope == 'prod' else scope}/ARM_CLIENT_ID_PLAN",
                                         "APPLY": f"{'prod-apply' if scope == 'prod' else scope}/ARM_CLIENT_ID_APPLY",
                                         "RUNNER_INITIALIZE": f"{scope}-runner-initialize/RUNNER_INITIALIZE_CLIENT_ID"
-                                        if stack == "03-platform-ops" else None,
+                                        if stack == "03-platform" else None,
                                         "RUNNER_DESTROY": f"{scope}-runner-destroy/RUNNER_DESTROY_CLIENT_ID"
-                                        if stack == "03-platform-ops" else None,
+                                        if stack == "03-platform" else None,
                                         "RECOVERY": UNKNOWN, "UNLOCK": UNKNOWN},
             })
     return {"source": "explicit_local_values" if values_dir else "repository_templates",
@@ -329,7 +331,8 @@ def authorize_provisioner(export, *, scope, subscription, backend, principal, po
     collected = timestamp(export["collected_at"])
     if not collected <= now <= collected + timedelta(minutes=15) or not all(export["coverage"].values()):
         raise ValueError("Incomplete or stale provisioner evidence")
-    if scope not in {"test", "prod"} or not is_text(subscription, UUID) or not is_text(principal, UUID):
+    from deployment_contract import environment_registry
+    if scope not in environment_registry()["environments"] or not is_text(subscription, UUID) or not is_text(principal, UUID):
         raise ValueError("Invalid provisioner scope or identity")
     principal = principal.lower()
     target = export["targets"].get(f"{scope}/02-network")
@@ -368,7 +371,11 @@ def authorize_provisioner(export, *, scope, subscription, backend, principal, po
                              "Microsoft.Authorization/roleDefinitions/write", "Microsoft.Authorization/policyDefinitions/write",
                              "Microsoft.Authorization/policyDefinitions/delete", "Microsoft.Authorization/policyAssignments/write",
                              "Microsoft.Authorization/policyAssignments/delete", "Microsoft.Authorization/policyExemptions/write",
-                             "Microsoft.Authorization/policyExemptions/delete"],
+                             "Microsoft.Authorization/policyExemptions/delete", "Microsoft.Authorization/elevateAccess/action",
+                             "Microsoft.Resources/deploymentStacks/write", "Microsoft.Resources/deployments/write",
+                             "Microsoft.Authorization/roleEligibilityScheduleRequests/write",
+                             "Microsoft.Authorization/roleAssignmentScheduleRequests/write",
+                             "Microsoft.Authorization/policySetDefinitions/write"],
         rg: ["Microsoft.Resources/subscriptions/resourceGroups/delete", "Microsoft.Authorization/locks/delete",
              "Microsoft.Authorization/locks/write", "Microsoft.Authorization/policyAssignments/write",
              "Microsoft.Authorization/policyAssignments/delete", "Microsoft.Authorization/policyExemptions/write",
@@ -378,9 +385,14 @@ def authorize_provisioner(export, *, scope, subscription, backend, principal, po
         scopes["container"]: ["Microsoft.Storage/storageAccounts/blobServices/containers/delete"],
     }
     ancestry = [entry.lower() for entry in target["management_groups"]]
+    escalation = ["Microsoft.Authorization/roleAssignments/write", "Microsoft.Authorization/roleAssignments/delete",
+                  "Microsoft.Authorization/roleDefinitions/write", "Microsoft.Authorization/policyAssignments/write",
+                  "Microsoft.Authorization/policyAssignments/delete", "Microsoft.Authorization/policyExemptions/write",
+                  "Microsoft.Authorization/policyExemptions/delete", "Microsoft.Authorization/locks/write",
+                  "Microsoft.Authorization/locks/delete"]
     for evidence in (export, projected):
         for destination, actions in forbidden.items():
-            for action in actions:
+            for action in set(actions + escalation):
                 result, _ = evaluate_action(evidence, principal, "management", action, destination, ancestry)
                 if result != "DENIED":
                     raise ValueError(f"Provisioner permission is not denied: {action}")
@@ -576,14 +588,31 @@ def write_evidence(path, data, check):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--authorize-provisioner", action="store_true", help="Review the provisioner request from stdin")
     parser.add_argument("--export", type=Path, help="Sanitized Azure evidence, supplied as a local JSON file")
     parser.add_argument("--values-dir", type=Path, help="Explicit directory of authorized local scope values")
+    parser.add_argument("--scope", choices=("test",), help="Assess only the four TEST bindings")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--at", help="UTC evaluation time, required for reproducible CI checks")
     parser.add_argument("--check", action="store_true", help="Verify the repository-only baseline byte for byte")
     args = parser.parse_args()
+    if args.authorize_provisioner:
+        try:
+            request = strict_json(sys.stdin.read())
+            evidence = strict_json(Path(request["evidence_file"]).read_bytes())
+            template = strict_json((ROOT / "bootstrap" / "resource-group-provisioner-role.json").read_bytes())
+            result = authorize_provisioner(evidence["export"], scope=request["scope"],
+                subscription=request["subscription"], backend=request["backend"], principal=request["principal"],
+                policy_status=request["policy_status"], lock_verified=request["lock_verified"],
+                enforcement_attestation=evidence["policy_enforcement"], role_template=template)
+            print(json.dumps(result, separators=(",", ":")))
+            return 0
+        except (ValueError, OSError, TypeError, KeyError, AttributeError, RecursionError):
+            parser.exit(1, "Provisioner authorization rejected incomplete or unsafe evidence.\n")
     if args.check and (args.export or args.values_dir or not args.at):
         parser.error("--check requires --at and the repository-only baseline")
+    if args.scope and (args.check or not args.values_dir):
+        parser.error("--scope test requires --values-dir and cannot check the baseline")
     baseline = ROOT / "security" / "evidence"
     if (args.export or args.values_dir) and (args.output is None or args.output.resolve() == baseline.resolve()):
         parser.error("Resolved assessment requires an explicit non-baseline output directory")
@@ -591,7 +620,7 @@ def main():
     try:
         moment = args.at or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         timestamp(moment)
-        data = inventory(values_dir=args.values_dir)
+        data = inventory(values_dir=args.values_dir, scopes=("test",) if args.scope else ("tenant", "test", "prod"))
         export = empty_export()
         if args.export:
             export = strict_json(args.export.read_bytes())

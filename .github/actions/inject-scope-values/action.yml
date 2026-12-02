@@ -1,28 +1,37 @@
 name: Inject configuration values
 description: Materialize protected scope values in the job temporary directory
 inputs:
-  tenant:
-    description: Tenant values YAML content
-  test:
-    description: Test values YAML content
-  prod:
-    description: Prod values YAML content
+  scope:
+    description: Registry workload scope
+    required: true
+  secrets:
+    description: GitHub Actions secrets JSON used to resolve registered value scopes
+    required: true
 runs:
   using: composite
   steps:
     - shell: bash
       env:
-        TENANT_VALUES: ${{ inputs.tenant }}
-        TEST_VALUES: ${{ inputs.test }}
-        PROD_VALUES: ${{ inputs.prod }}
+        SCOPE: ${{ inputs.scope }}
+        AVAILABLE_SECRETS: ${{ inputs.secrets }}
       run: |
+        set -euo pipefail
         umask 077
         directory=$(mktemp -d "$RUNNER_TEMP/config-values.XXXXXXXX")
         printf 'PHASE_2B_VALUES_DIR=%s\n' "$directory" >> "$GITHUB_ENV"
-        for scope in tenant test prod; do
-          variable="${scope^^}_VALUES"
-          if [[ -n "${!variable}" ]]; then
-            printf '%s\n' "${!variable}" > "$directory/$scope.yaml"
-            printf 'CONFIG_VALUES_%s_FILE=%s\n' "${scope^^}" "$directory/$scope.yaml" >> "$GITHUB_ENV"
-          fi
+        tenant=$(jq -er '.CONFIG_VALUES_TENANT' <<<"$AVAILABLE_SECRETS")
+        printf '%s\n' "$tenant" > "$directory/tenant.yaml"
+        printf 'CONFIG_VALUES_TENANT_FILE=%s\n' "$directory/tenant.yaml" >> "$GITHUB_ENV"
+        scopes=()
+        if [[ "$SCOPE" != tenant ]]; then
+          scopes+=("$SCOPE")
+        fi
+        scopes+=("$(python scripts/deployment_contract.py storage-scope "$SCOPE")")
+        for scope in $(printf '%s\n' "${scopes[@]}" | sort -u); do
+          values_scope=$(python scripts/deployment_contract.py environment "$scope" | jq -r '.values_scope')
+          values_key="${values_scope^^}"
+          values_key="${values_key//-/_}"
+          values=$(jq -er --arg key "CONFIG_VALUES_${values_key}" '.[$key]' <<<"$AVAILABLE_SECRETS")
+          printf '%s\n' "$values" > "$directory/$values_scope.yaml"
+          printf 'CONFIG_VALUES_%s_FILE=%s\n' "$values_key" "$directory/$values_scope.yaml" >> "$GITHUB_ENV"
         done

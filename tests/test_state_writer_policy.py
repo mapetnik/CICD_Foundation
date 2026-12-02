@@ -52,10 +52,11 @@ class StateWriterPolicyTest(unittest.TestCase):
             "container_name": "tfstate", "key": "greenfield/test/network.tfstate",
             "subscription_id": "11111111-1111-1111-1111-111111111111",
         }
-        for caller in ("plan-stack.yml", "drift-detection.yml"):
+        for caller in ("deploy.yml", "drift-detection.yml"):
             workflow = (ROOT / ".github/workflows" / caller).read_text(encoding="utf-8")
             self.assertIn("uses: ./.github/workflows/terraform-plan.yml", workflow)
-            self.assertIn("drift: true", workflow)
+            if caller == "drift-detection.yml":
+                self.assertIn("drift: true", workflow)
             for error in ("BlobNotFound", "AuthorizationPermissionMismatch"):
                 with self.subTest(caller=caller, error=error), TemporaryDirectory() as directory:
                     def invoke(argv, **kwargs):

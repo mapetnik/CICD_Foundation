@@ -32,7 +32,7 @@ class EnterpriseRolloutTest(unittest.TestCase):
             "privatelink.openai.azure.com", "privatelink.cognitiveservices.azure.com", "privatelink.search.windows.net",
         }
         for scope in ("test", "prod"):
-            network = load_config(ROOT / "environments" / scope / "01-network")["network"]
+            network = load_config(ROOT / "environments" / scope / "02-network")["network"]
             self.assertEqual(set(network["private_dns_zone_catalog"]), expected_zones)
             for region in ("westeurope", "northeurope"):
                 for index in (1, 2):
@@ -53,8 +53,8 @@ class EnterpriseRolloutTest(unittest.TestCase):
             root = Path(directory)
             scope = root / "environments/test"
             fixtures = (
-                ("01-network/spokes/01-identity-shared-services/we/vnet-01", "spoke-1", "spoke-3", "vnet-02", "network", "spokes", "02-network"),
-                ("06-avd/we/hp-01", "pool-finance", "pool-second", "hp-02", "avd", "hostpools", "04-avd"),
+                ("02-network/spokes/01-identity-shared-services/we/vnet-01", "spoke-1", "spoke-3", "vnet-02", "network", "spokes", "02-network"),
+                ("04-avd/we/hp-01", "pool-finance", "pool-second", "hp-02", "avd", "hostpools", "04-avd"),
             )
             for relative, original, second, folder, domain, kind, stack in fixtures:
                 path = scope / relative
@@ -96,13 +96,13 @@ class EnterpriseRolloutTest(unittest.TestCase):
         output = StringIO()
         with redirect_stdout(output):
             self.assertEqual(readiness(["--scope", "test", "--stage", "02", "--list-placeholders"], root=ROOT), 0)
-        self.assertIn("environments/test/01-network/hubs/we/03-edge.yaml", output.getvalue())
+        self.assertIn("environments/test/02-network/hubs/we/03-edge.yaml", output.getvalue())
 
     def test_security_templates_are_dormant_and_all_references_resolve(self):
         expected = {"nsg-bastion", "nsg-frontend", "nsg-applayer", "nsg-backend", "nsg-identity",
                     "nsg-endpoints", "nsg-runners", "nsg-nva", "nsg-shared"}
         for scope in ("test", "prod"):
-            network = load_config(ROOT / "environments" / scope / "01-network")["network"]
+            network = load_config(ROOT / "environments" / scope / "02-network")["network"]
             for region, groups in network["security_groups"].items():
                 with self.subTest(scope=scope, region=region):
                     self.assertEqual(set(groups), expected)
@@ -131,7 +131,7 @@ class EnterpriseRolloutTest(unittest.TestCase):
                 subnet_route_tables({"subnets": {subnet: settings}}, group, routes)
 
     def test_split_fragments_resolve_forward_references_after_merge(self):
-        path = ROOT / "environments/test/01-network/spokes/01-identity-shared-services/we/vnet-01"
+        path = ROOT / "environments/test/02-network/spokes/01-identity-shared-services/we/vnet-01"
         vnet_file, nsg_file, routing_file = (path / name for name in ("00-vnet.yaml", "01-nsg.yaml", "02-routing.yaml"))
         partial = load_config(vnet_file)["network"]["spokes"]["westeurope"]["spoke-1"]
         with self.assertRaisesRegex(ValueError, "dangling NSG reference"):
@@ -139,7 +139,7 @@ class EnterpriseRolloutTest(unittest.TestCase):
         merged = load_config(routing_file, nsg_file, vnet_file)
         self.assertEqual(merged, load_config(path))
         network = merged["network"]
-        groups = load_config(ROOT / "environments/test/01-network")["network"]["security_groups"]["westeurope"]
+        groups = load_config(ROOT / "environments/test/02-network")["network"]["security_groups"]["westeurope"]
         routes = network.get("route_tables", {}).get("westeurope", {})
         vnet = network["spokes"]["westeurope"]["spoke-1"]
         self.assertIn("nsg-identity", groups)
@@ -199,14 +199,15 @@ class EnterpriseRolloutTest(unittest.TestCase):
             'azurerm_subnet_network_security_group_association.this["westeurope.spoke-1.we-test-snet-endpoints"]',
         ])
 
-    def test_gitlab_has_no_deployment_and_github_reuses_the_coordinated_pair(self):
+    def test_gitlab_has_no_deployment_and_github_is_the_single_entry_point(self):
         gitlab = load_config(ROOT / ".gitlab-ci.yml")
         self.assertEqual(gitlab["stages"], ["hygiene-and-validate", "preflight-readiness"])
         self.assertFalse({"plan", "apply", ".rollout"} & gitlab.keys())
-        github = load_config(ROOT / ".github/workflows/deploy-rollout.yml")
+        github = load_config(ROOT / ".github/workflows/deploy.yml")
         self.assertEqual(set(github["on"]["workflow_dispatch"]["inputs"]), {"scope", "stack", "region", "component", "action"})
-        self.assertEqual(github["jobs"]["rollout"]["uses"], "./.github/workflows/deploy-stack.yml")
-        dispatcher = load_config(ROOT / ".github/workflows/deploy-stack.yml")["jobs"]
-        self.assertEqual(dispatcher["plan"]["uses"], "./.github/workflows/terraform-plan.yml")
-        self.assertEqual(dispatcher["apply"]["uses"], "./.github/workflows/terraform-apply.yml")
-        self.assertIn("needs.plan.outputs.artifact_id", dispatcher["apply"]["with"]["artifact_id"])
+        dispatcher = github["jobs"]
+        for stack in ("00-tenant", "01-intune", "02-network", "03-platform", "04-avd", "05-w365"):
+            self.assertEqual(dispatcher[f"plan-{stack}"]["uses"], "./.github/workflows/terraform-plan.yml")
+            self.assertEqual(dispatcher[f"apply-{stack}"]["uses"], "./.github/workflows/terraform-apply.yml")
+        apply_text = (ROOT / ".github/workflows/terraform-apply.yml").read_text(encoding="utf-8")
+        self.assertIn("steps.plan-artifact.outputs.id", apply_text)

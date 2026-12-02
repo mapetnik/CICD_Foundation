@@ -25,7 +25,7 @@ def _enabled(value, default=False):
 def dependency_keys(scope, stack, config):
     """Match the count predicates for the two declared Network data sources."""
     binding(scope, stack)
-    if stack == "03-platform-ops":
+    if stack == "03-platform":
         settings = _mapping(config["platform_ops"])
         runners = settings.get("github_vmss_runners")
         ai = settings.get("ai", {})

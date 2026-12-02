@@ -69,8 +69,21 @@ class CollectorPreflightTest(unittest.TestCase):
         result = self.validate()
         self.assertEqual([t["backend"]["key"] for t in result["targets"]],
                          [t["backend"]["key"] for t in self.approved])
-        platform = next(t for t in result["targets"] if t["id"] == "test/03-platform-ops")
+        platform = next(t for t in result["targets"] if t["id"] == "test/03-platform")
         self.assertEqual(platform["dependencies"], [{"id": "test/02-network", "key": "greenfield/test/network.tfstate"}])
+
+    def test_test_only_requires_exact_four_bindings_without_prod(self):
+        self.config["phase"] = "test"
+        self.config["subscriptions"] = {"test": self.config["subscriptions"]["test"]}
+        self.config["identities"] = {key: value for key, value in self.config["identities"].items()
+                                     if key.startswith("test/")}
+        result = self.validate()
+        self.assertEqual([item["id"] for item in result["targets"]],
+                         [item["id"] for item in self.approved if item["scope"] == "test"])
+        self.assertEqual(set(result["subscriptions"]), {"test"})
+        del self.config["identities"]["test/02-network"]
+        with self.assertRaises(preflight.MissingInput):
+            self.validate()
 
     def test_confirmed_subscription_and_storage_coordinates_for_all_ten_bindings(self):
         result = self.validate()
@@ -209,7 +222,7 @@ class CollectorPreflightTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "collector tenant"):
             self.validate()
         self.documents["prod"]["global"]["tenant_id"] = fixture_id(1)
-        self.config["identities"]["test/03-platform-ops"]["PLAN"] = {
+        self.config["identities"]["test/03-platform"]["PLAN"] = {
             "client_id": fixture_id(1001), "object_id": fixture_id(1002),
         }
         with self.assertRaisesRegex(ValueError, "conflicting"):

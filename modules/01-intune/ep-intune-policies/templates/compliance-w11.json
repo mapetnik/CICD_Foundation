@@ -1,0 +1,30 @@
+{
+  "@odata.type": "#microsoft.graph.windows10CompliancePolicy",
+  "displayName": "Compliance - Windows 11 Baseline",
+  "description": "Company-standard Windows 11 compliance policy: requires BitLocker, firewall, and antivirus. Referenced by the 'require compliant device' Conditional Access policy in stacks/00-tenant (module sec-conditional-access).",
+  "passwordRequired": true,
+  "passwordMinimumLength": 8,
+  "passwordRequiredType": "alphanumeric",
+  "osMinimumVersion": "10.0.22000",
+  "bitLockerEnabled": true,
+  "secureBootEnabled": true,
+  "codeIntegrityEnabled": true,
+  "storageRequireEncryption": true,
+  "activeFirewallRequired": true,
+  "defenderEnabled": true,
+  "antivirusRequired": true,
+  "signatureOutOfDate": false,
+  "rtpEnabled": true,
+  "scheduledActionsForRule": [
+    {
+      "ruleName": "PasswordRequired",
+      "scheduledActionConfigurations": [
+        {
+          "actionType": "block",
+          "gracePeriodHours": 0,
+          "notificationTemplateId": ""
+        }
+      ]
+    }
+  ]
+}

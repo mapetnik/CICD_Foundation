@@ -18,6 +18,9 @@ on:
       drift:
         default: false
         type: boolean
+      github_environment:
+        required: true
+        type: string
     outputs:
       artifact_id:
         value: ${{ jobs.execute.outputs.artifact_id }}
@@ -25,22 +28,17 @@ on:
 permissions:
   contents: read
 
-# Reserve the Network dependency cohort before taking the individual state lock.
+# Serialize all State operations for an environment, including Network dependencies.
 concurrency:
-  group: ${{ contains(fromJSON('["02-network","03-platform-ops","04-avd"]'), inputs.stack) && format('network-dependencies-{0}', inputs.scope) || format('secure-plan-{0}-{1}', inputs.scope, inputs.stack) }}
+  group: state-writers-${{ inputs.scope }}
   cancel-in-progress: false
 
 jobs:
   execute:
     if: >-
       github.run_attempt == 1 && github.event_name != 'pull_request' &&
-      github.event_name != 'pull_request_target' && github.ref_protected && github.ref == 'refs/heads/main' &&
-      ((inputs.scope == 'tenant' && contains(fromJSON('["00-tenant-identity-sec","01-tenant-intune-mgmt"]'), inputs.stack)) ||
-       (contains(fromJSON('["test","prod"]'), inputs.scope) && contains(fromJSON('["02-network","03-platform-ops","04-avd","05-w365"]'), inputs.stack)))
-    concurrency:
-      group: tfstate-${{ inputs.scope }}-${{ inputs.stack }}
-      cancel-in-progress: false
-    environment: ${{ inputs.scope == 'prod' && 'prod-plan' || inputs.scope }}
+      github.event_name != 'pull_request_target' && github.ref_protected && github.ref == 'refs/heads/main'
+    environment: ${{ inputs.github_environment }}
     runs-on: ${{ contains(fromJSON('["04-avd","05-w365"]'), inputs.stack) && fromJSON(format('{{"group":"cicd-foundation-{0}","labels":["self-hosted","linux","github_vmss_runners"]}}', inputs.scope)) || 'ubuntu-latest' }}
     permissions:
       contents: read
@@ -53,7 +51,7 @@ jobs:
       EXPECTED_REPOSITORY_ID: ${{ vars.DEPLOYMENT_REPOSITORY_ID }}
       EXPECTED_REPOSITORY_OWNER_ID: ${{ vars.DEPLOYMENT_REPOSITORY_OWNER_ID }}
       EXPECTED_ROLE_CLIENT_ID: ${{ vars.ARM_CLIENT_ID_PLAN }}
-      EXPECTED_OTHER_ROLE_CLIENT_ID: ${{ inputs.scope == 'prod' && vars.DEPLOYMENT_OTHER_ROLE_CLIENT_ID || vars.ARM_CLIENT_ID_APPLY }}
+      EXPECTED_OTHER_ROLE_CLIENT_ID: ${{ vars.DEPLOYMENT_OTHER_ROLE_CLIENT_ID_PLAN }}
       SECURE_ROLE: plan
       EXPECTED_OIDC_SUBJECT: ${{ vars.DEPLOYMENT_OIDC_SUBJECT_PLAN }}
       SCOPE: ${{ inputs.scope }}
@@ -82,9 +80,8 @@ jobs:
           terraform_wrapper: false
       - uses: ./.github/actions/inject-scope-values
         with:
-          tenant: ${{ secrets.CONFIG_VALUES_TENANT }}
-          test: ${{ inputs.scope == 'test' && secrets.CONFIG_VALUES_TEST || '' }}
-          prod: ${{ inputs.scope != 'test' && secrets.CONFIG_VALUES_PROD || '' }}
+          scope: ${{ inputs.scope }}
+          secrets: ${{ toJSON(secrets) }}
       - id: workspace
         run: |
           umask 077

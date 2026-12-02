@@ -116,9 +116,17 @@ def prepare(config, root=ROOT):
                                             config["subscriptions"], config["collection_id"])
         validated.update(phase=config["phase"], export_directory=str(export_directory(config["export_directory"], root)))
         return validated
+    test_only = config.get("phase") == "test"
+    if "phase" in config and not test_only:
+        raise ValueError("Unknown collection phase")
+    scopes = ("test",) if test_only else SCOPES
+    subscription_scopes = {"test"} if test_only else SUBSCRIPTION_SCOPES
+    if test_only:
+        approved = [target for target in approved if target["scope"] == "test"]
     location = "values_files" if "values_files" in config else "values_directory"
-    require_fields(config, {"collection_id", location, "export_directory", "collector",
-                            "management_root_group_id", "identities", "subscriptions"}, "collector configuration")
+    fields = {"collection_id", location, "export_directory", "collector",
+              "management_root_group_id", "identities", "subscriptions"}
+    require_fields(config, fields | ({"phase"} if test_only else set()), "collector configuration")
     if not isinstance(config["collection_id"], str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", config["collection_id"]):
         raise ValueError("collection_id: invalid approval reference")
     require_fields(config["collector"], {"tenant_id", "object_id"}, "collector")
@@ -131,22 +139,22 @@ def prepare(config, root=ROOT):
     if group != tenant:
         raise ValueError("management_root_group_id must match the approved tenant ID")
     collector = uuid(config["collector"]["object_id"], "collector.object_id", examples)
-    require_fields(config["subscriptions"], SUBSCRIPTION_SCOPES, "subscriptions")
+    require_fields(config["subscriptions"], subscription_scopes, "subscriptions")
     subscriptions = {
         scope: uuid(value, f"subscriptions.{scope}", examples)
         for scope, value in config["subscriptions"].items()
     }
-    if subscriptions["test"] == subscriptions["prod"]:
+    if not test_only and subscriptions["test"] == subscriptions["prod"]:
         raise SubscriptionConflict("test and prod must have distinct approved subscriptions")
     if location == "values_files":
         paths = config[location]
-        require_fields(paths, set(SCOPES), location)
+        require_fields(paths, set(scopes), location)
     else:
         values = approved_path(config[location], location)
-        paths = {scope: str(values / f"{scope}.yaml") for scope in SCOPES}
+        paths = {scope: str(values / f"{scope}.yaml") for scope in scopes}
     output = export_directory(config["export_directory"], root)
     documents = {}
-    for scope in SCOPES:
+    for scope in scopes:
         raw_path = paths[scope]
         if not isinstance(raw_path, str) or not Path(raw_path).is_absolute():
             raise ValueError(f"{scope}: an absolute scope values file path is required")
@@ -159,26 +167,26 @@ def prepare(config, root=ROOT):
         if uuid(documents[scope]["global"]["tenant_id"], f"{scope}.global.tenant_id", examples) != tenant:
             raise ValueError(f"{scope}: tenant differs from the approved collector tenant")
     configured_subscriptions = {}
-    for scope in ("test", "prod"):
+    for scope in subscription_scopes:
         value = documents[scope]["global"].get("subscription_id")
         if value is None or value == "":
             raise MissingInput(f"{scope}.global.subscription_id: required input missing")
         configured_subscriptions[scope] = uuid(value, f"{scope}.global.subscription_id", examples)
-    if len(set(configured_subscriptions.values())) != len(SUBSCRIPTION_SCOPES):
+    if len(set(configured_subscriptions.values())) != len(subscription_scopes):
         raise SubscriptionConflict("scope values assign the same subscription to test and prod")
-    if configured_subscriptions == {"test": subscriptions["prod"], "prod": subscriptions["test"]}:
+    if not test_only and configured_subscriptions == {"test": subscriptions["prod"], "prod": subscriptions["test"]}:
         raise SubscriptionConflict("scope values reverse the independently approved test/prod assignment")
-    for scope in ("test", "prod"):
+    for scope in subscription_scopes:
         if configured_subscriptions[scope] != subscriptions[scope]:
             raise SubscriptionConflict(f"{scope}.global.subscription_id differs from the approved subscription")
-    accounts = {documents[scope]["global"]["state_backend"]["storage_account_name"] for scope in SUBSCRIPTION_SCOPES}
-    if len(accounts) != len(SUBSCRIPTION_SCOPES):
+    accounts = {documents[scope]["global"]["state_backend"]["storage_account_name"] for scope in subscription_scopes}
+    if len(accounts) != len(subscription_scopes):
         raise SubscriptionConflict("test and prod must resolve to distinct Storage Accounts")
-    resolved = inventory(root, documents=documents)["targets"]
+    resolved = inventory(root, documents=documents, scopes=scopes)["targets"]
     by_id = {target["id"]: target for target in resolved}
     expected_ids = {target["id"] for target in approved}
     if len(resolved) != len(expected_ids) or by_id.keys() != expected_ids:
-        raise ValueError("Resolved inventory differs from the approved ten bindings")
+        raise ValueError("Resolved inventory differs from the approved bindings")
     require_fields(config["identities"], expected_ids, "identities")
     role_by_object, client_by_object, object_by_client, reference = {}, {}, {}, {}
     for expected in approved:

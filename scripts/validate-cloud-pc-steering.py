@@ -188,8 +188,10 @@ def get_members(group):
 
 def main(live_scope, scope=None, values_file=None):
     from functools import lru_cache
+    from deployment_contract import environment_registry
 
-    tenant_config = load_scope(ROOT, "tenant", values_file if scope == "tenant" else None)["stacks"]["tenant_intune_mgmt"]
+    tenant_config = load_scope(ROOT, "tenant", values_file if scope == "tenant" else None,
+                               test_preparation=scope != "tenant")["stacks"]["tenant_intune_mgmt"]
     tenant = tenant_config.get("host_configuration", {})
     contract = tenant_config.get("policy_steering")
     if tenant:
@@ -197,7 +199,8 @@ def main(live_scope, scope=None, values_file=None):
     print("tenant: Intune host configuration " + ("configured" if tenant.get("enabled", False) else "disabled"))
     policies = []
     selected = live_scope or scope
-    for scope in (("test", "prod") if selected is None else (selected,) if selected != "tenant" else ()):
+    enabled = tuple(name for name, entry in environment_registry()["environments"].items() if entry["enabled"])
+    for scope in (enabled if selected is None else (selected,) if selected != "tenant" else ()):
         config = load_scope(ROOT, scope, values_file)["w365"] or {}
         if contract and "policy_steering" in config:
             for region in contract["regions"]:
@@ -223,8 +226,8 @@ def main(live_scope, scope=None, values_file=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--live-scope", choices=["test", "prod"])
-    parser.add_argument("--scope", choices=["tenant", "test", "prod"])
+    parser.add_argument("--live-scope")
+    parser.add_argument("--scope")
     parser.add_argument("--values-file")
     args = parser.parse_args()
     if args.values_file and not args.scope:

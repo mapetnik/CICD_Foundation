@@ -1,0 +1,210 @@
+name: Continuous integration and security
+
+# Credential-free validation, native Terraform tests, and security scanning.
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+
+env:
+  TF_VERSION: "1.9.5"
+
+jobs:
+  yaml-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install -r scripts/ci-requirements.txt
+      - name: Enforce Terraform state writer policy
+        run: python scripts/state_writer_inventory.py
+      - name: Validate the offline runtime test target
+        run: python scripts/runtime_validation_fixture.py --mode offline
+      - run: bash scripts/validate-domain-config.sh
+
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      stacks: ${{ steps.detect.outputs.stacks }}
+      modules: ${{ steps.detect.outputs.modules }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: detect
+        uses: ./.github/actions/resolve-matrices
+        with:
+          base: ${{ github.event.pull_request.base.sha }}
+      - name: Test repository hygiene and configuration
+        run: |
+          python -m unittest discover -s scripts/tests -p "test_*.py"
+          python -m unittest discover -s tests -p "test_*.py"
+
+  domain-roots:
+    needs: yaml-validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: Test saved plans and state checks with local fixtures
+        run: |
+          python -m pip install -r scripts/ci-requirements.txt
+          export SECURE_ROLLOUT_TEST_TERRAFORM="$(command -v terraform)"
+          python -m unittest discover -s tests -p 'test_secure_rollout.py'
+      - name: Validate and test all locked roots
+        run: |
+          set -euo pipefail
+          for stack in stacks/*; do
+            git ls-files --error-unmatch "$stack/.terraform.lock.hcl" >/dev/null
+            python scripts/deployment_contract.py terraform -- -chdir="$stack" init -backend=false -input=false -lockfile=readonly
+            python scripts/deployment_contract.py terraform -- -chdir="$stack" validate
+            python scripts/deployment_contract.py terraform -- -chdir="$stack" test
+          done
+
+  fmt-and-lint:
+    needs: yaml-validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform fmt check
+        run: terraform fmt -check -recursive
+
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: latest
+
+      - name: TFLint init
+        run: tflint --init
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run TFLint (modules + stacks)
+        run: tflint --config "${{ github.workspace }}/.tflint.hcl" --recursive --force
+
+  validate-modules:
+    needs: [detect-changes, yaml-validation]
+    if: needs.detect-changes.outputs.modules != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJson(needs.detect-changes.outputs.modules) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform init (no backend needed for a module)
+        run: terraform init -backend=false
+        working-directory: ${{ matrix.module }}
+
+      - name: Terraform validate
+        run: terraform validate
+        working-directory: ${{ matrix.module }}
+
+      - name: Terraform test
+        # Every module's tests/*.tftest.hcl uses `command = plan` only
+        # (see docs/module-implementation-guide.md), so this needs no
+        # Azure/Entra ID credentials. Skips cleanly if a module has no
+        # tests/ directory yet.
+        run: |
+          if [ -d "tests" ]; then
+            terraform test
+          else
+            echo "No tests/ directory - skipping."
+          fi
+        working-directory: ${{ matrix.module }}
+
+  validate-stacks:
+    needs: [detect-changes, yaml-validation]
+    if: needs.detect-changes.outputs.stacks != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: ${{ fromJson(needs.detect-changes.outputs.stacks) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform init (no backend needed to validate syntax/types)
+        run: python "$GITHUB_WORKSPACE/scripts/deployment_contract.py" terraform -- init -backend=false -input=false -lockfile=readonly
+        working-directory: ${{ matrix.stack }}
+
+      - name: Terraform validate
+        run: python "$GITHUB_WORKSPACE/scripts/deployment_contract.py" terraform -- validate
+        working-directory: ${{ matrix.stack }}
+
+      - name: Terraform test
+        run: |
+          if [ -d "tests" ]; then
+            python "$GITHUB_WORKSPACE/scripts/deployment_contract.py" terraform -- test
+          else
+            echo "No tests/ directory in ${{ matrix.stack }} - skipping."
+          fi
+        working-directory: ${{ matrix.stack }}
+
+  # Single aggregate status check for branch protection - matrix job
+  # names vary per changed stack/module and can't be pinned individually
+  # as a required status check.
+  ci-success:
+    needs: [yaml-validation, detect-changes, fmt-and-lint, validate-modules, validate-stacks, domain-roots, tfsec, secret-scan]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check all required jobs succeeded
+        run: |
+          if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" || "${{ contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
+            echo "One or more required jobs failed or were cancelled."
+            exit 1
+          fi
+          echo "All required jobs passed (or were correctly skipped)."
+
+  tfsec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run tfsec with pull request comments
+        if: github.event_name == 'pull_request'
+        uses: aquasecurity/tfsec-pr-commenter-action@v1.3.1
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          tfsec_formats: default
+      - name: Run tfsec
+        if: github.event_name != 'pull_request'
+        uses: aquasecurity/tfsec-action@v1.0.3
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

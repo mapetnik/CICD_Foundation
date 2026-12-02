@@ -21,8 +21,8 @@ execution context belong to the PLAN and APPLY integration.
 
 The reusable workflows in `.github/workflows/terraform-plan.yml` and
 `.github/workflows/terraform-apply.yml` require a protected main run on its
-first attempt. APPLY receives the artifact ID directly from the PLAN workflow
-output. The encrypted bundle is verified using GitHub archive metadata and
+first attempt. APPLY resolves the uniquely named PLAN artifact from the same
+workflow run. The encrypted bundle is verified using GitHub archive metadata and
 an attestation for the expected reusable signer and run attempt. APPLY
 verifies the bundle and execution context before Azure login. It checks
 live state fingerprints after login and before backend initialization.
@@ -64,13 +64,14 @@ test binding must contain no production state or workload.
 
 | Workflow | Purpose |
 | --- | --- |
-| `ci-pr.yml` | Writer policy, YAML preflight, matrix tests, formatting, lint, validation and mocked Terraform tests |
-| `deploy-domains.yml` | Domain discovery, protected main-branch applies and targeted dispatch |
-| `domain-execute.yml` | Maps a domain and target to the coordinated stack dispatcher |
-| `deploy-tenant.yml`, `deploy-stack.yml` | Ordered tenant deployment called by the foundation workflow |
-| `plan-stack.yml` | Protected advisory previews for numbered tenant stacks |
+| `ci.yml` | Writer policy, YAML preflight, formatting, lint, validation, mocked Terraform tests, tfsec, and secret scanning |
+| `deploy.yml` | Single protected entry point for all six stacks and every registered environment |
+| `terraform-plan.yml` | Protected saved PLAN execution primitive |
+| `terraform-apply.yml` | Protected saved-plan APPLY execution primitive |
+| `terraform-provision.yml` | Independently approved State initialization and Resource Group provisioning |
+| `image-build.yml` | Protected image-build identity boundary; fails closed until a build implementation is approved |
 | `drift-detection.yml` | Scheduled read-only drift plans for enabled tenant, test, and prod stacks |
-| `security-scan.yml` | Repository security checks |
+| `runner-admin.yml` | Protected runner lifecycle administration |
 
 A YAML change selects the affected domains, including instances being removed or disabled. Changes to tenant naming standards select all domains. A changed domain file selects its domain. A changed subscription global file selects enabled domains in that environment. Enabling, changing or disabling the subscription budget also selects Platform Ops. The tenant global file selects enabled tenant stacks and subscription domains. Identity and Intune files select their own tenant stack. When both tiers are selected, workloads wait for Network. Targeted workload dispatches assume Network is already deployed and operate in just the selected domain.
 

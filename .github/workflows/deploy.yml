@@ -1,0 +1,383 @@
+name: Coordinated deployment
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "environments/**"
+      - "stacks/**"
+      - "modules/**"
+      - "scripts/**"
+      - "config-values/**"
+      - ".github/actions/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Registered environment, tenant, or all
+        type: string
+        required: true
+        default: test
+      stack:
+        description: Terraform stack or all
+        type: choice
+        required: true
+        default: all
+        options: [all, 00-tenant, 01-intune, 02-network, 03-platform, 04-avd, 05-w365]
+      action:
+        description: Protected provisioning, plan or approval-gated apply
+        type: choice
+        required: true
+        default: plan
+        options: [initialize-state, provision-resource-groups, plan, apply]
+      region:
+        description: Optional rollout region
+        type: choice
+        default: all
+        options: [all, westeurope, northeurope]
+      component:
+        description: Optional component selector
+        type: string
+        default: all
+
+permissions:
+  contents: read
+
+jobs:
+  resolve-provisioner:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && (inputs.action == 'initialize-state' || inputs.action == 'provision-resource-groups')
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.registry.outputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/ci-requirements.txt
+      - id: registry
+        env:
+          SCOPE: ${{ inputs.scope }}
+        run: |
+          environment=$(python scripts/deployment_contract.py rg-provisioner-environment "$SCOPE")
+          printf 'environment=%s\n' "$environment" >> "$GITHUB_OUTPUT"
+
+  provision:
+    needs: resolve-provisioner
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/terraform-provision.yml
+    secrets: inherit
+    with:
+      scope: ${{ inputs.scope }}
+      github_environment: ${{ needs.resolve-provisioner.outputs.environment }}
+      operation: ${{ inputs.action }}
+
+  discover:
+    if: github.ref == 'refs/heads/main' && github.ref_protected && (github.event_name == 'push' || inputs.action == 'plan' || inputs.action == 'apply')
+    runs-on: ubuntu-latest
+    outputs:
+      operation: ${{ steps.request.outputs.operation }}
+      tenant_identity: ${{ steps.request.outputs.tenant_identity }}
+      tenant_intune: ${{ steps.request.outputs.tenant_intune }}
+      network: ${{ steps.request.outputs.network }}
+      platform: ${{ steps.request.outputs.platform }}
+      avd: ${{ steps.request.outputs.avd }}
+      w365: ${{ steps.request.outputs.w365 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r scripts/ci-requirements.txt
+      - run: bash scripts/validate-domain-config.sh
+      - id: request
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.before }}
+          SCOPE: ${{ inputs.scope }}
+          STACK: ${{ inputs.stack }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          operation=$([[ "$EVENT" == push ]] && echo apply || echo "$ACTION")
+          selected_scope="$SCOPE"
+          requested_stack="$STACK"
+          [[ -n "$selected_scope" ]] || selected_scope=all
+          [[ -n "$requested_stack" ]] || requested_stack=all
+          if [[ "$operation" == apply && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Apply is only permitted on main."
+            exit 1
+          fi
+          tenant='[]'
+          workload='{"tier1":[],"tier2":[]}'
+          if [[ "$EVENT" == push ]]; then
+            tenant=$(python scripts/resolve-matrices.py --base "$BASE" --environments tenant | jq -c '.tenant')
+            workload=$(bash scripts/domain-matrix.sh --base "$BASE")
+          else
+            [[ "$selected_scope" == tenant || "$selected_scope" == all ]] || python scripts/deployment_contract.py environment "$selected_scope" >/dev/null
+            if [[ "$selected_scope" == tenant || "$selected_scope" == all ]]; then
+              tenant=$(python scripts/resolve-matrices.py --environments tenant | jq -c '.tenant')
+            fi
+            if [[ "$selected_scope" != tenant ]]; then
+              if [[ "$requested_stack" == all ]]; then
+                workload=$(bash scripts/domain-matrix.sh --enabled)
+              else
+                workload=$(bash scripts/domain-matrix.sh --domain all --environment "$selected_scope")
+              fi
+            fi
+          fi
+          all="$(
+            jq -cn --argjson tenant "$tenant" --argjson workload "$workload" '
+              $tenant + $workload.tier1 + $workload.tier2'
+          )"
+          select_stack() {
+            local stack="$1"
+            jq -c --arg stack "$stack" --arg requested "$requested_stack" --arg scope "$selected_scope" '
+              if $requested != "all" and $requested != $stack then []
+              else [.[] | select(.stack_name == $stack)
+                | select($scope == "" or $scope == "all" or .environment == $scope or .env == $scope)]
+              end
+            ' <<<"$all"
+          }
+          printf 'operation=%s\n' "$operation" >> "$GITHUB_OUTPUT"
+          printf 'tenant_identity=%s\n' "$(select_stack 00-tenant)" >> "$GITHUB_OUTPUT"
+          printf 'tenant_intune=%s\n' "$(select_stack 01-intune)" >> "$GITHUB_OUTPUT"
+          printf 'network=%s\n' "$(select_stack 02-network)" >> "$GITHUB_OUTPUT"
+          printf 'platform=%s\n' "$(select_stack 03-platform)" >> "$GITHUB_OUTPUT"
+          printf 'avd=%s\n' "$(select_stack 04-avd)" >> "$GITHUB_OUTPUT"
+          printf 'w365=%s\n' "$(select_stack 05-w365)" >> "$GITHUB_OUTPUT"
+
+  plan-00-tenant:
+    needs: discover
+    if: needs.discover.outputs.tenant_identity != '[]'
+    strategy:
+      matrix:
+        request: ${{ fromJSON(needs.discover.outputs.tenant_identity) }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: write
+      id-token: write
+    uses: ./.github/workflows/terraform-plan.yml
+    secrets: inherit
+    with:
+      scope: tenant
+      stack: 00-tenant
+      region: ${{ inputs.region || 'all' }}
+      component: ${{ inputs.component || 'all' }}
+      github_environment: ${{ matrix.request.github_plan_environment }}
+
+  apply-00-tenant:
+    needs: [discover, plan-00-tenant]
+    if: needs.discover.outputs.operation == 'apply' && needs.discover.outputs.tenant_identity != '[]'
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      id-token: write
+    uses: ./.github/workflows/terraform-apply.yml
+    secrets: inherit
+    with:
+      scope: tenant
+      stack: 00-tenant
+      github_environment: tenant
+
+  plan-01-intune:
+    needs: [discover, apply-00-tenant]
+    if: ${{ !cancelled() && needs.discover.outputs.tenant_intune != '[]' && (needs.apply-00-tenant.result == 'success' || needs.apply-00-tenant.result == 'skipped') }}
+    strategy:
+      matrix:
+        request: ${{ fromJSON(needs.discover.outputs.tenant_intune) }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: write
+      id-token: write
+    uses: ./.github/workflows/terraform-plan.yml
+    secrets: inherit
+    with:
+      scope: tenant
+      stack: 01-intune
+      region: all
+      component: all
+      github_environment: ${{ matrix.request.github_plan_environment }}
+
+  apply-01-intune:
+    needs: [discover, plan-01-intune]
+    if: needs.discover.outputs.operation == 'apply' && needs.discover.outputs.tenant_intune != '[]'
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      id-token: write
+    uses: ./.github/workflows/terraform-apply.yml
+    secrets: inherit
+    with:
+      scope: tenant
+      stack: 01-intune
+      github_environment: tenant
+
+  plan-02-network:
+    needs: [discover, apply-00-tenant, apply-01-intune]
+    if: ${{ !cancelled() && needs.discover.outputs.network != '[]' && (needs.apply-00-tenant.result == 'success' || needs.apply-00-tenant.result == 'skipped') && (needs.apply-01-intune.result == 'success' || needs.apply-01-intune.result == 'skipped') }}
+    strategy:
+      matrix:
+        request: ${{ fromJSON(needs.discover.outputs.network) }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: write
+      id-token: write
+    uses: ./.github/workflows/terraform-plan.yml
+    secrets: inherit
+    with:
+      scope: ${{ matrix.request.env }}
+      stack: 02-network
+      region: ${{ inputs.region || 'all' }}
+      component: ${{ inputs.component || 'all' }}
+      github_environment: ${{ matrix.request.github_plan_environment }}
+
+  apply-02-network:
+    needs: [discover, plan-02-network]
+    if: needs.discover.outputs.operation == 'apply' && needs.discover.outputs.network != '[]'
+    strategy:
+      matrix:
+        request: ${{ fromJSON(needs.discover.outputs.network) }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      id-token: write
+    uses: ./.github/workflows/terraform-apply.yml
+    secrets: inherit
+    with:
+      scope: ${{ matrix.request.env }}
+      stack: 02-network
+      region: ${{ inputs.region || 'all' }}
+      component: ${{ inputs.component || 'all' }}
+      github_environment: ${{ matrix.request.github_apply_environment }}
+
+  plan-03-platform:
+    needs: [discover, apply-02-network]
+    if: ${{ !cancelled() && needs.discover.outputs.platform != '[]' && (needs.apply-02-network.result == 'success' || needs.apply-02-network.result == 'skipped') }}
+    strategy:
+      matrix:
+        request: ${{ fromJSON(needs.discover.outputs.platform) }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: write
+      id-token: write
+    uses: ./.github/workflows/terraform-plan.yml
+    secrets: inherit
+    with:
+      scope: ${{ matrix.request.env }}
+      stack: 03-platform
+      region: ${{ inputs.region || 'all' }}
+      component: ${{ inputs.component || 'all' }}
+      github_environment: ${{ matrix.request.github_plan_environment }}
+
+  apply-03-platform:
+    needs: [discover, plan-03-platform]
+    if: needs.discover.outputs.operation == 'apply' && needs.discover.outputs.platform != '[]'
+    strategy:
+      matrix:
+        request: ${{ fromJSON(needs.discover.outputs.platform) }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      id-token: write
+    uses: ./.github/workflows/terraform-apply.yml
+    secrets: inherit
+    with:
+      scope: ${{ matrix.request.env }}
+      stack: 03-platform
+      region: ${{ inputs.region || 'all' }}
+      component: ${{ inputs.component || 'all' }}
+      github_environment: ${{ matrix.request.github_apply_environment }}
+
+  plan-04-avd:
+    needs: [discover, apply-02-network, apply-03-platform]
+    if: ${{ !cancelled() && needs.discover.outputs.avd != '[]' && (needs.apply-02-network.result == 'success' || needs.apply-02-network.result == 'skipped') && (needs.apply-03-platform.result == 'success' || needs.apply-03-platform.result == 'skipped') }}
+    strategy:
+      matrix:
+        request: ${{ fromJSON(needs.discover.outputs.avd) }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: write
+      id-token: write
+    uses: ./.github/workflows/terraform-plan.yml
+    secrets: inherit
+    with:
+      scope: ${{ matrix.request.env }}
+      stack: 04-avd
+      region: ${{ inputs.region || 'all' }}
+      component: ${{ inputs.component || 'all' }}
+      github_environment: ${{ matrix.request.github_plan_environment }}
+
+  apply-04-avd:
+    needs: [discover, plan-04-avd]
+    if: needs.discover.outputs.operation == 'apply' && needs.discover.outputs.avd != '[]'
+    strategy:
+      matrix:
+        request: ${{ fromJSON(needs.discover.outputs.avd) }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      id-token: write
+    uses: ./.github/workflows/terraform-apply.yml
+    secrets: inherit
+    with:
+      scope: ${{ matrix.request.env }}
+      stack: 04-avd
+      region: ${{ inputs.region || 'all' }}
+      component: ${{ inputs.component || 'all' }}
+      github_environment: ${{ matrix.request.github_apply_environment }}
+
+  plan-05-w365:
+    needs: [discover, apply-02-network, apply-03-platform, apply-04-avd]
+    if: ${{ !cancelled() && needs.discover.outputs.w365 != '[]' && (needs.apply-02-network.result == 'success' || needs.apply-02-network.result == 'skipped') && (needs.apply-03-platform.result == 'success' || needs.apply-03-platform.result == 'skipped') && (needs.apply-04-avd.result == 'success' || needs.apply-04-avd.result == 'skipped') }}
+    strategy:
+      matrix:
+        request: ${{ fromJSON(needs.discover.outputs.w365) }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: write
+      id-token: write
+    uses: ./.github/workflows/terraform-plan.yml
+    secrets: inherit
+    with:
+      scope: ${{ matrix.request.env }}
+      stack: 05-w365
+      region: ${{ inputs.region || 'all' }}
+      component: ${{ inputs.component || 'all' }}
+      github_environment: ${{ matrix.request.github_plan_environment }}
+
+  apply-05-w365:
+    needs: [discover, plan-05-w365]
+    if: needs.discover.outputs.operation == 'apply' && needs.discover.outputs.w365 != '[]'
+    strategy:
+      matrix:
+        request: ${{ fromJSON(needs.discover.outputs.w365) }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      id-token: write
+    uses: ./.github/workflows/terraform-apply.yml
+    secrets: inherit
+    with:
+      scope: ${{ matrix.request.env }}
+      stack: 05-w365
+      region: ${{ inputs.region || 'all' }}
+      component: ${{ inputs.component || 'all' }}
+      github_environment: ${{ matrix.request.github_apply_environment }}

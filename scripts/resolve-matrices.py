@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath
 import hcl2
 
 from environment_config import load_config
+from deployment_contract import environment_registry, workflow_environment
 
 
 STACK_NAME = re.compile(r"[0-9]{2}-[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
@@ -34,13 +35,16 @@ def sources(directory: Path) -> set[Path]:
 
 
 def resolve(root: Path, changed: set[str] | None, environments: list[str]) -> dict:
+    registered = environment_registry()["environments"]
+    if any(name != "tenant" and (name not in registered or not registered[name]["enabled"]) for name in environments):
+        raise ValueError("Unknown or disabled environment")
     stacks = {
         path.name: path.resolve()
         for path in (root / "stacks").iterdir()
         if STACK_NAME.fullmatch(path.name) and path.is_dir() and (path / "main.tf").is_file()
     }
     files = {PurePosixPath(path) for path in changed or ()}
-    changed_modules = {path.parts[1] for path in files if len(path.parts) > 2 and path.parts[0] == "modules"}
+    changed_modules = {Path(*path.parts[1:3]) for path in files if len(path.parts) > 3 and path.parts[0] == "modules"}
     module_root = root / "modules"
     graph: dict[Path, set[Path]] = {}
 
@@ -54,7 +58,7 @@ def resolve(root: Path, changed: set[str] | None, environments: list[str]) -> di
             seen.add(directory)
             if directory.is_relative_to(module_root):
                 parts = directory.relative_to(module_root).parts
-                if parts and parts[0] in changed_modules:
+                if len(parts) >= 2 and Path(*parts[:2]) in changed_modules:
                     return True
             if directory.is_relative_to(root):
                 if directory not in graph:
@@ -70,17 +74,18 @@ def resolve(root: Path, changed: set[str] | None, environments: list[str]) -> di
     validate = set(affected)
     plans = []
     for environment in environments:
-        directory = f"environments/{environment}"
-        config_path = f"{directory}/{'00-tenant-global.yaml' if environment == 'tenant' else '00-global.yaml'}"
+        configuration_scope = registered[environment]["configuration_scope"] if environment != "tenant" else environment
+        directory = f"environments/{configuration_scope}"
+        config_path = f"{directory}/{'00-global.yaml' if environment == 'tenant' else '00-global.yaml'}"
         config = load_config(root / directory)
-        if config.get("global", {}).get("environment") != environment:
+        if config.get("global", {}).get("environment") != configuration_scope:
             raise ValueError(f"{config_path}: expected matching global.environment")
         if environment != "tenant":
             # Subscription domains are selected by domain-matrix.sh.
             continue
         stack_sources = {
-            "00-tenant-identity-sec": ("environments", "tenant", "00-identity-security"),
-            "01-tenant-intune-mgmt": ("environments", "tenant", "01-intune-endpoints"),
+            "00-tenant": ("environments", "tenant", "00-tenant"),
+            "01-intune": ("environments", "tenant", "01-intune"),
         }
         if not isinstance(config.get("stacks"), dict):
             raise ValueError(f"{config_path}: expected a stacks mapping")
@@ -115,14 +120,16 @@ def resolve(root: Path, changed: set[str] | None, environments: list[str]) -> di
             if changed is None or config_changed or fragment_changed or stack in affected:
                 plans.append({
                     "stack": f"stacks/{stack}",
+                    "stack_name": stack,
                     "environment": environment,
+                    "github_plan_environment": workflow_environment(environment, "plan"),
                     "validation_script": next(iter(validators), ""),
                 })
 
     return {
         "stacks": [f"stacks/{name}" for name in sorted(validate)],
         "modules": [
-            f"modules/{name}" for name in sorted(changed_modules)
+            f"modules/{name.as_posix()}" for name in sorted(changed_modules)
             if any(path.is_file() and path.name.endswith((".tf", ".tf.json"))
                    for path in (module_root / name).glob("*.tf*"))
         ],
@@ -136,7 +143,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Resolve Terraform CI/CD matrices.")
     parser.add_argument("--base", help="Base revision; omit for all enabled deployments")
     parser.add_argument("--output", type=Path, help="Append GitHub Actions outputs to this file")
-    parser.add_argument("--environments", nargs="+", required=True, choices=("tenant", "test", "prod"))
+    parser.add_argument("--environments", nargs="+", required=True)
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
     changed = None

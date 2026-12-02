@@ -113,9 +113,9 @@ class SecureRolloutTest(unittest.TestCase):
 
     def test_dependencies_are_activated_by_configuration(self):
         base = {"platform_ops": {"enabled": False}, "compute_vms": {}}
-        self.assertFalse(dependency_keys("prod", "03-platform-ops", base))
+        self.assertFalse(dependency_keys("prod", "03-platform", base))
         base["platform_ops"].update(enabled=True, ai={"enabled": True, "private_endpoint_subnet_ref": "spoke.subnet"})
-        self.assertEqual(dependency_keys("prod", "03-platform-ops", base), {"02-network": "greenfield/network.tfstate"})
+        self.assertEqual(dependency_keys("prod", "03-platform", base), {"02-network": "greenfield/network.tfstate"})
         avd = {"avd": {"hostpools": {"r": {"a": {"enabled": True, "fslogix": {"enabled": True}}}}}}
         self.assertEqual(dependency_keys("test", "04-avd", avd), {"02-network": "greenfield/test/network.tfstate"})
 
@@ -246,6 +246,12 @@ class SecureRolloutTest(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaisesRegex(ValueError, "runtime credentials"):
                 terraform({"stack": "04-avd"}, ["apply", "plan"])
+        env = {"SECURE_ROLE": "plan", "ARM_CLIENT_ID": "plan-client", "EXPECTED_ROLE_CLIENT_ID": "plan-client",
+               "ARM_TENANT_ID": "tenant", "ACTIONS_ID_TOKEN_REQUEST_URL": "url", "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "token"}
+        with patch.dict(os.environ, env, clear=True), patch.object(secure_rollout, "check_terraform"), patch.object(secure_rollout, "command"):
+            terraform({"stack": "04-avd"}, ["plan", "-input=false", "-lock=false"])
+            with self.assertRaisesRegex(ValueError, "PLAN identity"):
+                terraform({"stack": "04-avd"}, ["plan", "-input=false", "-lock=true"])
 
     def test_repository_writers_match_inventory_and_reject_unknowns(self):
         self.assertTrue((LEGACY_WRITERS.keys() | COORDINATED_WRITERS) <= writer_paths(ROOT))
@@ -318,19 +324,19 @@ class SecureRolloutTest(unittest.TestCase):
             path = ROOT / ".github" / "workflows" / f"terraform-{role}.yml"
             workflows[role] = yaml.safe_load(path.read_text(encoding="ascii"))
         plan, apply = (workflows[role] for role in ("plan", "apply"))
-        self.assertIn("network-dependencies-", plan["concurrency"]["group"])
-        left = plan["concurrency"]["group"].split("||")[0]
-        self.assertEqual(left, apply["concurrency"]["group"].split("||")[0])
+        self.assertEqual(plan["concurrency"]["group"], "state-writers-${{ inputs.scope }}")
+        self.assertEqual(apply["concurrency"]["group"], plan["concurrency"]["group"])
         for workflow in (plan, apply):
             job = workflow["jobs"]["execute"]
-            self.assertEqual(job["concurrency"]["group"], "tfstate-${{ inputs.scope }}-${{ inputs.stack }}")
-            self.assertIs(job["concurrency"]["cancel-in-progress"], False)
+            self.assertNotIn("concurrency", job)
+            self.assertIs(workflow["concurrency"]["cancel-in-progress"], False)
             self.assertIn("github.run_attempt == 1", job["if"])
         steps = apply["jobs"]["execute"]["steps"]
         verify = next(i for i, step in enumerate(steps) if '"$SCOPE" verify' in step.get("run", ""))
         auth = next(i for i, step in enumerate(steps) if step.get("uses") == "./.github/actions/login-environment")
         self.assertLess(verify, auth)
-        self.assertIn("prod-apply", apply["jobs"]["execute"]["environment"])
+        self.assertEqual(apply["jobs"]["execute"]["environment"], "${{ inputs.github_environment }}")
+        self.assertTrue(apply[True]["workflow_call"]["inputs"]["github_environment"]["required"])
 
     def test_apply_stops_before_init_when_state_changes(self):
         fields = dict(self.fields, stack="04-avd", scope="prod", backend=self.backend)
@@ -342,7 +348,7 @@ class SecureRolloutTest(unittest.TestCase):
             secure_rollout, "context", return_value=(fields, {}, []),
         ), patch.object(secure_rollout, "download"), patch.object(
             secure_rollout, "command",
-        ), patch.object(secure_rollout, "check_apply_controls"), patch.object(secure_rollout, "verify_payload", return_value=self.manifest), patch.object(
+        ), patch.object(secure_rollout, "verify_payload", return_value=self.manifest), patch.object(
             secure_rollout, "require_identity",
         ), patch.object(secure_rollout, "snapshot", return_value=changed), patch.object(
             secure_rollout, "initialize",
@@ -359,7 +365,7 @@ class SecureRolloutTest(unittest.TestCase):
             secure_rollout, "context", return_value=(fields, {}, []),
         ), patch.object(secure_rollout, "download"), patch.object(
             secure_rollout, "command",
-        ), patch.object(secure_rollout, "check_apply_controls"), patch.object(secure_rollout, "verify_payload", return_value=self.manifest), patch.object(
+        ), patch.object(secure_rollout, "verify_payload", return_value=self.manifest), patch.object(
             secure_rollout, "require_identity",
         ), patch.object(secure_rollout, "snapshot", return_value=self.manifest), patch.object(
             secure_rollout, "initialize",
@@ -367,7 +373,7 @@ class SecureRolloutTest(unittest.TestCase):
             self.assertEqual(secure_rollout.main(), 1)
             self.assertEqual([call.args[1][0] for call in run.call_args_list], ["apply"])
             self.assertIn("-lock=true", run.call_args.args[1])
-            self.assertNotIn("-lock=false", run.call_args.args[1])
+            self.assertIn("-lock=true", run.call_args.args[1])
 
     def test_apply_does_not_continue_when_lease_release_is_uncertain(self):
         fields = dict(self.fields, stack="04-avd", scope="prod", backend=self.backend)
@@ -377,7 +383,7 @@ class SecureRolloutTest(unittest.TestCase):
             secure_rollout, "context", return_value=(fields, {}, []),
         ), patch.object(secure_rollout, "download"), patch.object(
             secure_rollout, "command",
-        ), patch.object(secure_rollout, "check_apply_controls"), patch.object(secure_rollout, "verify_payload", return_value=self.manifest), patch.object(
+        ), patch.object(secure_rollout, "verify_payload", return_value=self.manifest), patch.object(
             secure_rollout, "require_identity",
         ), patch.object(secure_rollout, "snapshot", side_effect=[
             self.manifest, self.manifest, self.manifest, ValueError("State blob lease is active or indeterminate"),

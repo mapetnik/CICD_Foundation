@@ -195,7 +195,7 @@ def main(plan, bundle):
     lease.get_blob_properties()
     if github.group_runner_count():
         raise RuntimeError("The GitHub runner group must be empty before provisioning")
-    terraform = ["terraform", "-chdir=stacks/03-platform-ops"]
+    terraform = ["terraform", "-chdir=stacks/03-platform"]
     targets = {}
     roles = settings["compute_role_ids"]
     plan_digest = None
@@ -306,7 +306,7 @@ def main(plan, bundle):
                 raise RuntimeError("Existing journal does not match the initial state")
 
     initialize(plan=make_plan, verify_plan=verify_plan,
-        build=lambda: package(ROOT / "modules/github-vmss-runners/runtime", bundle, signers),
+        build=lambda: package(ROOT / "modules/03-platform/github-vmss-runners/runtime", bundle, signers),
         apply=apply, grant=grant, publish=publish, verify=verify, open_pool=open_pool)
 
 

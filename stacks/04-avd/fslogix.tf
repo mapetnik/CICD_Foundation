@@ -19,14 +19,14 @@ data "terraform_remote_state" "network" {
     resource_group_name  = local.network_backend.resource_group_name
     storage_account_name = local.network_backend.storage_account_name
     container_name       = local.network_backend.container_name
-    key                  = var.environment == "prod" ? "greenfield/network.tfstate" : "greenfield/${var.environment}/network.tfstate"
+    key                  = "${yamldecode(file("${path.module}/../../environments/registry.yml")).environments[var.environment].state_prefix}/network.tfstate"
     use_oidc             = true
     use_azuread_auth     = true
   }
 }
 
 module "fslogix" {
-  source   = "../../modules/mw-fslogix"
+  source   = "../../modules/04-avd/mw-fslogix"
   for_each = local.fslogix_pools
 
   name_prefix                   = "${local.company}-${var.environment}-${local.region_codes[each.value.region]}-${each.value.name}"

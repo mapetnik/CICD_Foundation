@@ -1,3 +1,7 @@
+variables {
+  environment = "prod"
+}
+
 mock_provider "azurerm" {
   alias = "central_dns"
 }

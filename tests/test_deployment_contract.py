@@ -13,20 +13,29 @@ import hcl2
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from deployment_contract import STACKS, binding, check_terraform
+from deployment_contract import STACKS, binding, check_terraform, environment_registry
 from plan_manifest import strict_json, validate_manifest
 
 
 class DeploymentContractTest(unittest.TestCase):
+    def test_registered_environment_binding_and_disabled_scope(self):
+        registry = environment_registry()
+        registry["environments"]["sandbox"] = dict(registry["environments"]["test"], state_prefix="greenfield/sandbox")
+        with patch("deployment_contract.environment_registry", return_value=registry):
+            self.assertEqual(binding("sandbox", "02-network"), ("sandbox", "greenfield/sandbox/network.tfstate"))
+            registry["environments"]["sandbox"]["enabled"] = False
+            with self.assertRaises(ValueError):
+                binding("sandbox", "02-network")
+
     def test_all_bindings_and_root_backend_keys(self):
         roots = ROOT / "stacks"
         self.assertEqual({path.name for path in roots.iterdir() if path.is_dir()}, set(STACKS))
         expected = {
-            ("tenant", "00-tenant-identity-sec"): ("prod", "00-tenant-identity-sec.tfstate"),
-            ("tenant", "01-tenant-intune-mgmt"): ("prod", "01-tenant-intune-mgmt.tfstate"),
+            ("tenant", "00-tenant"): ("prod", "00-tenant-identity-sec.tfstate"),
+            ("tenant", "01-intune"): ("prod", "01-tenant-intune-mgmt.tfstate"),
         }
         for stack, key in {
-            "02-network": "network", "03-platform-ops": "platform-ops",
+            "02-network": "network", "03-platform": "platform-ops",
             "04-avd": "avd", "05-w365": "w365",
         }.items():
             expected["prod", stack] = ("prod", f"greenfield/{key}.tfstate")
@@ -86,7 +95,7 @@ class ManifestTest(unittest.TestCase):
         self.manifest = {
             "schema_version": 1, "repository_id": 1, "repository_owner_id": 2,
             "run_id": 3, "run_attempt": 1, "repository": "org/repo",
-            "workflow_ref": "org/repo/.github/workflows/deploy-stack.yml@refs/heads/main",
+            "workflow_ref": "org/repo/.github/workflows/deploy.yml@refs/heads/main",
             "job_workflow_ref": "org/repo/.github/workflows/terraform-plan.yml@refs/heads/main",
             "workflow_sha": "a" * 40, "job_workflow_sha": "b" * 40, "commit_sha": "a" * 40,
             "scope": "prod", "stack": "04-avd", "environment": "prod-plan",

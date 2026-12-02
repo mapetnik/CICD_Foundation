@@ -22,7 +22,8 @@ class ProvisionCliTest(unittest.TestCase):
         module = types.ModuleType("scope_values")
         module.ROOT = ROOT
         module.security_gate = lambda root: loaded.append("gate")
-        def load_scope(root, scope, require_values):
+        def load_scope(root, scope, require_values, *, test_preparation=False):
+            self.assertEqual(test_preparation, scope == "tenant")
             loaded.append(scope)
             return config if scope == "test" else tenant
         module.load_scope = load_scope
@@ -32,13 +33,13 @@ class ProvisionCliTest(unittest.TestCase):
                "RBAC_ADMIN_CLIENT_ID": uid(5), "RBAC_ADMIN_OBJECT_ID": uid(6), "PLAN_CLIENT_ID": uid(7),
                "PLAN_OBJECT_ID": uid(8), "APPLY_CLIENT_ID": uid(9), "APPLY_OBJECT_ID": uid(10),
                "ARM_TENANT_ID": uid(1), "ARM_SUBSCRIPTION_ID": uid(2), "RBAC_ADMIN_AZURE_CONFIG_DIR": "admin",
-               "STATE_INTEGRITY_APPROVALS": "{}"}
+               "STATE_INTEGRITY_APPROVALS": "{}", "RG_PROVISIONER_EVIDENCE_FILE": "evidence"}
         account = {"environmentName": "AzureCloud", "user": {"type": "servicePrincipal", "name": uid(3)},
                    "id": uid(2), "tenantId": uid(1)}
         def invoke(args, **kwargs):
             return subprocess.CompletedProcess(args, 0, json.dumps({"id": uid(4)} if args[1:4] == ["ad", "sp", "show"] else account), "")
-        with patch.dict(sys.modules, {"scope_values": module}), patch("provision_pending_groups.execute_configured", return_value={"pending": []}) as execute:
-            self.assertEqual(run_live("test", env=env, root=ROOT, invoke=invoke), {"pending": []})
+        with patch.dict(sys.modules, {"scope_values": module}), patch("provision_pending_groups.resolve", return_value=[]), patch("provision_pending_groups.TerraformGroupAdapter"), patch("provision_pending_groups.provision", return_value={"pending_rbac": []}) as execute:
+            self.assertEqual(run_live("test", env=env, root=ROOT, invoke=invoke), {"pending_rbac": []})
             self.assertEqual(loaded, ["gate", "test", "tenant"])
             self.assertEqual(execute.call_args.args[:3], ("test", config, tenant))
             account["user"]["name"] = uid(7)

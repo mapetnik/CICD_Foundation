@@ -82,10 +82,10 @@ If a candidate region has no account, use the Foundry model catalog and capacity
 
 | Terraform root | State key |
 | --- | --- |
-| `00-tenant-identity-sec` | `00-tenant-identity-sec.tfstate` |
-| `01-tenant-intune-mgmt` | `01-tenant-intune-mgmt.tfstate` |
+| `00-tenant` | `00-tenant-identity-sec.tfstate` |
+| `01-intune` | `01-tenant-intune-mgmt.tfstate` |
 | `02-network` | `greenfield/network.tfstate` |
-| `03-platform-ops` | `greenfield/platform-ops.tfstate` |
+| `03-platform` | `greenfield/platform-ops.tfstate` |
 | `04-avd` | `greenfield/avd.tfstate` |
 | `05-w365` | `greenfield/w365.tfstate` |
 
@@ -109,12 +109,12 @@ For the four subscription roots, test inserts `test/` after `greenfield/`. Check
 
 | Phase | Enable and verify |
 | --- | --- |
-| 1. Tenant core and endpoints | Review emergency access and Conditional Access report-only results in `00-tenant-identity-sec` using `tenant/00-identity-security/`. In `01-tenant-intune-mgmt`, use the eight `tenant/01-intune-endpoints/` profiles with `profile_name` and 26H2 targeting. Verify Graph settings and assignments in the target tenant before creating or adopting profiles. |
-| 2. Connectivity | Apply `02-network` from the recursive `01-network/` layout. Confirm hub and spoke reachability, explicit UDR appliance next-hop IPs, and one route table per subnet. Follow the [production DNS cutover and AVD egress checklist](#production-dns-cutover-and-avd-egress). |
-| 3. Platform Ops and Gallery | Apply `03-platform-ops` using `02-platform-ops/`, `03-shared-images/`, `04-compute-vms/`, and `05-ai-services/`. Enable logging and diagnostics before services that depend on them. Verify shared image ownership, replication, and version availability. Check runner health separately when selected. |
+| 1. Tenant core and endpoints | Review emergency access and Conditional Access report-only results in `00-tenant` using `tenant/00-tenant/`. In `01-intune`, use the eight `tenant/01-intune/` profiles with `profile_name` and 26H2 targeting. Verify Graph settings and assignments in the target tenant before creating or adopting profiles. |
+| 2. Connectivity | Apply `02-network` from the recursive `02-network/` layout. Confirm hub and spoke reachability, explicit UDR appliance next-hop IPs, and one route table per subnet. Follow the [production DNS cutover and AVD egress checklist](#production-dns-cutover-and-avd-egress). |
+| 3. Platform Ops and Gallery | Apply `03-platform` using `03-platform/`, `03-platform/shared-images/`, `03-platform/compute-vms/`, and `03-platform/ai-services/`. Enable logging and diagnostics before services that depend on them. Verify shared image ownership, replication, and version availability. Check runner health separately when selected. |
 | 3. Identity VMs | Verify the managed West Europe Spoke 1 identity subnet before enabling the VMs. Test `dc-01` uses `10.10.2.4` in `10.10.2.0/27`, zone `"1"`, with auto-shutdown enabled. Prod `dc-01` and `dc-02` use `10.10.2.4` and `10.10.2.5` in `10.10.2.0/27`, zones `"1"` and `"2"`, and run continuously. Verify static NICs, Trusted Launch, host encryption, and an uncached `None` AD DS disk. Promote DCs under the approved identity procedure. Check AD DNS and replication before verifying Entra Connect sync with a pilot identity. |
-| 3. Private AI | Use `05-ai-services/00-ai-foundations.yaml` and the regional endpoint, OpenAI, and Search fragments. Keep public network access and local authentication false on both services. Verify DNS resolution, endpoint approval, scoped OpenAI and Search roles, managed identity, and Search diagnostics. Enable `gpt-4o-mini` and `text-embedding-3-large` individually after quota approval. |
-| 4. End-user workloads | Apply `04-avd` from `06-avd/`. Pilot host join, registration, FSLogix profile persistence, and the `workdays-standard` scaling plan. Apply `05-w365` from `07-w365/`. Check provisioning, group exclusions, license coverage, and user settings before expanding the pilot. |
+| 3. Private AI | Use `03-platform/ai-services/00-ai-foundations.yaml` and the regional endpoint, OpenAI, and Search fragments. Keep public network access and local authentication false on both services. Verify DNS resolution, endpoint approval, scoped OpenAI and Search roles, managed identity, and Search diagnostics. Enable `gpt-4o-mini` and `text-embedding-3-large` individually after quota approval. |
+| 4. End-user workloads | Apply `04-avd` from `04-avd/`. Pilot host join, registration, FSLogix profile persistence, and the `workdays-standard` scaling plan. Apply `05-w365` from `05-w365/`. Check provisioning, group exclusions, license coverage, and user settings before expanding the pilot. |
 
 Before each apply, review the plan for the approved scope, security flags, cost, and any replacement or delete. Stop on unexpected changes and resume only after the plan is reconciled.
 
@@ -122,7 +122,7 @@ Before each apply, review the plan for the approved scope, security flags, cost,
 
 ### Prerequisites
 
-- In `environments/prod/01-network/network.yaml`, resolve `__PROD_CENTRAL_DNS_RESOURCE_GROUP__` to the existing group that owns the Private Link zones. Set `network.central_private_dns.subscription_ref` to `platform` for `global.subscription_id` (`__PROD_SUBSCRIPTION_ID__`) or to `connectivity` for `network.connectivity.subscription_id`. For connectivity, add the latter setting with the owning subscription UUID. The subscription IDs must be concrete and nonzero.
+- In `environments/prod/02-network/network.yaml`, resolve `__PROD_CENTRAL_DNS_RESOURCE_GROUP__` to the existing group that owns the Private Link zones. Set `network.central_private_dns.subscription_ref` to `platform` for `global.subscription_id` (`__PROD_SUBSCRIPTION_ID__`) or to `connectivity` for `network.connectivity.subscription_id`. For connectivity, add the latter setting with the owning subscription UUID. The subscription IDs must be concrete and nonzero.
 - Confirm that the existing zones in `network.private_dns_zone_catalog` and `central_private_dns.additional_zone_names` are present. The Network deployment identity needs permission to manage links in the owning group and to link the target VNets. Endpoint deployment identities need permission to join the corresponding zones. Confirm target VNet links or custom DNS forwarding before enabling workloads. [Private DNS virtual network links](https://learn.microsoft.com/en-us/azure/dns/private-dns-virtual-network-links)
 - Keep central DNS and dependent workloads disabled until ownership and migration have been reviewed. Reconcile existing links before adding equivalent links. When enabling the managed configuration, verify that each Private Link link has `registrationEnabled: false` and that endpoint DNS zone groups reference the intended central zone IDs. [Private Endpoint DNS troubleshooting](https://learn.microsoft.com/en-us/troubleshoot/azure/private-link/troubleshoot-private-endpoint-dns-resolution)
 

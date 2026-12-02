@@ -1,6 +1,6 @@
 locals {
-  hybrid_identity     = try(yamldecode(var.resolved_tenant_json != null ? var.resolved_tenant_json : file("${path.module}/../../environments/tenant/00-identity-security/03-hybrid-identity.yaml")).stacks.tenant_identity_sec.identity.hybrid_identity, {})
-  tenant              = yamldecode(var.resolved_tenant_json != null ? var.resolved_tenant_json : file("${path.module}/../../environments/tenant/00-tenant-global.yaml")).tenant
+  hybrid_identity     = try(yamldecode(var.resolved_tenant_json != null ? var.resolved_tenant_json : file("${path.module}/../../environments/tenant/00-tenant/03-hybrid-identity.yaml")).stacks.tenant_identity_sec.identity.hybrid_identity, {})
+  tenant              = yamldecode(var.resolved_tenant_json != null ? var.resolved_tenant_json : file("${path.module}/../../environments/tenant/00-global.yaml")).tenant
   naming              = local.tenant.naming_standards
   region_codes        = local.naming.region_short_codes
   prefixes            = { for key, prefix in local.naming.prefixes : key => replace(lower(prefix), "/[^a-z0-9]/", "") }
@@ -13,7 +13,7 @@ locals {
 
   environment_dir = "${path.module}/../../environments/${var.environment}"
   fragments = concat([
-    for name in sort(concat(["00-global.yaml"], tolist(fileset(local.environment_dir, "07-w365/**/*.yaml")))) :
+    for name in sort(concat(["00-global.yaml"], tolist(fileset(local.environment_dir, "05-w365/**/*.yaml")))) :
     yamldecode(file("${local.environment_dir}/${name}")) if var.resolved_scope_json == null && var.config_path == null
   ], [for path in(var.resolved_scope_json == null ? var.config_path : null)[*] : yamldecode(file(path))], [for document in var.resolved_scope_json[*] : jsondecode(document)])
   config = merge(merge(local.fragments...), {

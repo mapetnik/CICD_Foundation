@@ -236,7 +236,7 @@ def verify_azure(config, stages, report):
 
 def main(argv=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scope", required=True, choices=("tenant", "test", "prod", "all"))
+    parser.add_argument("--scope", required=True)
     parser.add_argument("--stage", default="all", choices=(*STAGES, "all"))
     parser.add_argument("--live-azure", action="store_true")
     parser.add_argument("--values-file", type=Path)

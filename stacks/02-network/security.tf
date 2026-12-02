@@ -26,7 +26,7 @@ locals {
 }
 
 module "network_security" {
-  source              = "../../modules/network/network-security-group"
+  source              = "../../modules/02-network/network/network-security-group"
   for_each            = local.nsg_regions
   location            = each.key
   resource_group_name = azurerm_resource_group.network[each.key].name

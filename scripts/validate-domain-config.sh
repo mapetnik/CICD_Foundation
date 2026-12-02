@@ -3,14 +3,18 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
-scopes=(tenant test prod)
+registry=$(python scripts/deployment_contract.py environments)
+mapfile -t workload_scopes < <(jq -er '.[]' <<<"$registry")
+for index in "${!workload_scopes[@]}"; do workload_scopes[$index]="${workload_scopes[$index]%$'\r'}"; done
+scopes=(tenant "${workload_scopes[@]}")
 scope_args=()
 values_args=()
 if [[ $# -gt 0 ]]; then
-  if [[ ${1:-} != --scope || ! ${2:-} =~ ^(tenant|test|prod)$ ]]; then
-    echo "Usage: $0 [--scope tenant|test|prod [--values-file path]]" >&2
+  if [[ ${1:-} != --scope || -z ${2:-} ]]; then
+    echo "Usage: $0 [--scope environment [--values-file path]]" >&2
     exit 2
   fi
+  if [[ "$2" != tenant ]]; then python scripts/deployment_contract.py environment "$2" >/dev/null; fi
   scopes=("$2")
   shift 2
   if [[ $# -gt 0 && ( $# -ne 2 || $1 != --values-file ) ]]; then exit 2; fi
@@ -18,9 +22,14 @@ if [[ $# -gt 0 ]]; then
   scope_args=(--require-values "${values_args[@]}")
 fi
 python scripts/scope_values.py --security-gate
-python -X utf8 -c 'from yamllint.cli import run; run()' -d '{rules: {key-duplicates: enable, indentation: {spaces: 2, indent-sequences: true}}}' environments/{tenant,test,prod}
+lint_dirs=(environments/tenant)
+for env in "${workload_scopes[@]}"; do
+  config_scope=$(python scripts/deployment_contract.py environment "$env" | jq -er '.configuration_scope')
+  lint_dirs+=("environments/$config_scope")
+done
+python -X utf8 -c 'from yamllint.cli import run; run()' -d '{rules: {key-duplicates: enable, indentation: {spaces: 2, indent-sequences: true}}}' "${lint_dirs[@]}"
 
-yq -o=json '.' environments/tenant/00-tenant-global.yaml | jq -e '
+python scripts/environment_config.py environments/tenant/00-global.yaml | jq -e '
   keys == ["global", "tenant"] and (.global.environment == "tenant") and
   (.tenant | type == "object") and
   (.tenant.naming_standards.region_short_codes |
@@ -40,12 +49,13 @@ for env in "${scopes[@]}"; do
     continue
   fi
   python scripts/validate-network-egress.py - <<<"$document"
-  jq -e --arg env "$env" '
+  profile=$(python scripts/deployment_contract.py environment "$env" | jq -er '.security_profile')
+  jq -e --arg env "$env" --arg profile "$profile" '
     def object_or_empty: if . == null then {} else . end;
     def kv_secret: type == "string" and test("^https://[a-z0-9-]+[.]vault[.]azure[.]net/secrets/[A-Za-z0-9-]+(/[A-Za-z0-9]+)?$");
     def positive_integer($min; $max): type == "number" and floor == . and . >= $min and . <= $max;
     def valid_operations:
-      (.max_instances | positive_integer(1; (if $env == "test" then 5 else 15 end))) and
+      (.max_instances | positive_integer(1; (if $profile == "production" then 15 else 5 end))) and
       (.job_queue_timeout_minutes | positive_integer(1; 1440)) and
       (.max_image_age_days | positive_integer(1; 365)) and
       (.log_retention_days | positive_integer(30; 730));

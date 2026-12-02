@@ -1,0 +1,43 @@
+# ==============================================================================
+# === PROD - DOMAIN CONTROLLER (STACK: 03-platform)                          ===
+# === Purpose: Defines domain controller settings.                           ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. DOMAIN CONTROLLER                                                   ---
+# ------------------------------------------------------------------------------
+compute_vms:
+  domain_controllers:
+    dc-02:
+      ad_ds_config:
+        domain_name: __PROD_AD_DOMAIN_NAME__ # Domain name | Options: scope-specific value documented in the placeholder inventory
+        safe_mode_admin_password_secret_uri: __PROD_AD_DSRM_PASSWORD_SECRET_URI__ # Safe mode admin password secret uri | Options: scope-specific value documented in the placeholder inventory
+      admin_password_secret_uri: __PROD_VM_ADMIN_PASSWORD_SECRET_URI__ # Admin password secret uri | Options: scope-specific value documented in the placeholder inventory
+      admin_password_vault_id: __PROD_VM_ADMIN_PASSWORD_VAULT_ID__ # Admin password vault id | Options: scope-specific value documented in the placeholder inventory
+      admin_username: vmadmin # Admin username | Options: vmadmin
+      auto_shutdown:
+        enabled: false # Enabled | Options: false, true
+        time: '1900' # Time | Options: '1900'
+        time_zone: W. Europe Standard Time # Time zone | Options: W. Europe Standard Time
+      data_disks:
+        - caching: None # Caching | Options: None
+          disk_size_gb: 32 # Disk size gb | Options: 32
+          lun: 0 # Lun | Options: 0
+          storage_account_type: StandardSSD_LRS # Storage account type | Options: StandardSSD_LRS
+      enabled: false # Enabled | Options: false, true
+      encryption_at_host_enabled: true # Encryption at host enabled | Options: false, true
+      image:
+        offer: WindowsServer # Offer | Options: WindowsServer
+        publisher: MicrosoftWindowsServer # Publisher | Options: MicrosoftWindowsServer
+        sku: 2022-datacenter-g2 # Sku | Options: 2022-datacenter-g2
+        version: latest # Version | Options: latest
+      os_disk_type: StandardSSD_LRS # Os disk type | Options: StandardSSD_LRS
+      os_type: windows # Os type | Options: windows
+      private_ip_address: 10.10.2.5 # Private ip address | Options: 10.10.2.5
+      private_ip_allocation: Static # Private ip allocation | Options: Static
+      role: domain_controller # Role | Options: domain_controller
+      spoke_ref: westeurope.spoke-1 # Spoke ref | Options: westeurope.spoke-1
+      subnet_key: we-prod-snet-identity # Subnet key | Options: we-prod-snet-identity
+      trusted_launch_enabled: true # Trusted launch enabled | Options: false, true
+      vm_size: Standard_B2s # Vm size | Options: Standard_B2s
+      zone: '2' # Zone | Options: '2'

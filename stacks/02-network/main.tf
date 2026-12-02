@@ -19,11 +19,10 @@ variable "config_path" {
 }
 
 variable "environment" {
-  type    = string
-  default = "prod"
+  type = string
   validation {
-    condition     = contains(["test", "prod"], var.environment)
-    error_message = "environment must be test or prod."
+    condition     = try(yamldecode(file("${path.module}/../../environments/registry.yml")).environments[var.environment].enabled, false) == true
+    error_message = "environment must be enabled in the environment registry."
   }
 }
 
@@ -137,7 +136,7 @@ resource "terraform_data" "validate" {
     }
     precondition {
       condition     = local.region_codes_valid
-      error_message = "Every enabled region needs a unique 2-6 character lowercase alphanumeric short code in tenant/00-tenant-global.yaml."
+      error_message = "Every enabled region needs a unique 2-6 character lowercase alphanumeric short code in tenant/00-global.yaml."
     }
     precondition {
       condition = alltrue([
@@ -188,7 +187,7 @@ resource "azurerm_management_lock" "network" {
 }
 
 module "hubs" {
-  source   = "../../modules/network"
+  source   = "../../modules/02-network/network"
   for_each = local.hubs
 
   region              = each.value.region
@@ -222,7 +221,7 @@ module "hubs" {
 }
 
 module "spokes" {
-  source   = "../../modules/network"
+  source   = "../../modules/02-network/network"
   for_each = local.spokes
 
   region              = each.value.region

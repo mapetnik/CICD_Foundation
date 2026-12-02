@@ -18,9 +18,8 @@ STAGE_NAMES = {
     "03": "Platform Ops", "04": "AVD", "05": "Windows 365",
 }
 FRAGMENT_STAGES = {
-    "00-identity-security": "00", "01-intune-endpoints": "01", "01-network": "02",
-    "02-platform-ops": "03", "03-shared-images": "03", "04-compute-vms": "03",
-    "05-ai-services": "03", "06-avd": "04", "07-w365": "05",
+    "00-tenant": "00", "01-intune": "01", "02-network": "02",
+    "03-platform": "03", "04-avd": "04", "05-w365": "05",
 }
 
 
@@ -63,6 +62,8 @@ def scan(root=ROOT):
             if folder == "bootstrap":
                 scope, stages = "tenant", ("00", "01", "02", "03", "04", "05")
             else:
+                if len(relative.parts) < 3:
+                    continue
                 scope = relative.parts[1] if len(relative.parts) > 2 else "tenant"
                 stage = FRAGMENT_STAGES.get(relative.parts[2])
                 stages = (stage,) if stage else (("00", "01") if scope == "tenant" else ("02", "03", "04", "05"))

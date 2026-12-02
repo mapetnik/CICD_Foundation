@@ -4,8 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        type: choice
-        options: [test, prod]
+        type: string
         required: true
       action:
         type: choice
@@ -32,7 +31,7 @@ jobs:
       id-token: write
       contents: read
     concurrency:
-      group: tfstate-${{ inputs.scope }}-03-platform-ops
+      group: state-writers-${{ inputs.scope }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -59,7 +58,7 @@ jobs:
       actions: read
       id-token: write
     concurrency:
-      group: tfstate-${{ inputs.scope }}-03-platform-ops
+      group: state-writers-${{ inputs.scope }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -78,9 +77,8 @@ jobs:
           subscription-id: ${{ vars.RUNNER_ADMIN_SUBSCRIPTION_ID }}
       - uses: ./.github/actions/inject-scope-values
         with:
-          tenant: ${{ secrets.CONFIG_VALUES_TENANT }}
-          test: ${{ inputs.scope == 'test' && secrets.CONFIG_VALUES_TEST || '' }}
-          prod: ${{ inputs.scope == 'prod' && secrets.CONFIG_VALUES_PROD || '' }}
+          scope: ${{ inputs.scope }}
+          secrets: ${{ toJSON(secrets) }}
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.9.5"
@@ -110,7 +108,7 @@ jobs:
       actions: read
       id-token: write
     concurrency:
-      group: tfstate-${{ inputs.scope }}-03-platform-ops
+      group: state-writers-${{ inputs.scope }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -138,9 +136,8 @@ jobs:
           subscription-id: ${{ vars.RUNNER_ADMIN_SUBSCRIPTION_ID }}
       - uses: ./.github/actions/inject-scope-values
         with:
-          tenant: ${{ secrets.CONFIG_VALUES_TENANT }}
-          test: ${{ inputs.scope == 'test' && secrets.CONFIG_VALUES_TEST || '' }}
-          prod: ${{ inputs.scope == 'prod' && secrets.CONFIG_VALUES_PROD || '' }}
+          scope: ${{ inputs.scope }}
+          secrets: ${{ toJSON(secrets) }}
       - run: python -m pip install -r scripts/ci-requirements.txt
       - uses: hashicorp/setup-terraform@v3
         with:

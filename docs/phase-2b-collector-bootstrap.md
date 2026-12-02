@@ -19,7 +19,7 @@ were preserved. The collection manifest was unchanged.
 
 | Field | Classification | Source and configuration path |
 | --- | --- | --- |
-| Tenant identifier reference | RESOLVED_FROM_REPOSITORY | environments/tenant/00-tenant-global.yaml global.tenant_id and tenant.tenant_id. environments/test/00-global.yaml and environments/prod/00-global.yaml global.tenant_id reference the same __TENANT_ID__ token |
+| Tenant identifier reference | RESOLVED_FROM_REPOSITORY | environments/tenant/00-global.yaml global.tenant_id and tenant.tenant_id. environments/test/00-global.yaml and environments/prod/00-global.yaml global.tenant_id reference the same __TENANT_ID__ token |
 | Tenant ID | RESOLVED FROM OPERATOR AND LOCAL PROFILE | Operator-provided tenant UUID and matching Azure subscription profile entries. The actual scope files are still missing |
 | Test and production subscription assignment | OPERATOR_CONFIRMED | environments/{test,prod}/00-global.yaml global.subscription_id references __TEST_SUBSCRIPTION_ID__ or __PROD_SUBSCRIPTION_ID__. The operator confirmed the mapping separately. The placeholders still require approved runtime values |
 | Resource group, Storage Account and container | REQUIRES_OPERATOR_INPUT | environments/{test,prod}/00-global.yaml global.state_backend.resource_group_name, storage_account_name and container_name |
@@ -51,14 +51,14 @@ authoritative inventory.
 
 | Binding | Key | Storage scope |
 | --- | --- | --- |
-| tenant/00-tenant-identity-sec | 00-tenant-identity-sec.tfstate | prod |
-| tenant/01-tenant-intune-mgmt | 01-tenant-intune-mgmt.tfstate | prod |
+| tenant/00-tenant | 00-tenant-identity-sec.tfstate | prod |
+| tenant/01-intune | 01-tenant-intune-mgmt.tfstate | prod |
 | test/02-network | greenfield/test/network.tfstate | test |
-| test/03-platform-ops | greenfield/test/platform-ops.tfstate | test |
+| test/03-platform | greenfield/test/platform-ops.tfstate | test |
 | test/04-avd | greenfield/test/avd.tfstate | test |
 | test/05-w365 | greenfield/test/w365.tfstate | test |
 | prod/02-network | greenfield/network.tfstate | prod |
-| prod/03-platform-ops | greenfield/platform-ops.tfstate | prod |
+| prod/03-platform | greenfield/platform-ops.tfstate | prod |
 | prod/04-avd | greenfield/avd.tfstate | prod |
 | prod/05-w365 | greenfield/w365.tfstate | prod |
 
@@ -310,14 +310,14 @@ the evidence available before that confirmation.
 
 | Binding | Exact existing backend key | Uses confirmed subscription |
 | --- | --- | --- |
-| tenant/00-tenant-identity-sec | 00-tenant-identity-sec.tfstate | PROD |
-| tenant/01-tenant-intune-mgmt | 01-tenant-intune-mgmt.tfstate | PROD |
+| tenant/00-tenant | 00-tenant-identity-sec.tfstate | PROD |
+| tenant/01-intune | 01-tenant-intune-mgmt.tfstate | PROD |
 | test/02-network | greenfield/test/network.tfstate | TEST |
-| test/03-platform-ops | greenfield/test/platform-ops.tfstate | TEST |
+| test/03-platform | greenfield/test/platform-ops.tfstate | TEST |
 | test/04-avd | greenfield/test/avd.tfstate | TEST |
 | test/05-w365 | greenfield/test/w365.tfstate | TEST |
 | prod/02-network | greenfield/network.tfstate | PROD |
-| prod/03-platform-ops | greenfield/platform-ops.tfstate | PROD |
+| prod/03-platform | greenfield/platform-ops.tfstate | PROD |
 | prod/04-avd | greenfield/avd.tfstate | PROD |
 | prod/05-w365 | greenfield/w365.tfstate | PROD |
 
@@ -401,8 +401,8 @@ use placeholders for all three fields.
 
 | Source inspected | Observation and confidence |
 | --- | --- |
-| stacks/00-tenant-identity-sec/backend.tf and stacks/01-tenant-intune-mgmt/backend.tf plus main.tf of Network, Platform Ops, AVD and W365 | Each root declares a partial AzureRM backend. Exact keys are unchanged. The roots supply no authoritative account, group or container |
-| stacks/03-platform-ops/github-runners.tf lines 20-26 and stacks/04-avd/fslogix.tf lines 15-21 | Remote Network references use resolved backend settings. Separate FSLogix workload references in AVD and W365 are not State Storage |
+| stacks/00-tenant/backend.tf and stacks/01-intune/backend.tf plus main.tf of Network, Platform Ops, AVD and W365 | Each root declares a partial AzureRM backend. Exact keys are unchanged. The roots supply no authoritative account, group or container |
+| stacks/03-platform/github-runners.tf lines 20-26 and stacks/04-avd/fslogix.tf lines 15-21 | Remote Network references use resolved backend settings. Separate FSLogix workload references in AVD and W365 are not State Storage |
 | scripts/generate-backend-config.sh lines 38-48 and scripts/secure_rollout.py lines 121-125 | Resolve global.state_backend plus subscription from the authorized scope values. Tenant uses the PROD scope |
 | bootstrap/01-setup-azure-backend.sh and scripts/bootstrap-azure-backend.sh lines 37-39 | Provisioning entry and values-based lookups, no verified current coordinates |
 | config-values/{tenant,test,prod}.yaml, environments/{tenant,test,prod}.backend.hcl, six stack-local backend metadata cache paths | No resolved source file or CLI backend metadata cache found. Only scope examples are present and no scope-values or Terraform data-directory override was configured |

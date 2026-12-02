@@ -25,7 +25,7 @@ class EnvironmentTemplatesTest(unittest.TestCase):
     def test_avd_and_gallery_templates_are_complete_and_dormant(self):
         for scope in ("test", "prod"):
             env = ROOT / "environments" / scope
-            avd = load_config(env / "06-avd")["avd"]
+            avd = load_config(env / "04-avd")["avd"]
             for pools in avd["hostpools"].values():
                 pool = pools["pool-finance"]
                 self.assertIsInstance(pool["custom_rdp_properties"], str)
@@ -34,7 +34,7 @@ class EnvironmentTemplatesTest(unittest.TestCase):
                 for key in ("session_hosts", "fslogix", "scaling_plan"):
                     self.assertIs(pool[key]["enabled"], False)
                 self.assertEqual(pool["scaling_plan"]["schedules"][0]["name"], "workdays-standard")
-            document = load_config(env / "03-shared-images")
+            document = load_config(env / "03-platform/shared-images")
             gallery = document["compute_gallery"]
             self.assertEqual(gallery.get("replication_storage_sku", "Standard_LRS"), "Standard_LRS")
             self.assertIs(gallery["enabled"], False)
@@ -45,7 +45,7 @@ class EnvironmentTemplatesTest(unittest.TestCase):
         for scope in ("test", "prod"):
             env = ROOT / "environments" / scope
             platform = load_config(env)["platform_ops"]
-            network = load_config(env / "01-network")["network"]
+            network = load_config(env / "02-network")["network"]
             ai = platform["ai"]
             CHECKS["validate_enterprise_ai"](platform, network, "westeurope")
             self.assertFalse(ai["enabled"])
@@ -61,7 +61,7 @@ class EnvironmentTemplatesTest(unittest.TestCase):
     def test_test_runner_refs_resolve_to_caf_subnets(self):
         env = ROOT / "environments/test"
         platform = load_config(env)["platform_ops"]
-        network = load_config(env / "01-network")["network"]
+        network = load_config(env / "02-network")["network"]
         runners = platform["github_vmss_runners"]["network"]
         for name in ("runner_subnet_ref", "functions_subnet_ref", "private_endpoint_subnet_ref"):
             kind, region, spoke, subnet = runners[name].split(".")

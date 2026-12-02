@@ -1,0 +1,17 @@
+# ==============================================================================
+# === PROD - PLATFORM-OPS / GITHUB-RUNNERS (STACK: 03-platform)              ===
+# === Purpose: Defines github runners settings.                              ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. GitHub Runners Settings                                             ---
+# ------------------------------------------------------------------------------
+platform_ops:
+  github_vmss_runners:
+    enabled: false # Resource switch | Options: false, true
+    suspend_compute: false # Suspend runner compute | Options: false, true
+    network:
+      egress_profile_ref: enterprise # Egress policy | Options: network.egress_profiles key such as enterprise
+    github:
+      secondary_signing_key_secret_uri: null # Signing key rotation | Options: null or Key Vault secret URI
+      webhook_secondary_secret_uri: null # Webhook rotation | Options: null or Key Vault secret URI

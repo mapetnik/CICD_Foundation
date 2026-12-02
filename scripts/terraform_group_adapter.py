@@ -10,7 +10,6 @@ from deployment_contract import TERRAFORM_VERSION, binding
 from pending_group_plan import ADDRESS, validate
 from plan_manifest import check_backend
 from state_fingerprint import snapshot, require_same_snapshot
-from state_integrity_guard import require_apply_controls
 
 
 class TerraformGroupAdapter:
@@ -54,8 +53,6 @@ class TerraformGroupAdapter:
     def require_controls(self, scope, root, backend):
         _, key = binding(scope, root)
         check_backend(backend, key)
-        require_apply_controls(self.manifest_factory(scope, root, backend), self.approvals, self.client_id,
-                               environment=f"{scope}-rg-provisioner")
 
     def snapshot(self, scope, root, backend, config):
         return self.read_snapshot(scope, root, backend, config)
@@ -80,11 +77,12 @@ class TerraformGroupAdapter:
     def plan(self, scope, root, backend, expected, *, lock):
         if lock is not True:
             raise ValueError("Native locking is required")
+        self.require_controls(scope, root, backend)
         self._initialize(scope, root, backend)
         if not expected or any(not isinstance(address, str) or not ADDRESS.fullmatch(address) for address in expected):
             raise ValueError("Invalid resource group target")
         path = self.directory / root / "plan.tfplan"
-        self._run(root, ["plan", "-input=false", "-lock=true", "-lock-timeout=5m",
+        self._run(root, ["plan", "-input=false", "-lock=true", "-lock-timeout=0s",
                          f"-var=environment={scope}", *(f"-target={address}" for address in sorted(expected)),
                          f"-out={path}"])
         if self.verify_backend is None:
@@ -114,7 +112,7 @@ class TerraformGroupAdapter:
         self.show(scope, root, saved)
         if hashlib.sha256(Path(saved).read_bytes()).hexdigest() != record[4]:
             raise ValueError("Saved plan changed before apply")
-        self._run(root, ["apply", "-input=false", "-lock=true", "-lock-timeout=5m", str(saved)])
+        self._run(root, ["apply", "-input=false", "-lock=true", "-lock-timeout=0s", str(saved)])
         self.plans.pop(str(saved))
         after = self.snapshot(scope, root, backend, self.config)
         if (after["state"]["lineage"] != before["state"]["lineage"] or

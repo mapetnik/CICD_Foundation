@@ -1,0 +1,11 @@
+# ==============================================================================
+# === PROD - AI PRIVATE ENDPOINT (STACK: 03-platform)                        ===
+# === Purpose: Defines ai private endpoint settings.                         ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. AI PRIVATE ENDPOINT                                                 ---
+# ------------------------------------------------------------------------------
+platform_ops:
+  ai:
+    private_endpoint_subnet_ref: spoke-1.we-prod-snet-endpoints # Private endpoint subnet ref | Options: spoke-1.we-prod-snet-endpoints

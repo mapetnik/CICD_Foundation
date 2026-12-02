@@ -35,7 +35,7 @@ locals {
 }
 
 module "hub_firewall" {
-  source               = "../../modules/network/firewall"
+  source               = "../../modules/02-network/network/firewall"
   for_each             = local.hub_firewalls
   name                 = module.hubs[each.key].virtual_network_name
   virtual_network_name = module.hubs[each.key].virtual_network_name
@@ -59,7 +59,7 @@ module "hub_firewall" {
 }
 
 module "hub_nva" {
-  source               = "../../modules/network/firewall"
+  source               = "../../modules/02-network/network/firewall"
   for_each             = local.hub_nvas
   name                 = "${module.hubs[each.key].virtual_network_name}-edge"
   virtual_network_name = module.hubs[each.key].virtual_network_name
@@ -80,7 +80,7 @@ module "hub_nva" {
 }
 
 module "selected_nat" {
-  source               = "../../modules/network/nat-gateway"
+  source               = "../../modules/02-network/network/nat-gateway"
   for_each             = merge(local.hub_nat, local.spoke_nat)
   name                 = each.value.kind == "hubs" ? module.hubs[each.value.network].virtual_network_name : module.spokes[each.value.network].virtual_network_name
   virtual_network_name = each.value.kind == "hubs" ? module.hubs[each.value.network].virtual_network_name : module.spokes[each.value.network].virtual_network_name
@@ -97,7 +97,7 @@ module "selected_nat" {
 }
 
 module "hub_vpn" {
-  source               = "../../modules/network/vpn-gateway"
+  source               = "../../modules/02-network/network/vpn-gateway"
   for_each             = local.hub_vpns
   name                 = module.hubs[each.key].virtual_network_name
   virtual_network_name = module.hubs[each.key].virtual_network_name

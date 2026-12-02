@@ -68,6 +68,14 @@ class EvidenceAssessmentTest(unittest.TestCase):
             self.assertNotIn("__", str(target["backend"]))
         self.assertEqual(security.assess(inventory, security.empty_export(), STAMP)["status"], "BLOCKED")
 
+    def test_test_only_inventory_and_incomplete_evidence_remain_blocked(self):
+        inventory = security.inventory(scopes=("test",))
+        self.assertEqual(len(inventory["targets"]), 4)
+        self.assertTrue(all(target["scope"] == "test" for target in inventory["targets"]))
+        assessment = security.assess(inventory, security.empty_export(), STAMP)
+        self.assertEqual(assessment["status"], "BLOCKED")
+        self.assertEqual(len(assessment["targets"]), 4)
+
     def test_direct_assignment_uses_custom_actions(self):
         self.assignment()
         operation = self.principal()["operations"]["read_blob"]

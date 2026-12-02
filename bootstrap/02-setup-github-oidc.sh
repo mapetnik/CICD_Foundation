@@ -21,9 +21,9 @@
 # For --target tenant only, additionally grants the following Microsoft
 # Graph application permissions (with admin consent) - no Azure RBAC role
 # is assigned, since this identity never touches Azure Resource Manager:
-#   - Policy.ReadWrite.ConditionalAccess          - stacks/00-tenant-identity-sec
-#   - DeviceManagementConfiguration.ReadWrite.All - stacks/01-tenant-intune-mgmt
-#   - Group.Read.All                              - reads the break-glass group in stacks/00-tenant-identity-sec
+#   - Policy.ReadWrite.ConditionalAccess          - stacks/00-tenant
+#   - DeviceManagementConfiguration.ReadWrite.All - stacks/01-intune
+#   - Group.Read.All                              - reads the break-glass group in stacks/00-tenant
 # For test and prod, grants the CloudPC.ReadWrite.All Graph application role.
 #
 # Usage:
@@ -87,9 +87,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ "${TARGET}" != "tenant" && "${TARGET}" != "test" && "${TARGET}" != "prod" ]]; then
-  echo "Error: --target must be one of: tenant, test, prod." >&2
-  usage 1
+if [[ "${TARGET}" != "tenant" ]]; then
+  python "${SCRIPT_DIR}/../scripts/deployment_contract.py" environment "$TARGET" >/dev/null || { echo "Invalid or disabled target." >&2; exit 2; }
 fi
 
 if [[ "${ROLE_ONLY}" == false && ( -z "${GITHUB_ORG}" || -z "${GITHUB_REPO}" ) ]]; then
@@ -100,6 +99,10 @@ fi
 if [[ "${TARGET}" != "tenant" && -z "${SUBSCRIPTION_ID}" ]]; then
   echo "Error: -s <subscription-id> is required for --target ${TARGET}." >&2
   usage 1
+fi
+if [[ "$TARGET" != tenant && "$ROLE_ONLY" != true && -z "$IDENTITY_ROLE" ]]; then
+  echo "A role-specific identity is required for workload targets." >&2
+  exit 2
 fi
 
 if [[ -n "$IDENTITY_ROLE" ]]; then
@@ -116,9 +119,13 @@ if [[ -n "$IDENTITY_ROLE" ]]; then
     echo "Invalid repository or branch identifier." >&2; exit 1
   fi
   role_environment="$TARGET"
-  if [[ "$TARGET" == prod && "$IDENTITY_ROLE" != IMAGE_BUILD ]]; then role_environment="prod-${IDENTITY_ROLE,,}"; fi
+  if [[ "$IDENTITY_ROLE" == PLAN || "$IDENTITY_ROLE" == APPLY ]]; then
+    role_environment=$(python "${SCRIPT_DIR}/../scripts/deployment_contract.py" workflow-environment "$TARGET" "${IDENTITY_ROLE,,}")
+  fi
   if [[ "$IDENTITY_ROLE" == IMAGE_BUILD ]]; then role_environment="${TARGET}-image-build"; fi
-  if [[ "$IDENTITY_ROLE" == RG_PROVISIONER ]]; then role_environment="${TARGET}-rg-provisioner"; fi
+  if [[ "$IDENTITY_ROLE" == RG_PROVISIONER ]]; then
+    role_environment=$(python "${SCRIPT_DIR}/../scripts/deployment_contract.py" rg-provisioner-environment "$TARGET")
+  fi
   subject_prefix="repo:${GITHUB_ORG}/${GITHUB_REPO}:environment:${role_environment}:job_workflow_ref:${GITHUB_ORG}/${GITHUB_REPO}/.github/workflows/"
   subject_suffix="@refs/heads/${DEFAULT_BRANCH}"
   if [[ "$FEDERATED_SUBJECT" != "$subject_prefix"*"$subject_suffix" ]]; then
@@ -129,7 +136,10 @@ if [[ -n "$IDENTITY_ROLE" ]]; then
   if [[ ! "$subject_workflow" =~ ^[A-Za-z0-9_-]+[.](yml|yaml)$ ]]; then
     echo "Federated subject has an invalid workflow reference." >&2; exit 1
   fi
-  if [[ "$IDENTITY_ROLE" == RG_PROVISIONER && "$subject_workflow" != "terraform-rg-provision.yml" ]]; then
+  if [[ "$IDENTITY_ROLE" == RG_PROVISIONER && "$subject_workflow" != "terraform-provision.yml" ]]; then
+    echo "Federated subject references the wrong role workflow." >&2; exit 1
+  fi
+  if [[ "$IDENTITY_ROLE" == IMAGE_BUILD && "$subject_workflow" != "image-build.yml" ]]; then
     echo "Federated subject references the wrong role workflow." >&2; exit 1
   fi
   if [[ "$IDENTITY_ROLE" != IMAGE_BUILD && "$IDENTITY_ROLE" != RG_PROVISIONER && "$subject_workflow" != "terraform-${IDENTITY_ROLE,,}.yml" ]]; then
@@ -230,7 +240,11 @@ if [[ -n "$IDENTITY_ROLE" ]]; then
   if [[ ! "$PRINCIPAL_ID" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
     echo "Service principal object ID is invalid." >&2; exit 1
   fi
-  create_federated_credential "gh-${TARGET}-${ROLE_NAME_SUFFIX}" "$FEDERATED_SUBJECT"
+  credential_name="gh-${TARGET}-${ROLE_NAME_SUFFIX}"
+  # The consolidated provisioner workflow has a different exact OIDC subject.
+  # Preserve the previously deployed credential when adding the new trust.
+  if [[ "$IDENTITY_ROLE" == RG_PROVISIONER ]]; then credential_name+="-workflow-v2"; fi
+  create_federated_credential "$credential_name" "$FEDERATED_SUBJECT"
   jq -cn --arg scope "$TARGET" --arg role "$IDENTITY_ROLE" --arg name "$APP_NAME" \
     --arg client_id "$APP_ID" --arg principal_object_id "$PRINCIPAL_ID" --arg tenant_id "$TENANT_ID" \
     --arg subject "$FEDERATED_SUBJECT" \
@@ -245,7 +259,7 @@ if [[ "${TARGET}" == "tenant" ]]; then
     "repo:${GITHUB_ORG}/${GITHUB_REPO}:pull_request"
 fi
 
-# Environment-scoped credential: used by deploy-stack.yml's 'apply' job,
+# Environment-scoped credential: used by deploy.yml's 'apply' job,
 # gated by this GitHub Environment's protection rules (required reviewers
 # on 'prod').
 create_federated_credential \

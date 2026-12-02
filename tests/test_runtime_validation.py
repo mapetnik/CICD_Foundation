@@ -194,7 +194,7 @@ class RuntimeValidationTest(unittest.TestCase):
             with self.subTest(mutation=mutation), patch.dict(os.environ, dict(clean, **mutation), clear=True), patch.object(
                 secure_rollout, "command",
             ) as invoke, self.assertRaises(ValueError):
-                secure_rollout.terraform({"stack": "04-avd"}, ["plan", "-lock=false"])
+                secure_rollout.terraform({"stack": "04-avd"}, ["plan", "-lock=true"])
                 invoke.assert_not_called()
 
 
@@ -206,7 +206,7 @@ class RuntimeValidationTest(unittest.TestCase):
         }
         with patch.dict(os.environ, env, clear=True), patch.object(secure_rollout, "command") as invoke:
             for args in (["apply", "tfplan"], ["state", "push"], ["force-unlock", "id"],
-                         ["plan"], ["plan", "-lock=false", "-lock=true"]):
+                         ["plan"], ["plan", "-lock=true", "-lock=false"]):
                 with self.subTest(args=args), self.assertRaisesRegex(ValueError, "PLAN identity"):
                     secure_rollout.terraform({"stack": "04-avd"}, args)
             invoke.assert_not_called()
@@ -214,7 +214,7 @@ class RuntimeValidationTest(unittest.TestCase):
     def test_provider_permission_denied_does_not_publish_a_plan(self):
         stable = {"state": fingerprint(), "dependencies": {}}
         with TemporaryDirectory() as folder:
-            argv = ["runtime", "plan", "tenant", "00-tenant-identity-sec", "all", "all", folder]
+            argv = ["runtime", "plan", "tenant", "00-tenant", "all", "all", folder]
             with patch.object(sys, "argv", argv), patch.dict(os.environ, SECURE_ROLE="plan"), patch.multiple(
                 secure_rollout,
                 context=Mock(return_value=({"backend": BACKEND}, {}, [])),
@@ -234,9 +234,8 @@ class RuntimeValidationTest(unittest.TestCase):
             self.assertIn("github.run_attempt == 1", workflow["jobs"]["execute"]["if"])
             self.assertFalse(workflow["concurrency"]["cancel-in-progress"])
         self.assertEqual(groups["plan"], groups["apply"])
-        for member in ("02-network", "03-platform-ops", "04-avd"):
-            self.assertIn(member, groups["plan"])
         self.assertIn("inputs.scope", groups["plan"])
+        self.assertIn("state-writers-", groups["plan"])
 
         # This model represents the declared exclusion, not GitHub queue behavior.
         running = set()

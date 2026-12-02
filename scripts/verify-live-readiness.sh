@@ -80,7 +80,7 @@ for scope in "${scopes[@]}"; do
     errors=1
     continue
   fi
-  if [[ ${RUNNER_READINESS_CONFIG_ONLY:-false} != true && -d "$directory/01-network" ]] &&
+  if [[ ${RUNNER_READINESS_CONFIG_ONLY:-false} != true && -d "$directory/02-network" ]] &&
     ! python scripts/validate-network-egress.py - <<<"$document"; then
     errors=1
   fi
@@ -98,11 +98,11 @@ for scope in "${scopes[@]}"; do
     scan "$directory" enabled "$document"
   fi
   if jq -e '.platform_ops.github_vmss_runners.enabled == true' <<<"$document" >/dev/null; then
-    if [[ ${RUNNER_READINESS_CONFIG_ONLY:-false} != true && -d "$directory/01-network" &&
-      -d "$directory/03-shared-images" ]] && ! python scripts/runner-operational-readiness.py "$scope"; then
+    if [[ ${RUNNER_READINESS_CONFIG_ONLY:-false} != true && -d "$directory/02-network" &&
+      -d "$directory/03-platform/shared-images" ]] && ! python scripts/runner-operational-readiness.py "$scope"; then
       errors=1
     fi
-    if [[ -d "$directory/01-network" && -d "$directory/03-shared-images" ]]; then
+    if [[ -d "$directory/02-network" && -d "$directory/03-platform/shared-images" ]]; then
       if report=$(jq -se -f scripts/runner-topology.jq <<<"$document"); then
         jq -r '
           (.rbac_requirements[] | "Cross-subscription \(.resource): \(.target) requires \(.role)"),
@@ -146,7 +146,7 @@ done
 
 if [[ "$tenant_needed" == true ]]; then
   tenant_document=$(load_document tenant) || exit 1
-  scan environments/tenant/00-tenant-global.yaml global "$tenant_document"
+  scan environments/tenant/00-global.yaml global "$tenant_document"
 fi
 if [[ "$prod_backend_needed" == true ]]; then
   prod_document=$(load_document prod) || exit 1

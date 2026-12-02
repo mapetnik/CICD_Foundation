@@ -34,11 +34,9 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-case "$ENVIRONMENT" in
-  tenant) backend_scope=prod ;;
-  test|prod) backend_scope="$ENVIRONMENT" ;;
-  *) echo "Unknown environment: $ENVIRONMENT" >&2; exit 1 ;;
-esac
+if [[ "$ENVIRONMENT" == tenant ]]; then stack=00-tenant; else stack=02-network; fi
+binding=$(python "${SCRIPT_DIR}/deployment_contract.py" binding "$ENVIRONMENT" "$stack")
+backend_scope=$(jq -er '.storage_scope' <<<"$binding")
 OUTPUT_FILE="${REPO_ROOT}/environments/${ENVIRONMENT}.backend.hcl"
 
 python "${SCRIPT_DIR}/scope_values.py" --security-gate

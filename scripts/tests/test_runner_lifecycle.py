@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "modules/github-vmss-runners/runtime"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "modules/03-platform/github-vmss-runners/runtime"))
 from runner_lifecycle import (
     DrainObservation,
     Instance,

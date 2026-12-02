@@ -6,6 +6,7 @@
 **/tfplan
 **/tfplan.*
 /.venv/
+/.local-python-deps/
 crash.log
 crash.*.log
 # terraform.tfvars per project is intentionally committed (non-secret,
@@ -53,3 +54,4 @@ domain-state-moves.generated.tf
 /config-values/*.yaml
 !/config-values/*.yaml.example
 !/config-values/README.md
+/config-values/*-authorization.json

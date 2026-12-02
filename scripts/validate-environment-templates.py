@@ -220,7 +220,7 @@ def main(resolved=None):
     if selected == "tenant":
         tenant = resolved
     elif selected:
-        tenant = load_scope(ROOT, "tenant")
+        tenant = load_scope(ROOT, "tenant", test_preparation=True)
     identity = tenant["stacks"]["tenant_identity_sec"].get("identity", {}).get("hybrid_identity", {})
     if identity:
         validate_identity(identity)

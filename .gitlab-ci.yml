@@ -9,7 +9,7 @@ variables:
     description: Deployment scope
   DEPLOY_STACK:
     value: 02-network
-    options: [00-tenant-identity-sec, 01-tenant-intune-mgmt, 02-network, 03-platform-ops, 04-avd, 05-w365]
+    options: [00-tenant, 01-intune, 02-network, 03-platform, 04-avd, 05-w365]
     description: Terraform root
   DEPLOY_REGION:
     value: all

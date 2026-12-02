@@ -1,3 +1,7 @@
+variables {
+  environment = "prod"
+}
+
 mock_provider "msgraph" {}
 mock_provider "azurerm" {
   mock_resource "azurerm_storage_account" {

@@ -19,11 +19,10 @@ variable "config_path" {
 }
 
 variable "environment" {
-  type    = string
-  default = "prod"
+  type = string
   validation {
-    condition     = contains(["test", "prod"], var.environment)
-    error_message = "environment must be test or prod."
+    condition     = try(yamldecode(file("${path.module}/../../environments/registry.yml")).environments[var.environment].enabled, false) == true
+    error_message = "environment must be enabled in the environment registry."
   }
 }
 
@@ -67,7 +66,7 @@ resource "terraform_data" "validate" {
     }
     precondition {
       condition     = local.region_codes_valid
-      error_message = "Every enabled region needs a unique 2-6 character lowercase alphanumeric short code in tenant/00-tenant-global.yaml."
+      error_message = "Every enabled region needs a unique 2-6 character lowercase alphanumeric short code in tenant/00-global.yaml."
     }
     precondition {
       condition = alltrue([
@@ -89,7 +88,7 @@ resource "azurerm_resource_group" "avd" {
 }
 
 module "hostpools" {
-  source     = "../../modules/domain-avd-hostpool"
+  source     = "../../modules/04-avd/domain-avd-hostpool"
   for_each   = local.hostpools
   depends_on = [terraform_data.validate]
 
@@ -104,7 +103,7 @@ module "hostpools" {
 }
 
 module "appgroups" {
-  source     = "../../modules/domain-avd-appgroup"
+  source     = "../../modules/04-avd/domain-avd-appgroup"
   for_each   = local.appgroups
   depends_on = [terraform_data.validate]
 
@@ -120,7 +119,7 @@ module "appgroups" {
 }
 
 module "workspaces" {
-  source     = "../../modules/domain-avd-workspace"
+  source     = "../../modules/04-avd/domain-avd-workspace"
   for_each   = local.workspaces
   depends_on = [terraform_data.validate]
 

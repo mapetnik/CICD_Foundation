@@ -10,7 +10,7 @@
         "subscription_id": "UNKNOWN"
       },
       "dependencies": [],
-      "id": "tenant/00-tenant-identity-sec",
+      "id": "tenant/00-tenant",
       "identity_references": {
         "APPLY": "tenant/ARM_CLIENT_ID_APPLY",
         "PLAN": "tenant/ARM_CLIENT_ID_PLAN",
@@ -22,8 +22,8 @@
       "network_cohort": null,
       "potential_dependencies": [],
       "scope": "tenant",
-      "stack": "00-tenant-identity-sec",
-      "state_lock": "tfstate-tenant-00-tenant-identity-sec",
+      "stack": "00-tenant",
+      "state_lock": "tfstate-tenant-00-tenant",
       "storage_scope": "prod"
     },
     {
@@ -35,7 +35,7 @@
         "subscription_id": "UNKNOWN"
       },
       "dependencies": [],
-      "id": "tenant/01-tenant-intune-mgmt",
+      "id": "tenant/01-intune",
       "identity_references": {
         "APPLY": "tenant/ARM_CLIENT_ID_APPLY",
         "PLAN": "tenant/ARM_CLIENT_ID_PLAN",
@@ -47,8 +47,8 @@
       "network_cohort": null,
       "potential_dependencies": [],
       "scope": "tenant",
-      "stack": "01-tenant-intune-mgmt",
-      "state_lock": "tfstate-tenant-01-tenant-intune-mgmt",
+      "stack": "01-intune",
+      "state_lock": "tfstate-tenant-01-intune",
       "storage_scope": "prod"
     },
     {
@@ -85,7 +85,7 @@
         "subscription_id": "UNKNOWN"
       },
       "dependencies": [],
-      "id": "test/03-platform-ops",
+      "id": "test/03-platform",
       "identity_references": {
         "APPLY": "test/ARM_CLIENT_ID_APPLY",
         "PLAN": "test/ARM_CLIENT_ID_PLAN",
@@ -99,8 +99,8 @@
         "test/02-network"
       ],
       "scope": "test",
-      "stack": "03-platform-ops",
-      "state_lock": "tfstate-test-03-platform-ops",
+      "stack": "03-platform",
+      "state_lock": "tfstate-test-03-platform",
       "storage_scope": "test"
     },
     {
@@ -189,7 +189,7 @@
         "subscription_id": "UNKNOWN"
       },
       "dependencies": [],
-      "id": "prod/03-platform-ops",
+      "id": "prod/03-platform",
       "identity_references": {
         "APPLY": "prod-apply/ARM_CLIENT_ID_APPLY",
         "PLAN": "prod-plan/ARM_CLIENT_ID_PLAN",
@@ -203,8 +203,8 @@
         "prod/02-network"
       ],
       "scope": "prod",
-      "stack": "03-platform-ops",
-      "state_lock": "tfstate-prod-03-platform-ops",
+      "stack": "03-platform",
+      "state_lock": "tfstate-prod-03-platform",
       "storage_scope": "prod"
     },
     {

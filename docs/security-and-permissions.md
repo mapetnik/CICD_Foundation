@@ -2,7 +2,20 @@
 
 Keep the tenant and subscription OIDC identities scoped to their existing roots. Platform Ops requires Gallery write access only for enabled publications it owns. AVD requires access to read the deployed versions. [Foundation root and state mapping](deployment-guide.md#foundation-deployment-order)
 
-Terraform authenticates with three GitHub Actions federated identities. The tenant identity handles Entra and Intune. Each subscription identity receives the custom role in [azure-custom-role.json](../bootstrap/azure-custom-role.json) within its subscription. State access is granted separately with Storage Blob Data Contributor scoped to the corresponding container.
+Terraform authenticates with role-specific GitHub Actions federated identities. The tenant identities handle Entra and Intune. Each subscription PLAN, APPLY, and RG provisioner identity receives only its existing scoped roles. State access is granted separately on the corresponding container.
+
+## GitHub OIDC subject isolation
+
+The repository uses the repository customization endpoint with:
+
+```json
+{
+  "use_default": false,
+  "include_claim_keys": ["repo", "environment", "job_workflow_ref"]
+}
+```
+
+This produces subjects scoped to the repository, protected environment, reusable workflow, and branch. A repository-wide switch changes every Actions token subject, so `00-bootstrap-all.sh` refuses to switch from the GitHub default while an existing tenant or PROD trust is missing. The bootstrap validates those trusts read-only before TEST mutation; it never repairs PROD during a TEST bootstrap. Any missing PROD or runner trust is an operator blocker and must be reconciled under separate explicit approval.
 
 Replace tenant identity placeholders such as `__TENANT_BREAK_GLASS_PRIMARY_UPN__` in the tenant configuration. Resolve subscription groups and secret references using the matching `__TEST_...__` or `__PROD_...__` names. The shared role templates use `__BOOTSTRAP_SUBSCRIPTION_ID__` for the subscription selected at bootstrap.
 

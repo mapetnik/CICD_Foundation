@@ -4,8 +4,8 @@ A rollout selects one existing Terraform stack, then honors the enabled switches
 
 | Scope | Stack choices |
 | --- | --- |
-| tenant | 00-tenant-identity-sec, 01-tenant-intune-mgmt |
-| test, prod | 02-network, 03-platform-ops, 04-avd, 05-w365 |
+| tenant | 00-tenant, 01-intune |
+| test, prod | 02-network, 03-platform, 04-avd, 05-w365 |
 
 Set both region and component to `all` for a full plan. With a single region, component `all` selects the enabled components that have regional Terraform addresses. A specific component must exist and be enabled. A bare key is accepted when it uniquely identifies a component. Use `kind.region.key` to disambiguate keys such as `pool-finance`, which appear in multiple regions. Tenant roots have no regional selector.
 

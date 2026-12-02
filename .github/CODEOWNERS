@@ -9,8 +9,8 @@
 /modules/                               @your-org/platform-team
 
 # Security-sensitive modules get an additional required review from the security team
-/modules/sec-conditional-access/        @your-org/platform-team @your-org/security-team
-/modules/ep-intune-policies/            @your-org/platform-team @your-org/modern-workplace-team
+/modules/00-tenant/sec-conditional-access/      @your-org/platform-team @your-org/security-team
+/modules/01-intune/ep-intune-policies/          @your-org/platform-team @your-org/modern-workplace-team
 
 # CI/CD pipeline and linting/security configuration
 /.github/                               @your-org/platform-team
@@ -24,8 +24,8 @@
 # Stack-specific owners (plug-and-play kit - see docs/architecture-guide.md).
 # Every stack is an independent deployment with its own state, so teams can own
 # just their puzzle piece without needing sign-off from unrelated teams.
-/stacks/00-tenant-identity-sec/         @your-org/security-team
-/stacks/01-tenant-intune-mgmt/          @your-org/modern-workplace-team
+/stacks/00-tenant/         @your-org/security-team
+/stacks/01-intune/          @your-org/modern-workplace-team
 /stacks/02-network/                       @your-org/network-team
 /stacks/04-avd/                           @your-org/modern-workplace-team
 /stacks/05-w365/                          @your-org/modern-workplace-team
@@ -37,4 +37,4 @@
 # Documentation
 /docs/                                  @your-org/platform-team
 
-/stacks/03-platform-ops/                  @your-org/platform-team
+/stacks/03-platform/                  @your-org/platform-team

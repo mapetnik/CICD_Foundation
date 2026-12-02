@@ -178,7 +178,7 @@ cannot reuse the saved approval.
 
 ## Subscription, DNS and cost inputs
 
-Select a DNS profile subscription explicitly in `01-network/`. The example uses
+Select a DNS profile subscription explicitly in `02-network/`. The example uses
 test. For prod, use `__PROD_CONNECTIVITY_SUBSCRIPTION_ID__`. Use
 `platform` for zones owned by `global.subscription_id` or `connectivity`
 for zones owned by `network.connectivity.subscription_id`.
@@ -193,7 +193,7 @@ network:
       resource_group_name: rg-shared-dns
 ```
 
-In `02-platform-ops/` set `github_vmss_runners.network.private_dns_zone_ref:
+In `03-platform/` set `github_vmss_runners.network.private_dns_zone_ref:
 runner`. The Network stack publishes the four canonical zone IDs for
 `blob`, `queue`, `table` and `sites`. Platform Ops consumes its outputs
 through the existing Network state. A connectivity hub and DNS can live

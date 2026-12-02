@@ -20,7 +20,7 @@ output "external_runner_spokes" {
 }
 
 module "private_dns" {
-  source        = "../../modules/network/private-dns"
+  source        = "../../modules/02-network/network/private-dns"
   profiles      = try(local.config.network.private_dns_zones, {})
   subscriptions = local.network_subscriptions
   zone_catalog  = try(local.config.network.private_dns_zone_catalog, [])

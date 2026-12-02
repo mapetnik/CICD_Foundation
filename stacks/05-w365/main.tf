@@ -23,11 +23,10 @@ variable "config_path" {
 }
 
 variable "environment" {
-  type    = string
-  default = "prod"
+  type = string
   validation {
-    condition     = contains(["test", "prod"], var.environment)
-    error_message = "environment must be test or prod."
+    condition     = try(yamldecode(file("${path.module}/../../environments/registry.yml")).environments[var.environment].enabled, false) == true
+    error_message = "environment must be enabled in the environment registry."
   }
 }
 
@@ -66,7 +65,7 @@ resource "terraform_data" "validate" {
     }
     precondition {
       condition     = local.region_codes_valid
-      error_message = "Every enabled region needs a unique 2-6 character lowercase alphanumeric short code in tenant/00-tenant-global.yaml."
+      error_message = "Every enabled region needs a unique 2-6 character lowercase alphanumeric short code in tenant/00-global.yaml."
     }
     precondition {
       condition = alltrue([
@@ -89,7 +88,7 @@ resource "azurerm_resource_group" "storage" {
 }
 
 module "storage" {
-  source   = "../../modules/mw-w365"
+  source   = "../../modules/05-w365/mw-w365"
   for_each = local.active_storage
 
   resource_group_name           = azurerm_resource_group.storage[each.value.region].name
@@ -102,7 +101,7 @@ module "storage" {
 }
 
 module "policies" {
-  source     = "../../modules/domain-w365-policy"
+  source     = "../../modules/05-w365/domain-w365-policy"
   for_each   = local.active_policies
   depends_on = [terraform_data.validate, terraform_data.steering]
 

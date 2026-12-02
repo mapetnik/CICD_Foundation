@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta, timezone
 import re
 
-from deployment_contract import binding
+from deployment_contract import binding, workflow_environment
 from plan_manifest import check_backend, strict_json, timestamp
 
 
@@ -32,7 +32,7 @@ def require_apply_controls(manifest, raw, client_id, *, now=None, environment=No
         if not isinstance(records, dict) or not isinstance(approval, dict) or approval.keys() != RECORD:
             raise ValueError
         expected = {name: manifest[name] for name in ("repository_id", "commit_sha", "scope", "stack", "backend")}
-        expected["environment"] = environment or ("prod-apply" if scope == "prod" else scope)
+        expected["environment"] = environment or workflow_environment(scope, "apply")
         expected["apply_client_id"] = client_id.lower()
         expected["dependencies"] = {
             name: fingerprint["backend"] for name, fingerprint in manifest["dependencies"].items()

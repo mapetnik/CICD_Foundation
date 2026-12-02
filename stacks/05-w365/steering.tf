@@ -49,7 +49,7 @@ resource "terraform_data" "steering" {
 }
 
 module "user_settings" {
-  source   = "../../modules/domain-w365-policy"
+  source   = "../../modules/05-w365/domain-w365-policy"
   for_each = local.user_settings
 
   depends_on           = [terraform_data.steering]

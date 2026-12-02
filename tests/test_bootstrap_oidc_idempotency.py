@@ -36,8 +36,8 @@ bash bootstrap/02-setup-github-oidc.sh --target tenant -o org -r repo -a fixture
     def invoke_role(self, role, apps, principals, credentials):
         role_suffix = role.lower().replace("_", "-")
         environment = f"prod-{role_suffix}"
-        workflow = ("terraform-rg-provision.yml" if role == "RG_PROVISIONER" else
-                    "build-image.yml" if role == "IMAGE_BUILD" else f"terraform-{role.lower()}.yml")
+        workflow = ("terraform-provision.yml" if role == "RG_PROVISIONER" else
+                    "image-build.yml" if role == "IMAGE_BUILD" else f"terraform-{role.lower()}.yml")
         subject = (
             f"repo:org/repo:environment:{environment}:job_workflow_ref:"
             f"org/repo/.github/workflows/{workflow}@refs/heads/main"
@@ -96,7 +96,7 @@ bash bootstrap/02-setup-github-oidc.sh --target prod -o org -r repo -a fixture-{
         output = json.loads(result.stdout)
         self.assertEqual(output["app_name"], "fixture-rg-provisioner")
         self.assertIn("environment:prod-rg-provisioner:job_workflow_ref:", output["federated_subject"])
-        self.assertIn("/.github/workflows/terraform-rg-provision.yml@", output["federated_subject"])
+        self.assertIn("/.github/workflows/terraform-provision.yml@", output["federated_subject"])
 
     def test_existing_app_and_matching_trust_are_reused(self):
         subjects = {"gh-repo-tenant-main": "repo:org/repo:ref:refs/heads/main",

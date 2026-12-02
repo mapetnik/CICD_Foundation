@@ -10,10 +10,10 @@ ten bindings are outside this change.
 
 | Binding | Tenant key | Test key | Production key |
 | --- | --- | --- | --- |
-| 00-tenant-identity-sec | 00-tenant-identity-sec.tfstate | | |
-| 01-tenant-intune-mgmt | 01-tenant-intune-mgmt.tfstate | | |
+| 00-tenant | 00-tenant-identity-sec.tfstate | | |
+| 01-intune | 01-tenant-intune-mgmt.tfstate | | |
 | 02-network | | greenfield/test/network.tfstate | greenfield/network.tfstate |
-| 03-platform-ops | | greenfield/test/platform-ops.tfstate | greenfield/platform-ops.tfstate |
+| 03-platform | | greenfield/test/platform-ops.tfstate | greenfield/platform-ops.tfstate |
 | 04-avd | | greenfield/test/avd.tfstate | greenfield/avd.tfstate |
 | 05-w365 | | greenfield/test/w365.tfstate | greenfield/w365.tfstate |
 
@@ -24,11 +24,11 @@ below refer to the exact entries in this table.
 
 | Writer and call site | Stack and key(s) | Operation | Local status |
 | --- | --- | --- | --- |
-| .github/workflows/deploy-tenant.yml, sequential Identity and Intune jobs through deploy-stack.yml | 00 and 01, tenant keys | Saved PLAN and APPLY | INTEGRATED |
-| .github/workflows/deploy-domains.yml, tier1, platform-ops, avd, w365 through domain-execute.yml and deploy-stack.yml | 02-05, test/prod keys | Saved PLAN and APPLY for protected main/dispatch, with validated targets | INTEGRATED |
-| .github/workflows/deploy-rollout.yml, rollout | All ten bindings | Saved PLAN and optional APPLY | INTEGRATED |
+| .github/workflows/deploy.yml, sequential Identity and Intune jobs through deploy.yml | 00 and 01, tenant keys | Saved PLAN and APPLY | INTEGRATED |
+| .github/workflows/deploy.yml, tier1, platform-ops, avd, w365 through deploy.yml and deploy.yml | 02-05, test/prod keys | Saved PLAN and APPLY for protected main/dispatch, with validated targets | INTEGRATED |
+| .github/workflows/deploy.yml, rollout | All ten bindings | Saved PLAN and optional APPLY | INTEGRATED |
 | .github/workflows/terraform-plan.yml and terraform-apply.yml, execute through scripts/secure_rollout.py | All ten bindings | Existing state preflight and init, attested plan, validated saved-plan apply | INTEGRATED |
-| .github/workflows/plan-stack.yml, plan | 00 and 01, tenant keys | Read-only preview via secure PLAN | INTEGRATED |
+| .github/workflows/deploy.yml, plan | 00 and 01, tenant keys | Read-only preview via secure PLAN | INTEGRATED |
 | .github/workflows/drift-detection.yml, drift | Enabled tenant and subscription bindings | Read-only drift via secure PLAN | INTEGRATED |
 | .gitlab-ci.yml, previous .rollout/plan/apply deployment jobs | All ten bindings | Previous OIDC init, saved plan and manual apply removed from pipeline | DECOMMISSION_PENDING_APPROVAL, locally BLOCKED |
 | .gitlab-ci.yml, hygiene and preflight | Selected values and local roots | Backend-free validation and readiness checks | INTEGRATED as offline checks |
@@ -115,7 +115,7 @@ Terraform wrapper, and checks the actual repository as a positive case.
    Remove old GitLab deployment jobs on retained deployable refs, retire
    the old OIDC trust and state rights, and revoke routine local writer
    grants. Retain offline validation and redirect requests to
-   deploy-rollout.yml. Stop if any live legacy writer still has access.
+   deploy.yml. Stop if any live legacy writer still has access.
 5. **Activation, change owner and security approval.** After all prior
    gates pass, enable the existing cutover switch only within the
    separately authorized change. Rehearse test Network before its
@@ -161,9 +161,9 @@ activation is **BLOCKED**. Keep the switch disabled and Phase 2C
 unauthorized pending the separately approved live proof and retirement
 steps. The staged values and lockfiles were preserved.
 
-The implementation diff changes ci-pr.yml, deploy-domains.yml,
-deploy-rollout.yml, deploy-stack.yml, deploy-tenant.yml, domain-execute.yml,
-drift-detection.yml, plan-stack.yml, runner-admin.yml, terraform-plan.yml
+The implementation diff changes ci.yml, deploy.yml,
+deploy.yml, deploy.yml, deploy.yml, deploy.yml,
+drift-detection.yml, deploy.yml, runner-admin.yml, terraform-plan.yml
 and terraform-apply.yml. It also changes .gitlab-ci.yml, deployment_contract.py,
 run-rollout.sh, runner-initialize.sh and .py, runner-destroy.sh and .py,
 with-runner-admin-audit.sh, with-scope-values.sh, secure_rollout.py and

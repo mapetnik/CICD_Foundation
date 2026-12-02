@@ -1,7 +1,9 @@
 """Reconcile and verify the dedicated backend resource-group deny policy."""
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 from urllib.parse import urlsplit
@@ -14,7 +16,20 @@ GROUP = re.compile(r"^[A-Za-z0-9_.()\-]{1,90}$")
 
 
 def invoke(method, url, body=None):
-    args = ["az", "rest", "--method", method, "--url", url, "--only-show-errors", "--output", "json"]
+    # Git Bash forwards each argument directly to the Azure CLI launcher, so
+    # cmd.exe cannot interpret continuation URL query characters as operators.
+    if os.name == "nt":
+        git = shutil.which("git")
+        if not git:
+            raise ValueError("Git Bash is required to invoke Azure CLI on Windows")
+        bash = next((base / "bin" / "bash.exe" for base in Path(git).resolve().parents
+                     if (base / "bin" / "bash.exe").is_file()), None)
+        if bash is None:
+            raise ValueError("Git Bash executable could not be located")
+        args = [str(bash), "-c", 'exec az "$@"', "az"]
+    else:
+        args = ["az"]
+    args += ["rest", "--method", method, "--url", url, "--only-show-errors", "--output", "json"]
     if body is not None:
         args.extend(["--body", json.dumps(body, separators=(",", ":"))])
     result = subprocess.run(args, capture_output=True, text=True, check=True)
@@ -36,7 +51,7 @@ def pages(url, call):
     return result
 
 
-def ensure(subscription, backend, template, *, call=invoke):
+def ensure(subscription, backend, template, *, call=invoke, create_missing=True):
     if not isinstance(subscription, str) or not UUID.fullmatch(subscription) or not isinstance(backend, str) or not GROUP.fullmatch(backend):
         raise ValueError("Invalid backend subscription or resource group")
     desired = json.loads(Path(template).read_text(encoding="utf-8"))
@@ -69,6 +84,8 @@ def ensure(subscription, backend, template, *, call=invoke):
     if len(matches) > 1 or (matches and not verify_definition(matches[0])):
         raise ValueError("Conflicting backend policy definition")
     if not matches:
+        if not create_missing:
+            raise ValueError("Backend policy definition is missing")
         body = {"properties": {key: desired[key] for key in ("mode", "displayName", "description", "parameters", "policyRule")}}
         call("put", f"{HOST}{definition_id}?api-version=2023-04-01", body)
     definition = call("get", f"{HOST}{definition_id}?api-version=2023-04-01")
@@ -82,6 +99,8 @@ def ensure(subscription, backend, template, *, call=invoke):
     if conflicts or len(matches) > 1 or (matches and not verify_assignment(matches[0])):
         raise ValueError("Conflicting backend policy assignment")
     if not matches:
+        if not create_missing:
+            raise ValueError("Backend policy assignment is missing")
         body = {"properties": {"displayName": "Protect State backend resource group", "scope": base,
                                "policyDefinitionId": definition_id, "enforcementMode": "Default", "notScopes": [],
                                "parameters": {"backendResourceGroup": {"value": backend}}}}

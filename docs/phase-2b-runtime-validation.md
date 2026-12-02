@@ -230,9 +230,9 @@ before continuing. These commands are for approved live sessions only.
 : "${APPROVED_DISPOSABLE_REPO_ID:?Set the independent repository ID}"
 : "${APPROVED_DISPOSABLE_STACK:?Set the isolated fixture stack selector}"
 test "$(gh api "repos/$APPROVED_DISPOSABLE_REPO" --jq .id)" = "$APPROVED_DISPOSABLE_REPO_ID" || exit 2
-gh workflow run deploy-rollout.yml --repo "$APPROVED_DISPOSABLE_REPO" --ref main \
+gh workflow run deploy.yml --repo "$APPROVED_DISPOSABLE_REPO" --ref main \
   -f scope=test -f stack="$APPROVED_DISPOSABLE_STACK" -f action=plan
-gh run list --repo "$APPROVED_DISPOSABLE_REPO" --workflow deploy-rollout.yml \
+gh run list --repo "$APPROVED_DISPOSABLE_REPO" --workflow deploy.yml \
   --json databaseId,headSha,status,conclusion
 ```
 
@@ -283,7 +283,7 @@ type and wrong encrypted payload digest.
 | Bash syntax, domain YAML validation and writer policy | 23 shell files, 105 environment YAML files, writer-policy CLI passed |
 | Isolated fixture validator and git diff --check | Passed for tracked and new implementation files |
 
-Files changed by this preparation include ci-pr.yml, terraform-plan.yml,
+Files changed by this preparation include ci.yml, terraform-plan.yml,
 terraform-apply.yml, state_fingerprint.py, secure_rollout.py,
 saved_plan_backend.py, runtime_validation_fixture.py,
 tests/fixtures/phase-2b-runtime.json, test_runtime_validation.py,

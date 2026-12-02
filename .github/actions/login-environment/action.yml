@@ -20,11 +20,16 @@ runs:
         bash scripts/validate-domain-config.sh --scope "$ENVIRONMENT"
         config=$(python scripts/environment_config.py --scope "$ENVIRONMENT" --require-values)
         if [[ "$ENVIRONMENT" == tenant ]]; then
-          context_scope=prod
+          binding=$(python scripts/deployment_contract.py binding tenant 00-tenant)
+          context_scope=$(jq -er '.storage_scope' <<<"$binding")
         else
           context_scope=tenant
         fi
-        python scripts/environment_config.py --scope "$context_scope" --require-values >/dev/null
+        if [[ "$context_scope" == tenant ]]; then
+          python scripts/environment_config.py --scope tenant --require-values --test-preparation >/dev/null
+        else
+          python scripts/environment_config.py --scope "$context_scope" --require-values >/dev/null
+        fi
         uuid='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
         tenant_id=$(jq -er '.global.tenant_id' <<<"$config")
         subscription_id=""

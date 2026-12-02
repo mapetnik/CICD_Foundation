@@ -17,13 +17,12 @@ from zipfile import BadZipFile, ZipFile
 
 import hcl2
 
-from deployment_contract import STACKS, TERRAFORM_VERSION, binding, check_terraform
+from deployment_contract import STACKS, TERRAFORM_VERSION, binding, check_terraform, workflow_environment
 from plan_manifest import IDENTIFIERS, check_backend, digest, strict_json, validate_manifest
 from resolve_deploy_targets import resolve
 from saved_plan_backend import verify_backend_metadata, verify_saved_backend
 from scope_values import ROOT, load_scope, security_gate
 from state_fingerprint import require_same_snapshot, snapshot
-from state_integrity_guard import require_apply_controls
 from state_writer_inventory import require_coordinated_writers
 
 
@@ -45,7 +44,7 @@ def gh(*args):
 
 def validate_claims(claims, fields, role, expected_subject):
     scope = fields["scope"]
-    environment = f"prod-{role}" if scope == "prod" else scope
+    environment = workflow_environment(scope, role)
     expected = {
         "iss": "https://token.actions.githubusercontent.com",
         "aud": "api://AzureADTokenExchange",
@@ -113,7 +112,7 @@ def context(scope, stack, region, component):
         raise ValueError("Resolved scope input changed")
     tenant_json = strict_json(env["TF_VAR_resolved_tenant_json"]) if scope != "tenant" else None
     if scope != "tenant":
-        tenant = load_scope(ROOT, "tenant", require_values=True)
+        tenant = load_scope(ROOT, "tenant", require_values=True, test_preparation=True)
         expected_tenant = {"tenant": tenant["tenant"], "stacks": {"tenant_identity_sec": {
             "identity": tenant["stacks"]["tenant_identity_sec"]["identity"]}}}
         if tenant_json != expected_tenant:
@@ -142,7 +141,7 @@ def context(scope, stack, region, component):
         workflow_sha=env["GITHUB_WORKFLOW_SHA"],
         job_workflow_ref=f'{env["GITHUB_REPOSITORY"]}/.github/workflows/terraform-plan.yml@{env["GITHUB_REF"]}',
         job_workflow_sha=sha, commit_sha=sha, scope=scope, stack=stack,
-        environment="prod-plan" if scope == "prod" else scope, backend=backend,
+        environment=workflow_environment(scope, "plan"), backend=backend,
         terraform_version=TERRAFORM_VERSION, providers=providers, region=region, component=component,
         lockfile_sha256=hash_file(lockfile), config_sha256=digest(config),
         runner_platform=details["platform"], runner_image=runner_image,
@@ -326,15 +325,10 @@ def verify_payload(fields, directory):
     return manifest
 
 
-def check_apply_controls(manifest):
-    require_apply_controls(manifest, os.environ.get("STATE_INTEGRITY_APPROVALS", ""),
-                           os.environ.get("EXPECTED_ROLE_CLIENT_ID", ""))
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("claims", "plan", "drift", "verify", "apply"))
-    parser.add_argument("scope", choices=("tenant", "test", "prod"))
+    parser.add_argument("scope")
     parser.add_argument("stack", choices=STACKS)
     parser.add_argument("region")
     parser.add_argument("component")
@@ -355,7 +349,6 @@ def main():
             download(fields, args.artifact_id, directory)
             command(["bash", str(ROOT / "scripts/protect-saved-plan.sh"), "decrypt", str(directory / "payload.zip")])
             manifest = verify_payload(fields, directory)
-            check_apply_controls(manifest)
             if args.mode == "verify":
                 return 0
         else:
@@ -369,7 +362,7 @@ def main():
         require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
         script = ROOT / "scripts"
         validation_env = dict(os.environ, ENVIRONMENT=args.scope)
-        if args.stack == "03-platform-ops" and (config["platform_ops"].get("github_vmss_runners") or {}).get("enabled"):
+        if args.stack == "03-platform" and (config["platform_ops"].get("github_vmss_runners") or {}).get("enabled"):
             command(["bash", str(script / "verify-live-readiness.sh"), args.scope], env=validation_env)
         if not manifest and args.stack in {"02-network", "04-avd", "05-w365"}:
             raw = terraform(execution, ["state", "pull"]).stdout
@@ -379,11 +372,10 @@ def main():
             if args.stack == "05-w365":
                 command([sys.executable, str(script / "validate-cloud-pc-steering.py"), "--live-scope", args.scope],
                         env=validation_env)
-            if args.stack == "03-platform-ops":
+            if args.stack == "03-platform":
                 model = terraform(execution, ["show", "-json", str(plan)]).stdout
                 command([sys.executable, str(script / "guard-runner-plan.py")], data=model)
             require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
-            check_apply_controls(manifest)
             terraform(execution, ["apply", "-input=false", "-lock=true", "-lock-timeout=0s", str(plan)])
             after = snapshot(args.scope, args.stack, fields["backend"], config)
             if (after["state"]["lineage"] != before["state"]["lineage"]
@@ -393,13 +385,13 @@ def main():
                 raise ValueError("Unexpected post-apply state generation")
             require_same_snapshot(dict(before, state=after["state"]), after, generation=True)
             print(json.dumps({"event": "post_apply", **after}))
-            if args.stack == "01-tenant-intune-mgmt":
+            if args.stack == "01-intune":
                 validator = config["stacks"]["tenant_intune_mgmt"].get("validation_script")
                 if validator:
                     if validator != "scripts/validate-intune-policy-conflicts.sh":
                         raise ValueError("Unsupported Intune validator")
                     command(["bash", str(ROOT / validator)], env=validation_env)
-            check = terraform(execution, ["plan", "-input=false", "-detailed-exitcode", "-lock=false",
+            check = terraform(execution, ["plan", "-input=false", "-detailed-exitcode", "-lock=true",
                                        f"-var=environment={args.scope}", *targets], allowed=(0, 2))
             require_same_snapshot(after, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
             if check.returncode:

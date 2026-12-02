@@ -18,6 +18,17 @@ EXPECTED = {ADDRESS: "rg-workload"}
 
 
 class TerraformGroupAdapterTest(unittest.TestCase):
+    def test_mismatched_backend_stops_before_initialization(self):
+        calls = []
+        def invoke(command, **kwargs):
+            calls.append(command)
+            raise AssertionError("Terraform must not be invoked")
+        with patch.dict(os.environ, {"ARM_CLIENT_ID": CLIENT}, clear=True):
+            with TerraformGroupAdapter(ROOT, {}, {}, CLIENT, "{}", lambda *args: {}, invoke=invoke) as adapter:
+                with self.assertRaises(ValueError):
+                    adapter.plan("test", "02-network", dict(BACKEND, key="greenfield/prod/network.tfstate"), EXPECTED, lock=True)
+        self.assertEqual(calls, [])
+
     def test_subprocess_failure_stops_before_planning(self):
         calls = []
         def invoke(command, **kwargs):
@@ -49,7 +60,7 @@ class TerraformGroupAdapterTest(unittest.TestCase):
             return {"state": {"backend": backend, "lineage": "same", "serial": state["serial"],
                               "content_sha256": str(state["serial"]), "etag": str(state["serial"])}, "dependencies": {}}
 
-        with patch.dict(os.environ, {"ARM_CLIENT_ID": CLIENT}, clear=True), patch("terraform_group_adapter.require_apply_controls"):
+        with patch.dict(os.environ, {"ARM_CLIENT_ID": CLIENT}, clear=True):
             with TerraformGroupAdapter(ROOT, {}, {}, CLIENT, "{}", lambda *args: {}, invoke=invoke,
                                        read_snapshot=read_snapshot, verify_backend=lambda *args: None) as adapter:
                 directory = adapter.directory
@@ -59,9 +70,11 @@ class TerraformGroupAdapterTest(unittest.TestCase):
                 self.assertEqual([entry[0] for entry in calls[:4]], ["version", "init", "plan", "show"])
                 self.assertIn("-lockfile=readonly", calls[1])
                 self.assertIn("-lock=true", calls[2])
+                self.assertIn("-lock-timeout=0s", calls[2])
                 self.assertIn("-target=" + ADDRESS, calls[2])
                 adapter.apply("test", "02-network", BACKEND, saved, lock=True)
                 self.assertIn("-lock=true", next(entry for entry in calls if entry[0] == "apply"))
+                self.assertIn("-lock-timeout=0s", next(entry for entry in calls if entry[0] == "apply"))
                 with self.assertRaises(ValueError):
                     adapter.apply("test", "02-network", BACKEND, saved, lock=True)
             self.assertFalse(directory.exists())

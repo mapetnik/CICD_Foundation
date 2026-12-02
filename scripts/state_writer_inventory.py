@@ -18,7 +18,27 @@ LEGACY_WRITERS = {
 COORDINATED_WRITERS = {"scripts/secure_rollout.py"}
 OFFLINE_WRAPPERS = {"scripts/deployment_contract.py"}
 # Runner pool leases are for the operations journal, outside Terraform storage.
-OPS_LEASE = {"modules/github-vmss-runners/runtime/pool_lease.py"}
+OPS_LEASE = {"modules/03-platform/github-vmss-runners/runtime/pool_lease.py"}
+ORCHESTRATED_WRITERS = {
+    "scripts/secure_rollout.py": (
+        (Path(".github/workflows/terraform-plan.yml"),
+         "bash scripts/with-scope-values.sh \"$SCOPE\" \"$MODE\"", "state-writers-${{ inputs.scope }}"),
+        (Path(".github/workflows/terraform-apply.yml"),
+         "bash scripts/with-scope-values.sh \"$SCOPE\" \"$MODE\"", "state-writers-${{ inputs.scope }}"),
+    ),
+    "scripts/bootstrap_state_init.py": (
+        (Path(".github/workflows/terraform-provision.yml"),
+         "python scripts/bootstrap_state_init.py", "state-writers-${{ inputs.scope }}"),
+    ),
+    "scripts/provision_pending_groups.py": (
+        (Path(".github/workflows/terraform-provision.yml"),
+         "python scripts/provision_pending_groups.py", "state-writers-${{ inputs.scope }}"),
+    ),
+    "scripts/terraform_group_adapter.py": (
+        (Path("scripts/provision_pending_groups.py"),
+         "TerraformGroupAdapter", None),
+    ),
+}
 OPERATION = r"(?:plan|apply|destroy|import|force-unlock|refresh|taint|untaint|state\s+(?:push|mv|rm|replace-provider)|workspace\s+(?:new|delete))"
 WRITER_COMMAND = re.compile(
     rf'\bterraform(?:\.exe)?(?:\s+["\x27]?-chdir=\S+)?\s+{OPERATION}\b'
@@ -131,7 +151,21 @@ def privileged_blocked(path):
 
 
 def violations(root):
-    allowed = COORDINATED_WRITERS | OFFLINE_WRAPPERS | OPS_LEASE
+    allowed = COORDINATED_WRITERS | OFFLINE_WRAPPERS | OPS_LEASE | ORCHESTRATED_WRITERS.keys()
+    for writer, orchestrations in ORCHESTRATED_WRITERS.items():
+        for caller, invocation, concurrency in orchestrations:
+            path = root / caller
+            if not path.is_file():
+                yield f"ORCHESTRATOR_MISSING {writer} {caller.as_posix()}"
+                continue
+            source = path.read_text(encoding="utf-8-sig")
+            if invocation not in source:
+                yield f"ORCHESTRATOR_BYPASS {writer} {caller.as_posix()}"
+                continue
+            if concurrency is not None and not (
+                f"group: {concurrency}" in source and "cancel-in-progress: false" in source
+            ):
+                yield f"ORCHESTRATOR_UNCOORDINATED {writer} {caller.as_posix()}"
     for entry in sorted(writer_paths(root) - allowed):
         if entry in LEGACY_WRITERS and privileged_blocked(root / entry):
             continue

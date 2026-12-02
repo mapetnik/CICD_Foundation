@@ -16,28 +16,26 @@ on:
         default: all
         type: string
       artifact_id:
+        default: ""
+        type: string
+      github_environment:
         required: true
         type: string
 
 permissions:
   contents: read
 
-# Reserve the Network dependency cohort before taking the individual state lock.
+# Serialize all State operations for an environment, including Network dependencies.
 concurrency:
-  group: ${{ contains(fromJSON('["02-network","03-platform-ops","04-avd"]'), inputs.stack) && format('network-dependencies-{0}', inputs.scope) || format('secure-apply-{0}-{1}', inputs.scope, inputs.stack) }}
+  group: state-writers-${{ inputs.scope }}
   cancel-in-progress: false
 
 jobs:
   execute:
     if: >-
       github.run_attempt == 1 && github.event_name != 'pull_request' &&
-      github.event_name != 'pull_request_target' && github.ref_protected && github.ref == 'refs/heads/main' &&
-      ((inputs.scope == 'tenant' && contains(fromJSON('["00-tenant-identity-sec","01-tenant-intune-mgmt"]'), inputs.stack)) ||
-       (contains(fromJSON('["test","prod"]'), inputs.scope) && contains(fromJSON('["02-network","03-platform-ops","04-avd","05-w365"]'), inputs.stack)))
-    concurrency:
-      group: tfstate-${{ inputs.scope }}-${{ inputs.stack }}
-      cancel-in-progress: false
-    environment: ${{ inputs.scope == 'prod' && 'prod-apply' || inputs.scope }}
+      github.event_name != 'pull_request_target' && github.ref_protected && github.ref == 'refs/heads/main'
+    environment: ${{ inputs.github_environment }}
     runs-on: ${{ contains(fromJSON('["04-avd","05-w365"]'), inputs.stack) && fromJSON(format('{{"group":"cicd-foundation-{0}","labels":["self-hosted","linux","github_vmss_runners"]}}', inputs.scope)) || 'ubuntu-latest' }}
     permissions:
       contents: read
@@ -48,7 +46,7 @@ jobs:
       EXPECTED_REPOSITORY_ID: ${{ vars.DEPLOYMENT_REPOSITORY_ID }}
       EXPECTED_REPOSITORY_OWNER_ID: ${{ vars.DEPLOYMENT_REPOSITORY_OWNER_ID }}
       EXPECTED_ROLE_CLIENT_ID: ${{ vars.ARM_CLIENT_ID_APPLY }}
-      EXPECTED_OTHER_ROLE_CLIENT_ID: ${{ inputs.scope == 'prod' && vars.DEPLOYMENT_OTHER_ROLE_CLIENT_ID || vars.ARM_CLIENT_ID_PLAN }}
+      EXPECTED_OTHER_ROLE_CLIENT_ID: ${{ vars.DEPLOYMENT_OTHER_ROLE_CLIENT_ID_APPLY }}
       SECURE_ROLE: apply
       EXPECTED_OIDC_SUBJECT: ${{ vars.DEPLOYMENT_OIDC_SUBJECT_APPLY }}
       SCOPE: ${{ inputs.scope }}
@@ -71,15 +69,36 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -r scripts/ci-requirements.txt
+      - name: Require protected environment approval
+        if: inputs.scope != 'tenant'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_ENVIRONMENT: ${{ inputs.github_environment }}
+        run: |
+          expected=$(python scripts/deployment_contract.py workflow-environment "$SCOPE" apply)
+          [[ "$TARGET_ENVIRONMENT" == "$expected" ]]
+          bash scripts/require-runner-approval.sh "$expected"
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: 1.9.5
           terraform_wrapper: false
       - uses: ./.github/actions/inject-scope-values
         with:
-          tenant: ${{ secrets.CONFIG_VALUES_TENANT }}
-          test: ${{ inputs.scope == 'test' && secrets.CONFIG_VALUES_TEST || '' }}
-          prod: ${{ inputs.scope != 'test' && secrets.CONFIG_VALUES_PROD || '' }}
+          scope: ${{ inputs.scope }}
+          secrets: ${{ toJSON(secrets) }}
+      - id: plan-artifact
+        env:
+          PROVIDED_ARTIFACT_ID: ${{ inputs.artifact_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          artifact_id="$PROVIDED_ARTIFACT_ID"
+          if [[ -z "$artifact_id" ]]; then
+            name="secured-plan-${GITHUB_RUN_ID}-${SCOPE}-${STACK}"
+            artifact_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+              --paginate --jq ".artifacts[] | select(.name == \"$name\") | .id")
+            [[ "$artifact_id" =~ ^[0-9]+$ ]]
+          fi
+          printf 'id=%s\n' "$artifact_id" >> "$GITHUB_OUTPUT"
       - id: workspace
         run: |
           umask 077
@@ -91,10 +110,9 @@ jobs:
           DIRECTORY: ${{ steps.workspace.outputs.path }}
           EXECUTION_RUNNER_ENVIRONMENT: ${{ runner.environment }}
           PRIVATE_RUNNER_IMAGE: ${{ vars.PRIVATE_RUNNER_IMAGE }}
-          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          ARTIFACT_ID: ${{ steps.plan-artifact.outputs.id }}
           GH_TOKEN: ${{ github.token }}
           PLAN_KEY: ${{ secrets.TF_PLAN_ENCRYPTION_KEY }}
-          STATE_INTEGRITY_APPROVALS: ${{ secrets.STATE_INTEGRITY_APPROVALS }}
         run: |
           bash scripts/with-scope-values.sh "$SCOPE" verify \
             "$SCOPE" "$STACK" "$REGION" "$COMPONENT" "$DIRECTORY" --artifact-id "$ARTIFACT_ID"
@@ -116,10 +134,9 @@ jobs:
           EXECUTION_RUNNER_ENVIRONMENT: ${{ runner.environment }}
           PRIVATE_RUNNER_IMAGE: ${{ vars.PRIVATE_RUNNER_IMAGE }}
           MODE: apply
-          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          ARTIFACT_ID: ${{ steps.plan-artifact.outputs.id }}
           GH_TOKEN: ${{ github.token }}
           PLAN_KEY: ${{ secrets.TF_PLAN_ENCRYPTION_KEY }}
-          STATE_INTEGRITY_APPROVALS: ${{ secrets.STATE_INTEGRITY_APPROVALS }}
         run: |
           bash scripts/with-scope-values.sh "$SCOPE" "$MODE" \
             "$SCOPE" "$STACK" "$REGION" "$COMPONENT" "$DIRECTORY" --artifact-id "$ARTIFACT_ID"

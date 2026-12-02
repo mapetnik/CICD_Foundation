@@ -20,12 +20,6 @@ outputs:
   tenant:
     description: Selected tenant deployments
     value: ${{ steps.resolve.outputs.tenant }}
-  test:
-    description: Selected test deployments
-    value: ${{ steps.resolve.outputs.test }}
-  prod:
-    description: Selected production deployments
-    value: ${{ steps.resolve.outputs.prod }}
 runs:
   using: composite
   steps:

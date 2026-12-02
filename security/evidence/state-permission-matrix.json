@@ -96,7 +96,7 @@
         "user_delegation_sas": null,
         "versioning": null
       },
-      "id": "tenant/00-tenant-identity-sec",
+      "id": "tenant/00-tenant",
       "principals": [
         {
           "blockers": [
@@ -260,7 +260,7 @@
         "user_delegation_sas": null,
         "versioning": null
       },
-      "id": "tenant/01-tenant-intune-mgmt",
+      "id": "tenant/01-intune",
       "principals": [
         {
           "blockers": [
@@ -588,7 +588,7 @@
         "user_delegation_sas": null,
         "versioning": null
       },
-      "id": "test/03-platform-ops",
+      "id": "test/03-platform",
       "principals": [
         {
           "blockers": [
@@ -1270,7 +1270,7 @@
         "user_delegation_sas": null,
         "versioning": null
       },
-      "id": "prod/03-platform-ops",
+      "id": "prod/03-platform",
       "principals": [
         {
           "blockers": [

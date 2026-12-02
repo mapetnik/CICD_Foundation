@@ -5,7 +5,7 @@ from hashlib import sha256
 import json
 import re
 
-from deployment_contract import TERRAFORM_VERSION, binding
+from deployment_contract import TERRAFORM_VERSION, binding, workflow_environment
 
 
 SCHEMA_VERSION = 1
@@ -83,7 +83,7 @@ def validate_manifest(manifest, *, now=None):
         raise ValueError("Invalid plan manifest context")
     scope, stack = manifest["scope"], manifest["stack"]
     _, key = binding(scope, stack)
-    if (manifest["environment"] != ("prod-plan" if scope == "prod" else scope)
+    if (manifest["environment"] != workflow_environment(scope, "plan")
             or manifest["terraform_version"] != TERRAFORM_VERSION):
         raise ValueError("Unexpected plan environment or Terraform version")
     if manifest["region"] not in ({"all"} if scope == "tenant" else {"all", "westeurope", "northeurope"}):
@@ -106,7 +106,7 @@ def validate_manifest(manifest, *, now=None):
     if not isinstance(dependencies, dict) or dependencies.keys() - {"02-network"}:
         raise ValueError("Unknown plan manifest state dependency")
     if dependencies:
-        if stack not in {"03-platform-ops", "04-avd"}:
+        if stack not in {"03-platform", "04-avd"}:
             raise ValueError("Unsupported plan manifest state dependency")
         _, network_key = binding(scope, "02-network")
         check_state(dependencies["02-network"], dict(backend, key=network_key), created)

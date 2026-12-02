@@ -69,12 +69,18 @@ case "${available,,}" in
   *) echo "Storage account name availability could not be verified." >&2; exit 1 ;;
 esac
 
-echo "==> Creating resource group: ${RESOURCE_GROUP} (${LOCATION})"
-az group create \
-  --name "${RESOURCE_GROUP}" \
-  --location "${LOCATION}" \
-  --only-show-errors \
-  --output none
+group_exists=$(az group exists --name "${RESOURCE_GROUP}" --output tsv --only-show-errors)
+case "${group_exists,,}" in
+  true)
+    actual_location=$(az group show --name "${RESOURCE_GROUP}" --query location --output tsv --only-show-errors)
+    [[ "${actual_location,,}" == "${LOCATION,,}" ]] || { echo "Existing backend resource group has an unexpected location." >&2; exit 1; }
+    ;;
+  false)
+    echo "==> Creating resource group: ${RESOURCE_GROUP} (${LOCATION})"
+    az group create --name "${RESOURCE_GROUP}" --location "${LOCATION}" --only-show-errors --output none
+    ;;
+  *) echo "Backend resource group existence could not be verified." >&2; exit 1 ;;
+esac
 
 if [[ "$create_account" == true ]]; then
   echo "==> Creating storage account: ${STORAGE_ACCOUNT}"

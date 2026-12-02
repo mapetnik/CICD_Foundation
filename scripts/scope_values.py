@@ -111,12 +111,14 @@ def load_values(path, scope, expected, locations=None, sources=None):
     return values
 
 
-def interpolate(document, values, scope, values_path, sources):
+def interpolate(document, values, scope, values_path, sources, *, test_preparation=False):
     def fail(path, problem):
         source = sources.get(path, "merged templates")
         raise ValueError(f"{scope} {source} {'.'.join(path)}: {problem} (values file {values_path})")
 
     def visit(node, path=(), active=False, disabled=False):
+        if test_preparation and path == ("stacks", "tenant_identity_sec", "break_glass_accounts"):
+            active = False
         if isinstance(node, dict):
             if path == ("platform_ops", "github_vmss_runners"):
                 active, disabled = False, False
@@ -145,12 +147,13 @@ def interpolate(document, values, scope, values_path, sources):
     return visit(document)
 
 
-def resolve_greenfield_backend(scope, values):
+def resolve_greenfield_backend(scope, values, *, values_scope=None):
     """Fill an entirely unspecified backend deterministically from scope inputs."""
-    if scope not in {"test", "prod"}:
+    if scope == "tenant":
         return values
-    tokens = [f"__{scope.upper()}_STATE_RG_NAME__", f"__{scope.upper()}_STATE_STORAGE_ACCOUNT__",
-              f"__{scope.upper()}_STATE_CONTAINER_NAME__"]
+    token_scope = (values_scope or scope).upper().replace("-", "_")
+    tokens = [f"__{token_scope}_STATE_RG_NAME__", f"__{token_scope}_STATE_STORAGE_ACCOUNT__",
+              f"__{token_scope}_STATE_CONTAINER_NAME__"]
     if any(token not in values for token in tokens):
         return values
     present = [bool(values[token]) for token in tokens]
@@ -159,43 +162,56 @@ def resolve_greenfield_backend(scope, values):
     if any(present):
         raise ValueError(f"{scope}: backend coordinates must be entirely supplied or entirely generated")
     company = values.get("__COMPANY_CODE__")
-    subscription = values.get(f"__{scope.upper()}_SUBSCRIPTION_ID__")
+    subscription = values.get(f"__{token_scope}_SUBSCRIPTION_ID__")
     if not isinstance(company, str) or not re.fullmatch(r"[a-z0-9]+", company) or not isinstance(subscription, str) or not re.fullmatch(GUID, subscription):
         return values
-    suffix = sha256(subscription.lower().encode("ascii")).hexdigest()[:8]
+    compact_scope = scope.replace("-", "")[:6]
+    seed = subscription.lower() if scope == compact_scope else f"{subscription.lower()}:{scope}"
+    suffix = sha256(seed.encode("ascii")).hexdigest()[:8]
     prefix = company[:8]
     result = dict(values)
     result[tokens[0]] = f"rg-{prefix}-tfstate-{scope}-{suffix}"
-    result[tokens[1]] = f"st{prefix}{scope}{suffix}"
+    result[tokens[1]] = f"st{prefix}{compact_scope}{suffix}"
     result[tokens[2]] = "tfstate"
     return result
 
 
-def load_scope(root, scope, values_file=None, require_values=False, *, paths=()):
-    if scope not in SCOPES:
-        raise ValueError("unknown configuration scope")
+def load_scope(root, scope, values_file=None, require_values=False, *, paths=(), test_preparation=False):
+    environment = None
+    if scope != "tenant":
+        from deployment_contract import environment_registry
+        environment = environment_registry()["environments"].get(scope)
+        if not environment or not environment["enabled"]:
+            raise ValueError("unknown or disabled configuration scope")
+    if test_preparation and scope != "tenant":
+        raise ValueError("Workload context requires tenant scope")
     sources = {}
-    scope_path = root / "environments" / scope
+    configuration_scope = environment["configuration_scope"] if environment else scope
+    scope_path = root / "environments" / configuration_scope
     document = load_config(*(paths or (scope_path,)), sources=sources)
     settings = document.get("global")
-    if not isinstance(settings, dict) or settings.get("environment") != scope:
-        raise ValueError(f"{scope} {scope_path}: global.environment must match the scope")
-    explicit = values_file or os.environ.get(f"CONFIG_VALUES_{scope.upper()}_FILE")
-    path = Path(explicit) if explicit else root / "config-values" / f"{scope}.yaml"
+    if not isinstance(settings, dict) or settings.get("environment") != configuration_scope:
+        raise ValueError(f"{scope} {scope_path}: global.environment must match the registered configuration scope")
+    values_scope = environment["values_scope"] if environment else scope
+    token_scope = values_scope.upper().replace("-", "_")
+    explicit = values_file or os.environ.get(f"CONFIG_VALUES_{token_scope}_FILE")
+    path = Path(explicit) if explicit else root / "config-values" / f"{values_scope}.yaml"
     if not explicit and not path.exists():
         if require_values:
             raise ValueError(f"{scope} {path}: required values file is missing")
+        document["global"]["environment"] = scope
         return document
     locations = {}
     for token, location in token_locations(document):
         locations.setdefault(token, location)
     expected = locations.keys()
-    if any(token not in SHARED and not token.startswith(f"__{scope.upper()}_") for token in expected):
+    if any(token not in SHARED and not token.startswith(f"__{token_scope}_") for token in expected):
         raise ValueError(f"{scope} {scope_path}: template contains a cross-scope placeholder")
-    values = load_values(path, scope, expected, locations, sources)
+    values = load_values(path, values_scope, expected, locations, sources)
     if require_values:
-        values = resolve_greenfield_backend(scope, values)
-    result = interpolate(document, values, scope, path, sources)
+        values = resolve_greenfield_backend(scope, values, values_scope=values_scope)
+    result = interpolate(document, values, scope, path, sources, test_preparation=test_preparation)
+    result["global"]["environment"] = scope
     if require_values:
         def require_identifier(mapping, *keys):
             value = mapping.get(keys[-1]) if isinstance(mapping, dict) else None

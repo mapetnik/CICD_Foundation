@@ -1,0 +1,132 @@
+# ==============================================================================
+# === TEST - NETWORK / WEST EUROPE HUB NSG (STACK: 02-network)               ===
+# === Purpose: Defines network security groups and rules.                    ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. WEST EUROPE HUB NSG                                                 ---
+# ------------------------------------------------------------------------------
+network:
+  security_groups:
+    westeurope:
+      nsg-bastion:
+        enabled: true # NSG deployment | Options: false, true
+        rules:
+          https:
+            priority: 100 # Evaluation priority | Options: 100-4096, unique per direction
+            direction: Inbound # Traffic direction | Options: Inbound, Outbound
+            access: Allow # Rule action | Options: Allow, Deny
+            protocol: "Tcp" # IP protocol | Options: Tcp, Udp, or *
+            source: "Internet" # Source filter | Options: CIDR list, Azure service tag, or *
+            destination: "*" # Destination filter | Options: CIDR list, Azure service tag, or *
+            destination_ports: ["443"] # Destination ports | Options: port, range, or * in a list
+          gateway-manager:
+            priority: 101 # Evaluation priority | Options: 100-4096, unique per direction
+            direction: Inbound # Traffic direction | Options: Inbound, Outbound
+            access: Allow # Rule action | Options: Allow, Deny
+            protocol: "Tcp" # IP protocol | Options: Tcp, Udp, or *
+            source: "GatewayManager" # Source filter | Options: CIDR list, Azure service tag, or *
+            destination: "*" # Destination filter | Options: CIDR list, Azure service tag, or *
+            destination_ports: ["443"] # Destination ports | Options: port, range, or * in a list
+          load-balancer:
+            priority: 102 # Evaluation priority | Options: 100-4096, unique per direction
+            direction: Inbound # Traffic direction | Options: Inbound, Outbound
+            access: Allow # Rule action | Options: Allow, Deny
+            protocol: "Tcp" # IP protocol | Options: Tcp, Udp, or *
+            source: "AzureLoadBalancer" # Source filter | Options: CIDR list, Azure service tag, or *
+            destination: "*" # Destination filter | Options: CIDR list, Azure service tag, or *
+            destination_ports: ["443"] # Destination ports | Options: port, range, or * in a list
+          bastion-internal-in:
+            priority: 103 # Evaluation priority | Options: 100-4096, unique per direction
+            direction: Inbound # Traffic direction | Options: Inbound, Outbound
+            access: Allow # Rule action | Options: Allow, Deny
+            protocol: "*" # IP protocol | Options: Tcp, Udp, or *
+            source: "VirtualNetwork" # Source filter | Options: CIDR list, Azure service tag, or *
+            destination: "VirtualNetwork" # Destination filter | Options: CIDR list, Azure service tag, or *
+            destination_ports: ["8080", "5701"] # Destination ports | Options: port, range, or * in a list
+          admin-sessions:
+            priority: 104 # Evaluation priority | Options: 100-4096, unique per direction
+            direction: Outbound # Traffic direction | Options: Inbound, Outbound
+            access: Allow # Rule action | Options: Allow, Deny
+            protocol: "*" # IP protocol | Options: Tcp, Udp, or *
+            source: "*" # Source filter | Options: CIDR list, Azure service tag, or *
+            destination: "VirtualNetwork" # Destination filter | Options: CIDR list, Azure service tag, or *
+            destination_ports: ["22", "3389"] # Destination ports | Options: port, range, or * in a list
+          azure-control:
+            priority: 105 # Evaluation priority | Options: 100-4096, unique per direction
+            direction: Outbound # Traffic direction | Options: Inbound, Outbound
+            access: Allow # Rule action | Options: Allow, Deny
+            protocol: "Tcp" # IP protocol | Options: Tcp, Udp, or *
+            source: "*" # Source filter | Options: CIDR list, Azure service tag, or *
+            destination: "AzureCloud" # Destination filter | Options: CIDR list, Azure service tag, or *
+            destination_ports: ["443"] # Destination ports | Options: port, range, or * in a list
+          bastion-internal-out:
+            priority: 106 # Evaluation priority | Options: 100-4096, unique per direction
+            direction: Outbound # Traffic direction | Options: Inbound, Outbound
+            access: Allow # Rule action | Options: Allow, Deny
+            protocol: "*" # IP protocol | Options: Tcp, Udp, or *
+            source: "VirtualNetwork" # Source filter | Options: CIDR list, Azure service tag, or *
+            destination: "VirtualNetwork" # Destination filter | Options: CIDR list, Azure service tag, or *
+            destination_ports: ["8080", "5701"] # Destination ports | Options: port, range, or * in a list
+          cert-validation:
+            priority: 107 # Evaluation priority | Options: 100-4096, unique per direction
+            direction: Outbound # Traffic direction | Options: Inbound, Outbound
+            access: Allow # Rule action | Options: Allow, Deny
+            protocol: "*" # IP protocol | Options: Tcp, Udp, or *
+            source: "*" # Source filter | Options: CIDR list, Azure service tag, or *
+            destination: "Internet" # Destination filter | Options: CIDR list, Azure service tag, or *
+            destination_ports: ["80"] # Destination ports | Options: port, range, or * in a list
+      nsg-nva:
+        enabled: false # NSG deployment | Options: false, true
+        rules:
+          inbound-transit:
+            priority: 100 # Priority | Options: 100-4096
+            direction: "Inbound" # Traffic direction | Options: Inbound, Outbound
+            access: "Allow" # Rule action | Options: Allow, Deny
+            protocol: "Tcp" # IP protocol | Options: Tcp, Udp, or *
+            source: ["10.10.0.0/16", "10.100.0.0/16"] # Source filter | Options: Azure service tag or CIDR list
+            destination: ["10.10.0.160/27"] # Destination filter | Options: Azure service tag or CIDR list
+            destination_ports: ["53", "80", "443"] # Ports | Options: port or range list
+          admin:
+            priority: 101 # Priority | Options: 100-4096
+            direction: "Inbound" # Traffic direction | Options: Inbound, Outbound
+            access: "Allow" # Rule action | Options: Allow, Deny
+            protocol: "Tcp" # IP protocol | Options: Tcp, Udp, or *
+            source: "10.10.1.192/26" # Source filter | Options: Azure service tag or CIDR list
+            destination: ["10.10.0.160/27"] # Destination filter | Options: Azure service tag or CIDR list
+            destination_ports: ["22"] # Ports | Options: port or range list
+      nsg-shared:
+        enabled: true # NSG deployment | Options: false, true
+        rules:
+          https-internal:
+            priority: 100 # Priority | Options: 100-4096
+            direction: "Inbound" # Traffic direction | Options: Inbound, Outbound
+            access: "Allow" # Rule action | Options: Allow, Deny
+            protocol: "Tcp" # IP protocol | Options: Tcp, Udp, or *
+            source: ["10.10.0.0/16", "10.100.0.0/16"] # Source filter | Options: Azure service tag or CIDR list
+            destination: ["10.10.1.0/25"] # Destination filter | Options: Azure service tag or CIDR list
+            destination_ports: ["443"] # Ports | Options: port or range list
+          https-azure:
+            priority: 101 # Priority | Options: 100-4096
+            direction: "Outbound" # Traffic direction | Options: Inbound, Outbound
+            access: "Allow" # Rule action | Options: Allow, Deny
+            protocol: "Tcp" # IP protocol | Options: Tcp, Udp, or *
+            source: ["10.10.1.0/25"] # Source filter | Options: Azure service tag or CIDR list
+            destination: "AzureCloud" # Destination filter | Options: Azure service tag or CIDR list
+            destination_ports: ["443"] # Ports | Options: port or range list
+          deny-other-in:
+            priority: 102 # Priority | Options: 100-4096
+            direction: "Inbound" # Traffic direction | Options: Inbound, Outbound
+            access: "Deny" # Rule action | Options: Allow, Deny
+            protocol: "*" # IP protocol | Options: Tcp, Udp, or *
+            source: "*" # Source filter | Options: Azure service tag or CIDR list
+            destination: "*" # Destination filter | Options: Azure service tag or CIDR list
+            destination_ports: ["*"] # Ports | Options: port or range list
+          deny-other-out:
+            priority: 103 # Priority | Options: 100-4096
+            direction: "Outbound" # Traffic direction | Options: Inbound, Outbound
+            access: "Deny" # Rule action | Options: Allow, Deny
+            protocol: "*" # IP protocol | Options: Tcp, Udp, or *
+            source: "*" # Source filter | Options: Azure service tag or CIDR list
+            destination: "*" # Destination filter | Options: Azure service tag or CIDR list
+            destination_ports: ["*"] # Ports | Options: port or range list

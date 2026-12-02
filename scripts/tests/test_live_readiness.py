@@ -20,7 +20,7 @@ class LiveReadinessTest(unittest.TestCase):
         (self.root / "scripts").mkdir()
         shutil.copy(ROOT / "scripts/environment_config.py", self.root / "scripts")
         shutil.copy(ROOT / "scripts/verify-live-readiness.sh", self.root / "scripts")
-        self.write("tenant/00-tenant-global.yaml", "global: {tenant_id: configured}")
+        self.write("tenant/00-global.yaml", "global: {tenant_id: configured}")
         self.write("test/00-global.yaml", "global: {subscription_id: configured}")
 
     def write(self, name, content):
@@ -40,13 +40,13 @@ source "./scripts/verify-live-readiness.sh" test
         )
 
     def test_disabled_placeholders_are_ignored(self):
-        self.write("test/07-w365/00-provisioning-policies.yaml", "w365: {enabled: false, image_id: __TEST_UNUSED__}")
+        self.write("test/05-w365/00-provisioning-policies.yaml", "w365: {enabled: false, image_id: __TEST_UNUSED__}")
         result = self.run_check()
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_active_placeholder_reports_source_and_field(self):
         self.write("test/00-global.yaml", "global: {subscription_id: __TEST_SUBSCRIPTION_ID__}")
-        self.write("test/07-w365/00-provisioning-policies.yaml", "w365: {policy: {enabled: true, image_id: __TEST_IMAGE_ID__}}")
+        self.write("test/05-w365/00-provisioning-policies.yaml", "w365: {policy: {enabled: true, image_id: __TEST_IMAGE_ID__}}")
         result = self.run_check()
         self.assertEqual(result.returncode, 1)
         self.assertIn("environments/test: w365.policy.image_id = __TEST_IMAGE_ID__", result.stderr)
@@ -81,7 +81,8 @@ class BackendBootstrapTest(unittest.TestCase):
         self.root = Path(temp.name)
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)
         for name in ("scripts/bootstrap-azure-backend.sh", "bootstrap/01-setup-azure-backend.sh",
-                     "scripts/environment_config.py", "scripts/scope_values.py"):
+                     "scripts/environment_config.py", "scripts/scope_values.py",
+                     "scripts/deployment_contract.py", "environments/registry.yml"):
             target = self.root / name
             target.parent.mkdir(exist_ok=True)
             shutil.copy(ROOT / name, target)
@@ -117,6 +118,8 @@ az() {
   case "$1 $2" in
     "account show") printf '%s\\n' "$MOCK_TENANT" ;;
     "storage account") if [[ "$3" == check-name ]]; then printf 'true\\n'; else printf 'AZ: %s\\n' "$*"; fi ;;
+    "group exists") printf 'false\\n' ;;
+    "group create") printf 'AZ: %s\\n' "$*" ;;
     *) printf 'AZ: %s\\n' "$*" ;;
   esac
 }
@@ -143,19 +146,16 @@ bash scripts/bootstrap-azure-backend.sh test --region westeurope --prefix "$MOCK
 
 class DeploymentGateTest(unittest.TestCase):
     def test_readiness_gates_matrix_and_terraform_jobs(self):
-        workflow = yaml.safe_load((ROOT / ".github/workflows/deploy-domains.yml").read_text(encoding="utf-8"))
+        workflow = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
         jobs = workflow["jobs"]
         steps = jobs["discover"]["steps"]
         check = next(index for index, step in enumerate(steps) if step.get("run") == "bash scripts/validate-domain-config.sh")
-        matrix = next(index for index, step in enumerate(steps) if step.get("id") == "matrix")
+        matrix = next(index for index, step in enumerate(steps) if step.get("id") == "request")
         self.assertLess(check, matrix)
         self.assertFalse(steps[check].get("continue-on-error", False))
         login = (ROOT / ".github/actions/login-environment/action.yml").read_text(encoding="ascii")
         self.assertLess(login.index("validate-domain-config.sh --scope"), login.index("uses: azure/login@"))
-        self.assertIn("discover", jobs["apply-tier1"]["needs"])
-        sequence = ("tenant-foundation", "apply-tier1", "apply-platform-ops", "apply-avd", "apply-w365")
+        sequence = ("00-tenant", "01-intune", "02-network", "03-platform", "04-avd", "05-w365")
         for previous, current in zip(sequence, sequence[1:]):
-            self.assertIn("discover", jobs[current]["needs"])
-            self.assertIn(previous, jobs[current]["needs"])
-        tenant = yaml.safe_load((ROOT / ".github/workflows/deploy-tenant.yml").read_text(encoding="utf-8"))["jobs"]
-        self.assertIn("deploy-identity", tenant["deploy-intune"]["needs"])
+            self.assertIn(f"apply-{previous}", jobs[f"plan-{current}"]["needs"])
+        self.assertIn("plan-00-tenant", jobs["apply-00-tenant"]["needs"])

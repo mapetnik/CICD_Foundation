@@ -1,0 +1,45 @@
+name: Protected image build
+
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Registered environment
+        type: string
+        required: true
+        default: test
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.ref_protected
+    environment: ${{ format('{0}-image-build', inputs.scope) }}
+    concurrency:
+      group: state-writers-${{ inputs.scope }}
+      cancel-in-progress: false
+    runs-on:
+      group: cicd-foundation-admin
+      labels: [self-hosted, linux]
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r scripts/ci-requirements.txt
+      - name: Verify image build identity and protected environment
+        env:
+          SCOPE: ${{ inputs.scope }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/deployment_contract.py environment "$SCOPE" >/dev/null
+          bash scripts/require-runner-approval.sh "$SCOPE-image-build"
+      - name: Fail closed until an approved image build implementation is configured
+        run: |
+          echo "::error::No protected image build implementation is configured for this repository."
+          exit 2

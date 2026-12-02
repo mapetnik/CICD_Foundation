@@ -26,7 +26,7 @@ resource "terraform_data" "virtual_machine_targets" {
 }
 
 module "virtual_machines" {
-  source              = "../../modules/virtual-machine"
+  source              = "../../modules/core/virtual-machine"
   for_each            = local.virtual_machines
   name                = each.key
   location            = try(local.hubs[each.value.hub_ref].region, local.config.global.location)

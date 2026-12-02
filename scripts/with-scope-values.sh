@@ -19,8 +19,7 @@ bash "$root/scripts/validate-domain-config.sh" --scope "$scope" >&2
 TF_VAR_resolved_scope_json=$(python "$root/scripts/environment_config.py" --scope "$scope" --require-values)
 export TF_VAR_resolved_scope_json
 if [[ "$scope" != tenant ]]; then
-  bash "$root/scripts/check-go-live-readiness.sh" --scope tenant --require-values >&2
-  TF_VAR_resolved_tenant_json=$(python "$root/scripts/environment_config.py" --scope tenant --require-values |
+  TF_VAR_resolved_tenant_json=$(python "$root/scripts/environment_config.py" --scope tenant --require-values --test-preparation |
     jq -c '{tenant, stacks: {tenant_identity_sec: {identity: .stacks.tenant_identity_sec.identity}}}')
   export TF_VAR_resolved_tenant_json
 fi

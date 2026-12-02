@@ -1,12 +1,12 @@
 # Module implementation guide
 
-Use the numbered root paths for CI discovery and preserve the established backend keys. Platform Ops loads `02-platform-ops/`, `03-shared-images/`, `04-compute-vms/`, and `05-ai-services/`. [Foundation root and state mapping](deployment-guide.md#foundation-deployment-order)
+Use the numbered root paths for CI discovery and preserve the established backend keys. Platform Ops loads `03-platform/`, `03-platform/shared-images/`, `03-platform/compute-vms/`, and `03-platform/ai-services/`. [Foundation root and state mapping](deployment-guide.md#foundation-deployment-order)
 
 ## Shared domain stacks
 
 Network, AVD, and Windows 365 each have one Terraform root. Reusable child modules live under modules/ and accept normalized inputs from their domain root. Keep references, region mappings, operational defaults, and instance declarations in the environment YAML.
 
-Maintain shared tenant metadata in `environments/tenant/00-tenant-global.yaml`.
+Maintain shared tenant metadata in `environments/tenant/00-global.yaml`.
 Each workload root reads its environment's `00-global.yaml` for subscription,
 tenant, naming prefix, primary location, tags, contacts and backend names.
 The other YAML files describe domain resources and references. Regional map
@@ -65,7 +65,7 @@ The Graph provisioning schema exposes no ARM switches for those controls.
 
 ## Network composition
 
-The Network root merges the role-based fragments recursively into the existing state. `modules/network/main.tf` composes the VNet boundary, `hub` and `spoke` address contracts, `routing`, `firewall`, `network-security-group`, and `bastion`. The stack also wires `nat-gateway`, `vpn-gateway`, and `private-dns` to the existing hub, spoke, and DNS outputs. Routing, NAT, firewall, and VPN adapters delegate to the shared implementation. Their Terraform moved declarations preserve resource ownership as module paths change.
+The Network root merges the role-based fragments recursively into the existing state. `modules/02-network/network/main.tf` composes the VNet boundary, `hub` and `spoke` address contracts, `routing`, `firewall`, `network-security-group`, and `bastion`. The stack also wires `nat-gateway`, `vpn-gateway`, and `private-dns` to the existing hub, spoke, and DNS outputs. Routing, NAT, firewall, and VPN adapters delegate to the shared implementation. Their Terraform moved declarations preserve resource ownership as module paths change.
 
 VNet settings use `nsg_ref` and `route_table_ref` on each subnet. The Network stack resolves references within the region, creates associations only for enabled definitions, and consumes legacy local route tables for compatibility. Azure-managed GatewaySubnet and AzureFirewallSubnet keep null bindings in their service declarations. Bastion rejects a default IPv4 route. Existing AVD subnets that move to Spoke 2 need a plan review for replacement and an intentional workload migration.
 

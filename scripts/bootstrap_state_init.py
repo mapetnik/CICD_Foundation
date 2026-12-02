@@ -1,5 +1,6 @@
 """Create missing greenfield Terraform states without overwriting existing blobs."""
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -8,9 +9,33 @@ import sys
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from deployment_contract import STACKS, TERRAFORM_VERSION, binding
+from deployment_contract import STACKS, TERRAFORM_VERSION, binding, environment_registry, rg_provisioner_environment
 from plan_manifest import check_backend, strict_json
 from scope_values import ROOT, load_scope
+
+
+def scope_bindings(scope, document):
+    """Resolve an enabled workload environment's four State keys."""
+    if scope not in environment_registry()["environments"]:
+        raise ValueError("Unknown environment")
+    settings = document["global"]
+    result = []
+    for stack in STACKS[2:]:
+        storage_scope, key = binding(scope, stack)
+        if storage_scope != scope:
+            raise ValueError("Unexpected workload storage scope")
+        backend = {field: settings["state_backend"][field] for field in
+                   ("resource_group_name", "storage_account_name", "container_name")}
+        backend.update(subscription_id=settings["subscription_id"], key=key)
+        check_backend(backend, key)
+        result.append((scope, stack, backend))
+    if len(result) != 4 or len({row[2]["key"] for row in result}) != 4:
+        raise ValueError("Expected four distinct backend bindings")
+    return result
+
+
+def test_bindings(test):
+    return scope_bindings("test", test)
 
 
 def bindings(test, prod):
@@ -36,6 +61,15 @@ def bindings(test, prod):
 
 def initialize(targets, *, invoke=subprocess.run):
     """Use Entra auth and an atomic create-only precondition for each missing key."""
+    seen = set()
+    for scope, stack, backend in targets:
+        _, key = binding(scope, stack)
+        check_backend(backend, key)
+        identity = (backend["subscription_id"].lower(), backend["storage_account_name"],
+                    backend["container_name"], key)
+        if identity in seen:
+            raise ValueError("Duplicate State binding")
+        seen.add(identity)
     outcomes = []
     for scope, stack, backend in targets:
         options = ["--auth-mode", "login", "--account-name", backend["storage_account_name"],
@@ -62,9 +96,31 @@ def initialize(targets, *, invoke=subprocess.run):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scope", required=True)
+    args = parser.parse_args()
     try:
-        test, prod = (load_scope(ROOT, scope, require_values=True) for scope in ("test", "prod"))
-        for scope, stack, status in initialize(bindings(test, prod)):
+        if (os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+                or os.environ.get("GITHUB_REF") != "refs/heads/main" or os.environ.get("GITHUB_REF_PROTECTED") != "true"
+                or os.environ.get("GITHUB_RUN_ATTEMPT") != "1"
+                or os.environ.get("GITHUB_ENVIRONMENT") != rg_provisioner_environment(args.scope)
+                or not os.environ.get("ARM_CLIENT_ID_RG_PROVISIONER")
+                or os.environ.get("ARM_CLIENT_ID", "").lower() != os.environ["ARM_CLIENT_ID_RG_PROVISIONER"].lower()):
+            raise ValueError("State initialization requires the protected provisioner workflow")
+        document = load_scope(ROOT, args.scope, require_values=True)
+        if (os.environ.get("ARM_TENANT_ID", "").lower() != document["global"]["tenant_id"].lower()
+                or os.environ.get("ARM_SUBSCRIPTION_ID", "").lower() != document["global"]["subscription_id"].lower()):
+            raise ValueError("State initialization identity does not match the selected environment")
+        account = strict_json(subprocess.run(
+            ["az", "account", "show", "--output", "json", "--only-show-errors"],
+            capture_output=True, check=True).stdout)
+        if (account.get("environmentName") != "AzureCloud" or account.get("user", {}).get("type") != "servicePrincipal"
+                or str(account.get("user", {}).get("name", "")).lower() != os.environ["ARM_CLIENT_ID"].lower()
+                or str(account.get("tenantId", "")).lower() != document["global"]["tenant_id"].lower()
+                or str(account.get("id", "")).lower() != document["global"]["subscription_id"].lower()):
+            raise ValueError("Unexpected State initialization Azure identity")
+        targets = scope_bindings(args.scope, document)
+        for scope, stack, status in initialize(targets):
             print(f"{scope}/{stack}: {status}")
     except (ValueError, KeyError, OSError, subprocess.SubprocessError):
         print("State initialization failed; no existing blob was overwritten.", file=sys.stderr)

@@ -6,8 +6,8 @@ Each subscription environment has four Terraform roots and independent state for
 
 | Root | Responsibilities |
 | --- | --- |
-| `00-tenant-identity-sec` | Entra emergency access groups and Conditional Access |
-| `01-tenant-intune-mgmt` | Intune configuration, compliance and update rings |
+| `00-tenant` | Entra emergency access groups and Conditional Access |
+| `01-intune` | Intune configuration, compliance and update rings |
 | `network` | Regional hub and spoke VNets, subnet NSGs, peerings, optional firewall routing, diagnostics and scoped delete locks |
 | `avd` | Host pools, application groups, workspaces, session hosts, optional scaling and FSLogix |
 | `w365` | Cloud PC provisioning policies and group assignments via Graph, with optional Azure Files storage |
@@ -100,7 +100,7 @@ The NVA templates list Marketplace publisher, offer, and SKU examples. Keep the 
 
 ## Role-based network configuration
 
-In test and prod, `01-network/network.yaml` defines shared defaults and external references. `egress-profiles.yaml` carries destination allowlists and private DNS suffixes. Each `we/` and `ne/` folder under `hubs/`, `spokes/01-identity-shared-services/`, and `spokes/02-app-workloads-avd/` contains `00-vnet.yaml`, `01-nsg.yaml`, and `02-routing.yaml`. Spoke fragments are under the `vnet-01/` instance folder. Hub folders also contain `03-edge.yaml` for optional infrastructure services. The application and AVD spoke holds frontend, application, backend, AVD, and FSLogix networks.
+In test and prod, `02-network/network.yaml` defines shared defaults and external references. `egress-profiles.yaml` carries destination allowlists and private DNS suffixes. Each `we/` and `ne/` folder under `hubs/`, `spokes/01-identity-shared-services/`, and `spokes/02-app-workloads-avd/` contains `00-vnet.yaml`, `01-nsg.yaml`, and `02-routing.yaml`. Spoke fragments are under the `vnet-01/` instance folder. Hub folders also contain `03-edge.yaml` for optional infrastructure services. The application and AVD spoke holds frontend, application, backend, AVD, and FSLogix networks.
 
 The Network stack loads fragments in lexical order. Preflight merges the complete environment before resolving subnet NSG and route table references, so a VNet fragment can refer to definitions in a later file or another folder in the same region.
 

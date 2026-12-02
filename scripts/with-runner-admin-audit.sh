@@ -10,10 +10,10 @@ esac
 directory=$(mktemp -d)
 export RUNNER_AUDIT_PLAN_FILE="$directory/plan-sha256"
 trap 'rm -f -- "$RUNNER_AUDIT_PLAN_FILE"; rmdir -- "$directory"' EXIT
-python -m pip install -r modules/github-vmss-runners/runtime/requirements.txt >/dev/null
+python -m pip install -r modules/03-platform/github-vmss-runners/runtime/requirements.txt >/dev/null
 if [[ "$RUNNER_ACTION" == initialize ]]; then
   export RUNNER_AUDIT_TARGET
-  suspend=$(yq -r '.platform_ops.github_vmss_runners.suspend_compute' "environments/$RUNNER_SCOPE/02-platform-ops/runners/we/runner-01/00-runner.yaml")
+  suspend=$(yq -r '.platform_ops.github_vmss_runners.suspend_compute' "environments/$RUNNER_SCOPE/03-platform/runners/we/runner-01/00-runner.yaml")
   RUNNER_AUDIT_TARGET=active
   if [[ $suspend == true ]]; then RUNNER_AUDIT_TARGET=suspended; fi
 fi

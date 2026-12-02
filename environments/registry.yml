@@ -1,0 +1,25 @@
+schema_version: 1
+tenant_backend: prod
+environments:
+  test:
+    enabled: true
+    security_profile: nonproduction
+    allow_self_review: true
+    state_prefix: greenfield/test
+    values_scope: test
+    configuration_scope: test
+    identity_prefix: gh-oidc-cicd-foundation-test
+    github_plan_environment: test
+    github_apply_environment: test
+    github_rg_provisioner_environment: test-rg-provisioner
+  prod:
+    enabled: true
+    security_profile: production
+    allow_self_review: false
+    state_prefix: greenfield
+    values_scope: prod
+    configuration_scope: prod
+    identity_prefix: gh-oidc-cicd-foundation-prod
+    github_plan_environment: prod-plan
+    github_apply_environment: prod-apply
+    github_rg_provisioner_environment: prod-rg-provisioner

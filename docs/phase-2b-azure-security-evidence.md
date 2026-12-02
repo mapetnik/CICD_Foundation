@@ -9,14 +9,14 @@ uses no Azure, GitHub or Entra client, credential, token or State Blob.
 
 | Scope/stack | Backend key | Storage scope | Network cohort | Potential dependency |
 | --- | --- | --- | --- | --- |
-| tenant/00-tenant-identity-sec | 00-tenant-identity-sec.tfstate | prod | none | none |
-| tenant/01-tenant-intune-mgmt | 01-tenant-intune-mgmt.tfstate | prod | none | none |
+| tenant/00-tenant | 00-tenant-identity-sec.tfstate | prod | none | none |
+| tenant/01-intune | 01-tenant-intune-mgmt.tfstate | prod | none | none |
 | test/02-network | greenfield/test/network.tfstate | test | test | none |
-| test/03-platform-ops | greenfield/test/platform-ops.tfstate | test | test | test/02-network |
+| test/03-platform | greenfield/test/platform-ops.tfstate | test | test | test/02-network |
 | test/04-avd | greenfield/test/avd.tfstate | test | test | test/02-network |
 | test/05-w365 | greenfield/test/w365.tfstate | test | none | none |
 | prod/02-network | greenfield/network.tfstate | prod | prod | none |
-| prod/03-platform-ops | greenfield/platform-ops.tfstate | prod | prod | prod/02-network |
+| prod/03-platform | greenfield/platform-ops.tfstate | prod | prod | prod/02-network |
 | prod/04-avd | greenfield/avd.tfstate | prod | prod | prod/02-network |
 | prod/05-w365 | greenfield/w365.tfstate | prod | none | none |
 
@@ -183,7 +183,7 @@ leave it UNKNOWN. Phase 2C and production cutover remain blocked.
 | security/evidence/state-target-inventory.json | Repository-only baseline with all ten keys |
 | security/evidence/state-permission-matrix.json | Repository-only per-target/principal outcomes and missing visibility |
 | tests/test_state_security_evidence.py | Fourteen deterministic synthetic tests listed below |
-| .github/workflows/ci-pr.yml | Reproducible evidence and synthetic assessment checks without Azure access |
+| .github/workflows/ci.yml | Reproducible evidence and synthetic assessment checks without Azure access |
 | docs/phase-2b-azure-security-evidence.md | Evidence interpretation, input contract, required read-only handoff and actual results |
 
 The two Python suites passed 90 and 98 tests, including all existing

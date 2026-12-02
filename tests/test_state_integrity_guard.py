@@ -112,7 +112,7 @@ class StateIntegrityGuardTest(unittest.TestCase):
                 self.assertIn(operation, {"init", "version", "apply", "plan"})
                 self.stages.append(operation)
                 if operation == "plan":
-                    self.assertIn("-lock=false", argv)
+                    self.assertIn("-lock=true", argv)
                 if operation == "init":
                     self.assertIn("-backend=false", argv)
                     self.assertFalse((directory / "terraform-data" / "terraform.tfstate").exists())

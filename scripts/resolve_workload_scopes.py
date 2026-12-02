@@ -7,8 +7,7 @@ from deployment_contract import binding
 
 
 def resolve(scope, config, tenant):
-    if scope not in ("test", "prod"):
-        raise ValueError("Workload scope must be test or prod")
+    binding(scope, "02-network")
     settings = config["global"]
     if settings["environment"] != scope:
         raise ValueError("Configuration scope does not match")
@@ -84,12 +83,12 @@ def resolve(scope, config, tenant):
     suffix = f"{company}-{scope}-{code}"
     raw_prefix = naming["prefixes"]["resource_group"]
     if platform.get("enabled") is True and any((platform.get(k) or {}).get("enabled") is True for k in ("logging", "ai")):
-        add(f"{raw_prefix}-{suffix}-platform-ops", location, "03-platform-ops", "azurerm_resource_group.platform[0]")
+        add(f"{raw_prefix}-{suffix}-platform-ops", location, "03-platform", "azurerm_resource_group.platform[0]")
     if (platform.get("github_vmss_runners") or {}).get("enabled") is True:
-        add(f"{raw_prefix}-{suffix}-github-runners", location, "03-platform-ops", "azurerm_resource_group.github_runners[0]")
+        add(f"{raw_prefix}-{suffix}-github-runners", location, "03-platform", "azurerm_resource_group.github_runners[0]")
     gallery = config.get("compute_gallery") or {}
     if gallery.get("enabled") is True and gallery.get("name"):
-        add(gallery["resource_group"], gallery["location"], "03-platform-ops", "azurerm_resource_group.gallery[0]")
+        add(gallery["resource_group"], gallery["location"], "03-platform", "azurerm_resource_group.gallery[0]")
 
     result = []
     for group in sorted(groups.values(), key=lambda item: item["name"].lower()):
@@ -101,7 +100,8 @@ def resolve(scope, config, tenant):
 
 def pending_plan_mappings(scope, inventory, pending, backend):
     """Map RBAC's pending scope IDs to root-specific plan validator inputs."""
-    if scope not in ("test", "prod") or not isinstance(inventory, list) or not isinstance(pending, list):
+    binding(scope, "02-network")
+    if not isinstance(inventory, list) or not isinstance(pending, list):
         raise ValueError("Invalid pending workload inventory")
     by_scope, owners = {}, set()
     for item in inventory:
@@ -113,7 +113,7 @@ def pending_plan_mappings(scope, inventory, pending, backend):
             "02-network": {f'azurerm_resource_group.network[{json.dumps(region)}]'},
             "04-avd": {f'azurerm_resource_group.avd[{json.dumps(region)}]'},
             "05-w365": {f'azurerm_resource_group.storage[{json.dumps(region)}]'},
-            "03-platform-ops": {"azurerm_resource_group.platform[0]", "azurerm_resource_group.gallery[0]",
+            "03-platform": {"azurerm_resource_group.platform[0]", "azurerm_resource_group.gallery[0]",
                                 "azurerm_resource_group.github_runners[0]"},
         }
         storage_scope, key = binding(scope, root)

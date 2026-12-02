@@ -1,0 +1,114 @@
+import copy
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import sys
+import unittest
+import os
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import state_security_evidence as evidence
+
+SUB = "11111111-1111-1111-1111-111111111111"
+PRINCIPAL = "22222222-2222-2222-2222-222222222222"
+GROUP = "33333333-3333-3333-3333-333333333333"
+ROLE = "44444444-4444-4444-4444-444444444444"
+
+
+class ProvisionerAuthorizationTest(unittest.TestCase):
+    def test_bootstrap_assignment_runs_only_after_authorization(self):
+        script = (ROOT / "bootstrap/00-bootstrap-all.sh").read_text(encoding="utf-8")
+        start = script.index("# The evidence file must be independently collected")
+        end = script.index("# Existing environment protection setup", start)
+        block = script[start:end]
+        shell = r'''
+set -euo pipefail
+SCRIPT_DIR="$PWD/bootstrap"
+REPO_ROOT="$PWD"
+TEST_SUBSCRIPTION_ID="11111111-1111-1111-1111-111111111111"
+PROD_SUBSCRIPTION_ID="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+TEST_STATE_RG=rg-test-state
+SHARED_STATE_RG=rg-prod-state
+TEST_BACKEND_POLICY_STATUS='{}'
+SHARED_BACKEND_POLICY_STATUS='{}'
+declare -A PRINCIPAL_IDS
+PRINCIPAL_IDS[test/RG_PROVISIONER]="22222222-2222-2222-2222-222222222222"
+PRINCIPAL_IDS[prod/RG_PROVISIONER]="bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+workload_targets=(test prod)
+python() {
+  local request
+  request=$(</dev/stdin)
+  [[ "$MOCK_AUTH" == allow ]] || return 1
+  jq -cn --argjson request "$request" '{status:"PROVISIONER_AUTHORIZATION_REVIEWED",principal:$request.principal,subscription:$request.subscription}'
+}
+az() {
+  case "$1 $2 $3" in
+    'role definition list') printf '[]\n' ;;
+    'role definition create') printf '44444444-4444-4444-4444-444444444444\n' ;;
+    'role assignment list') printf '[]\n' ;;
+    'role assignment create') printf 'ASSIGNMENT\n' >&2 ;;
+    *) return 1 ;;
+  esac
+}
+''' + block
+        bash = os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe")
+        with tempfile.NamedTemporaryFile() as handle:
+            path = Path(handle.name).resolve().as_posix()
+            if len(path) > 2 and path[1] == ":":
+                path = "/" + path[0].lower() + path[2:]
+            env = dict(os.environ, RG_PROVISIONER_EVIDENCE_TEST=path, RG_PROVISIONER_EVIDENCE_PROD=path)
+            env["PATH"] = str(Path(os.environ["LOCALAPPDATA"]) / "Microsoft/WinGet/Packages/jqlang.jq_Microsoft.Winget.Source_8wekyb3d8bbwe") + os.pathsep + env["PATH"]
+            env["MOCK_AUTH"] = "allow"
+            result = subprocess.run([bash, "-c", shell], cwd=ROOT, env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stderr.count("ASSIGNMENT"), 2)
+            env["MOCK_AUTH"] = "deny"
+            result = subprocess.run([bash, "-c", shell], cwd=ROOT, env=env, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn("ASSIGNMENT", result.stderr)
+
+    def test_projected_role_and_inherited_excess_permissions(self):
+        now = datetime.now(timezone.utc)
+        stamp = now.isoformat().replace("+00:00", "Z")
+        export = evidence.empty_export()
+        export.update(source_id="fixture", collected_at=stamp,
+                      coverage=dict.fromkeys(export["coverage"], True))
+        export["targets"]["test/02-network"] = {
+            "backend": {"subscription_id": SUB, "resource_group_name": "rg-state", "storage_account_name": "statetest",
+                        "container_name": "tfstate", "key": "greenfield/test/network.tfstate"},
+            "management_groups": [], "indirect_principals": {}, "identities": {},
+            "external_paths": dict.fromkeys(evidence.EXTERNAL_FIELDS, False)}
+        assignment_id = f"/subscriptions/{SUB}/providers/Microsoft.Authorization/policyAssignments/cicd-state-backend-rg-deny"
+        status = {"status": "POLICY_CONFIGURATION_VERIFIED", "subscription": SUB,
+                  "backend_resource_group": "rg-state", "assignment_id": assignment_id}
+        attestation = {"effective": True, "verified_at": stamp, "assignment_id": assignment_id}
+        role = json.loads((ROOT / "bootstrap/resource-group-provisioner-role.json").read_text())
+        kwargs = dict(scope="test", subscription=SUB, backend="rg-state", principal=PRINCIPAL, policy_status=status,
+                      lock_verified=True, enforcement_attestation=attestation, role_template=role, now=now)
+        self.assertEqual(evidence.authorize_provisioner(export, **kwargs)["status"], "PROVISIONER_AUTHORIZATION_REVIEWED")
+        bad = copy.deepcopy(export)
+        bad["groups"][GROUP] = {"complete": True, "members": {PRINCIPAL: "ServicePrincipal"}}
+        bad["role_definitions"][ROLE] = {"name": "Excess role", "permissions": [{"actions": ["Microsoft.Authorization/locks/delete"],
+            "notActions": [], "dataActions": [], "notDataActions": []}]}
+        bad["assignments"].append({"principal_id": GROUP, "principal_type": "Group", "scope": f"/subscriptions/{SUB}",
+                                   "role_id": ROLE, "conditional": False})
+        with self.assertRaisesRegex(ValueError, "locks/delete"):
+            evidence.authorize_provisioner(bad, **kwargs)
+        with self.assertRaisesRegex(ValueError, "protection"):
+            evidence.authorize_provisioner(export, **dict(kwargs, lock_verified=False))
+        with self.assertRaisesRegex(ValueError, "protection"):
+            evidence.authorize_provisioner(export, **dict(kwargs, enforcement_attestation={}))
+        wrong_role = copy.deepcopy(role)
+        wrong_role["Actions"].append("Microsoft.Authorization/roleAssignments/write")
+        with self.assertRaisesRegex(ValueError, "role permissions"):
+            evidence.authorize_provisioner(export, **dict(kwargs, role_template=wrong_role))
+        incomplete = copy.deepcopy(export)
+        incomplete["coverage"]["groups"] = False
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            evidence.authorize_provisioner(incomplete, **kwargs)
+
+
+if __name__ == "__main__": unittest.main()

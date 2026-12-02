@@ -8,13 +8,10 @@ import re
 import yaml
 
 from scope_values import load_scope
+from deployment_contract import STACKS
 
 
 ROOT = Path(__file__).resolve().parents[1]
-STACKS = (
-    "00-tenant-identity-sec", "01-tenant-intune-mgmt", "02-network",
-    "03-platform-ops", "04-avd", "05-w365",
-)
 REGIONS = ("westeurope", "northeurope")
 
 
@@ -166,7 +163,7 @@ def resolve(root, scope, stack, region, component):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scope", required=True, choices=("tenant", "test", "prod"))
+    parser.add_argument("--scope", required=True)
     parser.add_argument("--stack", required=True, choices=STACKS)
     parser.add_argument("--region", choices=("all", *REGIONS), default="all")
     parser.add_argument("--component", default="all")
