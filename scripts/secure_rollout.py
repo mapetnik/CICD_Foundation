@@ -45,6 +45,9 @@ def gh(*args):
 def validate_claims(claims, fields, role, expected_subject):
     scope = fields["scope"]
     environment = workflow_environment(scope, role)
+    owner, repository = fields["repository"].split("/", 1)
+    immutable_subject = (f'repo:{owner}@{fields["repository_owner_id"]}/'
+                         f'{repository}@{fields["repository_id"]}:environment:{environment}')
     expected = {
         "iss": "https://token.actions.githubusercontent.com",
         "aud": "api://AzureADTokenExchange",
@@ -55,7 +58,7 @@ def validate_claims(claims, fields, role, expected_subject):
         "job_workflow_sha": fields["job_workflow_sha"],
         **{key: str(fields[key]) for key in IDENTIFIERS},
     }
-    if (role not in {"plan", "apply"} or ":job_workflow_ref:" not in expected_subject
+    if (role not in {"plan", "apply"} or (":job_workflow_ref:" not in expected_subject and expected_subject != immutable_subject)
             or any(claims.get(key) != value for key, value in expected.items())):
         raise ValueError("GitHub OIDC claims do not match the authorized workflow")
 
@@ -405,6 +408,15 @@ def main():
         terraform(execution, [*flags, f"-out={plan}"])
         verify_saved_backend(plan, fields["backend"])
         require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
+        plan_model = strict_json(terraform(execution, ["show", "-json", str(plan)]).stdout)
+        changes = [{"address": item["address"], "actions": item["change"]["actions"]}
+                   for item in plan_model.get("resource_changes", [])
+                   if item["change"]["actions"] != ["no-op"]]
+        summary = json.dumps({"scope": args.scope, "stack": args.stack, "resource_changes": changes}, separators=(",", ":"))
+        print(summary)
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
+                output.write("### Terraform resource changes\n\n```json\n" + summary + "\n```\n")
         now = datetime.now(timezone.utc)
         manifest = dict(
             fields, **before, schema_version=1, plan_sha256=hash_file(plan),

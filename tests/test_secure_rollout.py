@@ -232,6 +232,10 @@ class SecureRolloutTest(unittest.TestCase):
                       sub=subject, environment="prod-plan", sha=fields["commit_sha"],
                       **{key: str(fields[key]) for key in ("repository_id", "repository_owner_id", "run_id", "run_attempt")})
         validate_claims(claims, fields, "plan", subject)
+        immutable = f'repo:org@{fields["repository_owner_id"]}/repo@{fields["repository_id"]}:environment:prod-plan'
+        validate_claims(dict(claims, sub=immutable), fields, "plan", immutable)
+        with self.assertRaises(ValueError):
+            validate_claims(dict(claims, sub=immutable, job_workflow_ref="other"), fields, "plan", immutable)
         for key in claims:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 validate_claims(dict(claims, **{key: "changed"}), fields, "plan", subject)

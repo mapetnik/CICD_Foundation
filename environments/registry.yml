@@ -5,6 +5,7 @@ environments:
     enabled: true
     security_profile: nonproduction
     allow_self_review: true
+    state_writer_queue: max
     state_prefix: greenfield/test
     values_scope: test
     configuration_scope: test
@@ -16,6 +17,7 @@ environments:
     enabled: true
     security_profile: production
     allow_self_review: false
+    state_writer_queue: single
     state_prefix: greenfield
     values_scope: prod
     configuration_scope: prod

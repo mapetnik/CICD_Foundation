@@ -41,18 +41,19 @@ def environment_registry(path=None):
     environments = registry["environments"]
     if not isinstance(environments, dict) or not environments:
         raise ValueError("Environment registry is empty")
-    fields = {"enabled", "security_profile", "allow_self_review", "state_prefix", "values_scope", "configuration_scope", "identity_prefix",
+    fields = {"enabled", "security_profile", "allow_self_review", "state_writer_queue", "state_prefix", "values_scope", "configuration_scope", "identity_prefix",
               "github_plan_environment", "github_apply_environment", "github_rg_provisioner_environment"}
     prefixes, identity_prefixes, github_owners = set(), set(), {}
     for name, config in environments.items():
         if (not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", name) or name == "tenant"
                 or not isinstance(config, dict) or set(config) != fields or type(config["enabled"]) is not bool
                 or type(config["allow_self_review"]) is not bool
+                or config["state_writer_queue"] not in {"single", "max"}
                 or config["security_profile"] not in {"production", "nonproduction"}
                 or (config["security_profile"] == "production" and config["allow_self_review"])
                 or not isinstance(config["state_prefix"], str) or not re.fullmatch(r"[a-z0-9][a-z0-9/-]{0,99}", config["state_prefix"])
                 or "//" in config["state_prefix"] or config["state_prefix"].endswith("/")
-                or any(not isinstance(config[key], str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", config[key]) for key in fields - {"enabled", "security_profile", "allow_self_review", "state_prefix"})):
+                or any(not isinstance(config[key], str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", config[key]) for key in fields - {"enabled", "security_profile", "allow_self_review", "state_writer_queue", "state_prefix"})):
             raise ValueError("Invalid environment registry entry")
         if config["state_prefix"] in prefixes:
             raise ValueError("State prefixes must be unique")

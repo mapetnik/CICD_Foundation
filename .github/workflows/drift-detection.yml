@@ -29,9 +29,9 @@ jobs:
           set -euo pipefail
           domains=$(bash scripts/domain-matrix.sh --enabled)
           plans=$(jq -cn --argjson tenant "$TENANT_PLANS" --argjson domains "$domains" '
-            ($tenant + [($domains.tier1 + $domains.tier2)[] |
+            (($tenant | map(. + {state_writer_queue:"single"})) + [($domains.tier1 + $domains.tier2)[] |
               {environment: .env, stack: .path, stack_name: .stack_name,
-               github_plan_environment: .github_plan_environment}])')
+               github_plan_environment: .github_plan_environment, state_writer_queue: .state_writer_queue}])')
           echo "plans=$plans" >> "$GITHUB_OUTPUT"
 
   drift:
@@ -53,4 +53,5 @@ jobs:
       scope: ${{ matrix.request.environment }}
       stack: ${{ matrix.request.stack_name }}
       github_environment: ${{ matrix.request.github_plan_environment }}
+      state_writer_queue: ${{ matrix.request.state_writer_queue }}
       drift: true

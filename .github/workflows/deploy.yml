@@ -49,6 +49,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       environment: ${{ steps.registry.outputs.environment }}
+      state_writer_queue: ${{ steps.registry.outputs.state_writer_queue }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -60,7 +61,9 @@ jobs:
           SCOPE: ${{ inputs.scope }}
         run: |
           environment=$(python scripts/deployment_contract.py rg-provisioner-environment "$SCOPE")
+          queue=$(python scripts/deployment_contract.py environment "$SCOPE" | jq -er '.state_writer_queue')
           printf 'environment=%s\n' "$environment" >> "$GITHUB_OUTPUT"
+          printf 'state_writer_queue=%s\n' "$queue" >> "$GITHUB_OUTPUT"
 
   provision:
     needs: resolve-provisioner
@@ -73,6 +76,7 @@ jobs:
     with:
       scope: ${{ inputs.scope }}
       github_environment: ${{ needs.resolve-provisioner.outputs.environment }}
+      state_writer_queue: ${{ needs.resolve-provisioner.outputs.state_writer_queue }}
       operation: ${{ inputs.action }}
 
   discover:
@@ -171,6 +175,7 @@ jobs:
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_plan_environment }}
+      state_writer_queue: single
 
   apply-00-tenant:
     needs: [discover, plan-00-tenant]
@@ -186,6 +191,7 @@ jobs:
       scope: tenant
       stack: 00-tenant
       github_environment: tenant
+      state_writer_queue: single
 
   plan-01-intune:
     needs: [discover, apply-00-tenant]
@@ -206,6 +212,7 @@ jobs:
       region: all
       component: all
       github_environment: ${{ matrix.request.github_plan_environment }}
+      state_writer_queue: single
 
   apply-01-intune:
     needs: [discover, plan-01-intune]
@@ -221,6 +228,7 @@ jobs:
       scope: tenant
       stack: 01-intune
       github_environment: tenant
+      state_writer_queue: single
 
   plan-02-network:
     needs: [discover, apply-00-tenant, apply-01-intune]
@@ -241,6 +249,7 @@ jobs:
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_plan_environment }}
+      state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   apply-02-network:
     needs: [discover, plan-02-network]
@@ -261,6 +270,7 @@ jobs:
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_apply_environment }}
+      state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   plan-03-platform:
     needs: [discover, apply-02-network]
@@ -281,6 +291,7 @@ jobs:
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_plan_environment }}
+      state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   apply-03-platform:
     needs: [discover, plan-03-platform]
@@ -301,6 +312,7 @@ jobs:
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_apply_environment }}
+      state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   plan-04-avd:
     needs: [discover, apply-02-network, apply-03-platform]
@@ -321,6 +333,7 @@ jobs:
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_plan_environment }}
+      state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   apply-04-avd:
     needs: [discover, plan-04-avd]
@@ -341,6 +354,7 @@ jobs:
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_apply_environment }}
+      state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   plan-05-w365:
     needs: [discover, apply-02-network, apply-03-platform, apply-04-avd]
@@ -361,6 +375,7 @@ jobs:
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_plan_environment }}
+      state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   apply-05-w365:
     needs: [discover, plan-05-w365]
@@ -381,3 +396,4 @@ jobs:
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_apply_environment }}
+      state_writer_queue: ${{ matrix.request.state_writer_queue }}

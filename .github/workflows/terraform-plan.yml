@@ -21,6 +21,9 @@ on:
       github_environment:
         required: true
         type: string
+      state_writer_queue:
+        type: string
+        required: true
     outputs:
       artifact_id:
         value: ${{ jobs.execute.outputs.artifact_id }}
@@ -32,6 +35,7 @@ permissions:
 concurrency:
   group: state-writers-${{ inputs.scope }}
   cancel-in-progress: false
+  queue: ${{ inputs.state_writer_queue }}
 
 jobs:
   execute:

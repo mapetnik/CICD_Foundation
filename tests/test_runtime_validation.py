@@ -152,7 +152,7 @@ class RuntimeValidationTest(unittest.TestCase):
                 with patch.object(sys, "argv", argv), patch.dict(os.environ, SECURE_ROLE="apply"), patch.multiple(
                     secure_rollout,
                     context=Mock(return_value=({"backend": BACKEND}, {}, [])),
-                    require_identity=Mock(), download=Mock(), command=Mock(), check_apply_controls=Mock(),
+                    require_identity=Mock(), download=Mock(), command=Mock(),
                     verify_payload=Mock(return_value=manifest),
                     snapshot=Mock(side_effect=sequence), initialize=Mock(), terraform=Mock(),
                 ):

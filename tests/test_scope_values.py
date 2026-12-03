@@ -57,7 +57,7 @@ class ScopeValuesTest(unittest.TestCase):
             ["git", "diff", "HEAD", "--", "environments"], cwd=ROOT,
         )
         markdown = (ROOT / "docs/placeholder-inventory.md").read_text(encoding="ascii")
-        for scope, count in zip(SCOPES, (16, 35, 30), strict=True):
+        for scope, count in zip(SCOPES, (17, 35, 30), strict=True):
             with self.subTest(scope=scope):
                 expected = inventory(load_config(ROOT / "environments" / scope))
                 self.assertEqual(len(expected), count)

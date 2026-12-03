@@ -38,6 +38,7 @@ Regenerate with `python scripts/placeholder_inventory.py > docs/placeholder-inve
 | `__TENANT_ONPREM_AD_DOMAIN_FQDN__` | `environments/tenant/00-tenant/03-hybrid-identity.yaml` | `stacks.tenant_identity_sec.identity.hybrid_identity.ad_domain_name` | Tenant Identity and Security / 00 | Only when enabled: true | Fully qualified DNS name, e.g. corp.example.org |
 | `__TENANT_OWNER_EMAIL__` | `environments/tenant/00-global.yaml` | `global.tags.owner` | Tenant Identity and Security / 00 | Always for Stage | Mailbox address, e.g. ops@example.org |
 | `__TENANT_PROD_REVIEWER_USERNAME__` | `environments/tenant/00-global.yaml` | `global.bootstrap.github.prod_reviewers.0` | Tenant Identity and Security / 00 | Always for Stage | GitHub user login, e.g. release-reviewer |
+| `__TENANT_TEST_REVIEWER_USERNAME__` | `environments/tenant/00-global.yaml` | `global.bootstrap.github.test_reviewers.0` | Tenant Identity and Security / 00 | Always for Stage | GitHub user login, e.g. release-reviewer |
 
 ### Stage 01 - Tenant Intune
 
@@ -61,6 +62,7 @@ Regenerate with `python scripts/placeholder_inventory.py > docs/placeholder-inve
 | `__TENANT_ID__` | `environments/tenant/00-global.yaml` | `tenant.tenant_id` | Tenant Intune / 01 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__TENANT_OWNER_EMAIL__` | `environments/tenant/00-global.yaml` | `global.tags.owner` | Tenant Intune / 01 | Always for Stage | Mailbox address, e.g. ops@example.org |
 | `__TENANT_PROD_REVIEWER_USERNAME__` | `environments/tenant/00-global.yaml` | `global.bootstrap.github.prod_reviewers.0` | Tenant Intune / 01 | Always for Stage | GitHub user login, e.g. release-reviewer |
+| `__TENANT_TEST_REVIEWER_USERNAME__` | `environments/tenant/00-global.yaml` | `global.bootstrap.github.test_reviewers.0` | Tenant Intune / 01 | Always for Stage | GitHub user login, e.g. release-reviewer |
 
 ### Stage 02 - Network
 

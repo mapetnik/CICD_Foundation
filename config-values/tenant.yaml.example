@@ -34,3 +34,5 @@ values:
   __TENANT_OWNER_EMAIL__: ""
   # Configuration identifier | Options: GitHub user login, e.g. release-reviewer
   __TENANT_PROD_REVIEWER_USERNAME__: ""
+  # Configuration identifier | Options: GitHub user login, e.g. release-reviewer
+  __TENANT_TEST_REVIEWER_USERNAME__: ""

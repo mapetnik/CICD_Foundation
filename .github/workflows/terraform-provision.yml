@@ -12,6 +12,9 @@ on:
       operation:
         required: true
         type: string
+      state_writer_queue:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -23,6 +26,7 @@ jobs:
     concurrency:
       group: state-writers-${{ inputs.scope }}
       cancel-in-progress: false
+      queue: ${{ inputs.state_writer_queue }}
     runs-on:
       group: cicd-foundation-admin
       labels: [self-hosted, linux]
@@ -71,6 +75,7 @@ jobs:
     concurrency:
       group: state-writers-${{ inputs.scope }}
       cancel-in-progress: false
+      queue: ${{ inputs.state_writer_queue }}
     runs-on:
       group: cicd-foundation-admin
       labels: [self-hosted, linux]

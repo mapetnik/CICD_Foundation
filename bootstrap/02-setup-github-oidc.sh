@@ -241,13 +241,41 @@ if [[ -n "$IDENTITY_ROLE" ]]; then
     echo "Service principal object ID is invalid." >&2; exit 1
   fi
   credential_name="gh-${TARGET}-${ROLE_NAME_SUFFIX}"
+  reported_subject="$FEDERATED_SUBJECT"
   # The consolidated provisioner workflow has a different exact OIDC subject.
   # Preserve the previously deployed credential when adding the new trust.
   if [[ "$IDENTITY_ROLE" == RG_PROVISIONER ]]; then credential_name+="-workflow-v2"; fi
-  create_federated_credential "$credential_name" "$FEDERATED_SUBJECT"
+  if [[ -n "${CICD_IMMUTABLE_SUBJECT_PREFIX:-}" ]]; then
+    [[ "${CICD_REPOSITORY_ID:-}" =~ ^[0-9]+$ && "${CICD_REPOSITORY_OWNER_ID:-}" =~ ^[0-9]+$ &&
+       "$CICD_IMMUTABLE_SUBJECT_PREFIX" == "repo:${GITHUB_ORG}@${CICD_REPOSITORY_OWNER_ID}/${GITHUB_REPO}@${CICD_REPOSITORY_ID}" ]] || {
+      echo "Invalid immutable GitHub repository identity." >&2; exit 1;
+    }
+    object_id=$(az ad app show --id "$APP_ID" --query id -o tsv --only-show-errors)
+    [[ "$object_id" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] || { echo "Invalid application object ID." >&2; exit 1; }
+    credential_name="gh-${TARGET}-${ROLE_NAME_SUFFIX}-immutable"
+    exact_subject="${CICD_IMMUTABLE_SUBJECT_PREFIX}:environment:${role_environment}"
+    reported_subject="$exact_subject"
+    workflow_ref="${GITHUB_ORG}/${GITHUB_REPO}/.github/workflows/${subject_workflow}@refs/heads/${DEFAULT_BRANCH}"
+    expression="claims['sub'] eq '${exact_subject}' and claims['repository_id'] eq '${CICD_REPOSITORY_ID}' and claims['repository_owner_id'] eq '${CICD_REPOSITORY_OWNER_ID}' and claims['job_workflow_ref'] eq '${workflow_ref}'"
+    url="https://graph.microsoft.com/beta/applications/${object_id}/federatedIdentityCredentials"
+    credentials=$(az rest --method get --url "$url" --output json --only-show-errors)
+    jq -e '(.value | type == "array") and (has("@odata.nextLink") | not)' <<<"$credentials" >/dev/null
+    existing=$(jq -c --arg name "$credential_name" '[.value[] | select(.name == $name)]' <<<"$credentials")
+    count=$(jq -er 'length' <<<"$existing")
+    if [[ "$count" == 0 ]]; then
+      body=$(jq -cn --arg name "$credential_name" --arg expression "$expression" '{name:$name,issuer:"https://token.actions.githubusercontent.com",audiences:["api://AzureADTokenExchange"],claimsMatchingExpression:{value:$expression,languageVersion:1}}')
+      az rest --method post --url "https://graph.microsoft.com/beta/applications/${object_id}/federatedIdentityCredentials" --body "$body" --output none --only-show-errors
+    elif [[ "$count" == 1 ]]; then
+      jq -e --arg expression "$expression" '.[0] | .issuer == "https://token.actions.githubusercontent.com" and .audiences == ["api://AzureADTokenExchange"] and .claimsMatchingExpression == {value:$expression,languageVersion:1}' <<<"$existing" >/dev/null || { echo "Existing immutable credential does not match the reviewed trust." >&2; exit 1; }
+    else
+      echo "Ambiguous immutable federated credential." >&2; exit 1
+    fi
+  else
+    create_federated_credential "$credential_name" "$FEDERATED_SUBJECT"
+  fi
   jq -cn --arg scope "$TARGET" --arg role "$IDENTITY_ROLE" --arg name "$APP_NAME" \
     --arg client_id "$APP_ID" --arg principal_object_id "$PRINCIPAL_ID" --arg tenant_id "$TENANT_ID" \
-    --arg subject "$FEDERATED_SUBJECT" \
+    --arg subject "$reported_subject" \
     '{scope:$scope,role:$role,app_name:$name,client_id:$client_id,principal_object_id:$principal_object_id,tenant_id:$tenant_id,federated_subject:$subject}'
   exit 0
 fi

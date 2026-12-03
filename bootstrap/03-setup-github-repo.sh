@@ -30,6 +30,7 @@ GITHUB_REPO=""
 DEFAULT_BRANCH="main"
 PROD_REVIEWERS=()
 ROLE_IDENTITIES_ONLY=false
+CONFIGURE_GOVERNANCE=false
 TEST_ONLY=false
 WORKLOAD_SCOPE=""
 WORKLOAD_CLIENT_ID=""
@@ -63,6 +64,7 @@ while [[ $# -gt 0 ]]; do
     -b) DEFAULT_BRANCH="$2"; shift 2 ;;
     -u) PROD_REVIEWERS+=("$2"); shift 2 ;;
     --role-identities-only) ROLE_IDENTITIES_ONLY=true; shift ;;
+    --configure-governance) CONFIGURE_GOVERNANCE=true; shift ;;
     --test-only) TEST_ONLY=true; shift ;;
     --scope) WORKLOAD_SCOPE="$2"; shift 2 ;;
     --client-id) WORKLOAD_CLIENT_ID="$2"; shift 2 ;;
@@ -191,7 +193,7 @@ create_environment "test-runner-admin" "true"
 create_environment "test-runner-destroy" "true"
 fi
 
-if [[ -z "$WORKLOAD_SCOPE" && "$TEST_ONLY" == false ]]; then
+if [[ ( -z "$WORKLOAD_SCOPE" && "$TEST_ONLY" == false ) || "$CONFIGURE_GOVERNANCE" == true ]]; then
 echo "==> Applying branch protection to '${DEFAULT_BRANCH}'"
 # Targets the 'ci-success' aggregate job in ci.yml rather than the
 # individual lint/security-scan/validate matrix jobs, since matrix job
@@ -216,6 +218,40 @@ gh api --method PUT "repos/${REPO}/branches/${DEFAULT_BRANCH}/protection" --inpu
 EOF
 fi
 
+if [[ "$CONFIGURE_GOVERNANCE" == true ]]; then
+  ruleset_name="CICD Foundation protected branch"
+  rulesets=$(gh api --paginate --slurp "repos/${REPO}/rulesets?includes_parents=false")
+  matching=$(jq -ce --arg name "$ruleset_name" '[.[][] | select(.name == $name)]' <<<"$rulesets")
+  count=$(jq -er 'length' <<<"$matching")
+  if [[ "$count" == 0 ]]; then
+    jq -cn --arg name "$ruleset_name" --arg branch "refs/heads/${DEFAULT_BRANCH}" '
+      {name:$name,target:"branch",enforcement:"active",bypass_actors:[],
+       conditions:{ref_name:{include:[$branch],exclude:[]}},rules:[
+         {type:"deletion"},{type:"non_fast_forward"},{type:"required_linear_history"},
+         {type:"pull_request",parameters:{dismiss_stale_reviews_on_push:true,require_code_owner_review:true,
+           require_last_push_approval:true,required_approving_review_count:1,required_review_thread_resolution:true}},
+         {type:"required_status_checks",parameters:{strict_required_status_checks_policy:true,
+           required_status_checks:[{context:"ci-success"}]}}]}' |
+      gh api --method POST "repos/${REPO}/rulesets" --input - >/dev/null
+  elif [[ "$count" == 1 ]]; then
+    ruleset_id=$(jq -er '.[0].id | select(type == "number" and . > 0)' <<<"$matching")
+    ruleset=$(gh api "repos/${REPO}/rulesets/${ruleset_id}")
+    jq -e --arg branch "refs/heads/${DEFAULT_BRANCH}" '
+      .target == "branch" and .enforcement == "active" and (.bypass_actors | length == 0) and
+      .conditions.ref_name.include == [$branch] and .conditions.ref_name.exclude == [] and
+      ([.rules[].type] | sort) == (["deletion","non_fast_forward","pull_request","required_linear_history","required_status_checks"] | sort) and
+      any(.rules[]; .type == "pull_request" and .parameters.dismiss_stale_reviews_on_push == true and
+        .parameters.require_code_owner_review == true and .parameters.require_last_push_approval == true and
+        .parameters.required_approving_review_count >= 1 and .parameters.required_review_thread_resolution == true) and
+      any(.rules[]; .type == "required_status_checks" and .parameters.strict_required_status_checks_policy == true and
+        any(.parameters.required_status_checks[]; .context == "ci-success"))
+    ' <<<"$ruleset" >/dev/null || { echo "Existing branch ruleset differs from the required protection." >&2; exit 1; }
+  else
+    echo "Ambiguous branch ruleset." >&2; exit 1
+  fi
+fi
+
+if [[ -z "${CICD_IMMUTABLE_SUBJECT_PREFIX:-}" ]]; then
 echo "==> Configuring repository-wide GitHub Actions OIDC subject isolation"
 existing_oidc_configuration=$(gh api "repos/${REPO}/actions/oidc/customization/sub")
 jq -e '
@@ -239,6 +275,12 @@ jq -e '
   echo "GitHub OIDC subject customization could not be verified." >&2
   exit 1
 }
+else
+  oidc_configuration=$(gh api "repos/${REPO}/actions/oidc/customization/sub")
+  jq -e --arg prefix "$CICD_IMMUTABLE_SUBJECT_PREFIX" '
+    .use_default == true and .use_immutable_subject == true and .sub_claim_prefix == $prefix
+  ' <<<"$oidc_configuration" >/dev/null || { echo "Immutable GitHub OIDC configuration changed." >&2; exit 1; }
+fi
 
 
 cat <<EOF

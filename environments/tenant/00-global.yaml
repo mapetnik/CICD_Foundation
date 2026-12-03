@@ -55,6 +55,6 @@ global:
       org: "__GITHUB_ORG__" # Repository owner | Options: GitHub organization login
       repo: "__GITHUB_REPO__" # Repository slug | Options: GitHub repository name
       default_branch: "main" # Protected deploy branch | Options: main or the repository default branch
-      test_reviewers: [mapetnik] # TEST provisioning reviewers | Options: list of GitHub usernames
+      test_reviewers: ["__TENANT_TEST_REVIEWER_USERNAME__"] # TEST provisioning reviewers | Options: list of GitHub usernames
       prod_reviewers: # Prod reviewers | Options: [] or a list of entries with __TENANT_PROD_REVIEWER_USERNAME__
         - "__TENANT_PROD_REVIEWER_USERNAME__"

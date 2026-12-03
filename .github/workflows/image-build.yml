@@ -13,12 +13,31 @@ permissions:
   contents: read
 
 jobs:
+  resolve-queue:
+    runs-on: ubuntu-latest
+    outputs:
+      queue: ${{ steps.registry.outputs.queue }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/ci-requirements.txt
+      - id: registry
+        env:
+          SCOPE: ${{ inputs.scope }}
+        run: |
+          queue=$(python scripts/deployment_contract.py environment "$SCOPE" | jq -er '.state_writer_queue')
+          printf 'queue=%s\n' "$queue" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: resolve-queue
     if: github.ref == 'refs/heads/main' && github.ref_protected
     environment: ${{ format('{0}-image-build', inputs.scope) }}
     concurrency:
       group: state-writers-${{ inputs.scope }}
       cancel-in-progress: false
+      queue: ${{ needs.resolve-queue.outputs.queue }}
     runs-on:
       group: cicd-foundation-admin
       labels: [self-hosted, linux]

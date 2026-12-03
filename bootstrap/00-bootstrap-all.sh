@@ -154,6 +154,18 @@ if ! authorization_valid=$(jq -e --arg scope "$BOOTSTRAP_SCOPE" --arg tenant "$T
 fi
 [[ "$authorization_valid" == true ]] || { echo "Bootstrap authorization is invalid." >&2; exit 2; }
 
+if [[ "$CONTINUE_AUTHORIZATION" == true ]]; then
+  repository_info=$(gh api "repos/${GITHUB_ORG}/${GITHUB_REPO}")
+  export CICD_REPOSITORY_ID CICD_REPOSITORY_OWNER_ID CICD_IMMUTABLE_SUBJECT_PREFIX
+  CICD_REPOSITORY_ID=$(jq -er '.id | select(type == "number" and . > 0) | tostring' <<<"$repository_info")
+  CICD_REPOSITORY_OWNER_ID=$(jq -er '.owner.id | select(type == "number" and . > 0) | tostring' <<<"$repository_info")
+  oidc_settings=$(gh api "repos/${GITHUB_ORG}/${GITHUB_REPO}/actions/oidc/customization/sub")
+  CICD_IMMUTABLE_SUBJECT_PREFIX=$(jq -er 'select(.use_default == true and .use_immutable_subject == true) | .sub_claim_prefix' <<<"$oidc_settings")
+  [[ "$CICD_IMMUTABLE_SUBJECT_PREFIX" == "repo:${GITHUB_ORG}@${CICD_REPOSITORY_OWNER_ID}/${GITHUB_REPO}@${CICD_REPOSITORY_ID}" ]] || {
+    echo "Repository OIDC configuration does not match the reviewed immutable subject." >&2; exit 1;
+  }
+fi
+
 ENTRA_TENANT_ID=$(az account show --query tenantId -o tsv)
 if [[ "${ENTRA_TENANT_ID,,}" != "${TENANT_ID,,}" ]]; then
   echo "Error: the active Azure tenant does not match the environment YAML." >&2
@@ -171,7 +183,7 @@ if [[ -n "$oidc_template" ]] && ! jq -e '
   echo "Repository OIDC subject customization is neither default nor the approved workflow-isolated template." >&2
   exit 2
 fi
-if [[ -n "$oidc_template" ]] && jq -e '.use_default == true' <<<"$oidc_template" >/dev/null; then
+if [[ -n "$oidc_template" && -z "${CICD_IMMUTABLE_SUBJECT_PREFIX:-}" ]] && jq -e '.use_default == true' <<<"$oidc_template" >/dev/null; then
   verify_existing_federated_trust() {
     local environment="$1" variable="$2" workflow="$3" client_id subject credentials
     client_id=$(gh variable get "$variable" --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" 2>/dev/null || true)
@@ -418,6 +430,7 @@ for target in "${identity_targets[@]}"; do
     if [[ "$identity_role" == PLAN ]]; then other_role=APPLY; else other_role=PLAN; fi
     gh variable set "DEPLOYMENT_OTHER_ROLE_CLIENT_ID_${identity_role}" --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" --body "${CLIENT_IDS[$target/$other_role]}"
     subject="repo:${GITHUB_ORG}/${GITHUB_REPO}:environment:${environment}:job_workflow_ref:${GITHUB_ORG}/${GITHUB_REPO}/.github/workflows/terraform-${identity_role,,}.yml@refs/heads/${DEFAULT_BRANCH}"
+    if [[ -n "${CICD_IMMUTABLE_SUBJECT_PREFIX:-}" ]]; then subject="${CICD_IMMUTABLE_SUBJECT_PREFIX}:environment:${environment}"; fi
     gh variable set "DEPLOYMENT_OIDC_SUBJECT_${identity_role}" --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" --body "$subject"
   done
 done
@@ -449,14 +462,11 @@ if [[ "$pending_workload_rbac" == true ]]; then
   exit 0
 fi
 
-for environment in "${deployment_environments[@]}"; do
-  gh variable set SECURE_TERRAFORM_CUTOVER_READY --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" --body true
-done
-
 cat <<EOF
 
 ==> Bootstrap complete. Next steps:
     1. Verify the generated GitHub variables and environment protections.
     2. Initialize State through the protected resource group provisioning workflow.
     3. Provision pending groups, then use the protected deployment workflows.
+    4. Enable only the approved environment's cutover gate after Enterprise prerequisites are verified.
 EOF

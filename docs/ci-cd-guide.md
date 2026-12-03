@@ -35,13 +35,51 @@ State content fingerprints are compared independently of lock metadata.
 APPLY records the resulting fingerprint and checks convergence for the
 requested targets. Follow a targeted rollout with a separate full-stack PLAN.
 
-For Network, Platform Ops and AVD the lock order is subscription Network
-cohort, then scope and stack, then AzureRM lease on APPLY. The new reusable
-workflows acquire the cohort at workflow level and the state lock at job
-level. Callers must not acquire either lock around a reusable call.
-PLAN ending releases its locks. APPLY verifies freshness after acquiring
-them again. GitHub locks cover participating workflows in the repository.
-Recovery and other writers must be coordinated before cutover.
+All participating state writers share the registry-selected environment
+concurrency group. TEST queues up to 100 pending jobs; production retains
+its configured queue policy. PLAN is read-only and uses `-lock=false`;
+APPLY uses the native AzureRM lease. APPLY verifies the saved state and
+dependency fingerprints again immediately before the locked operation.
+GitHub concurrency covers participating workflows in this repository;
+recovery and external writers must be coordinated before cutover.
+
+## Enterprise acceptance
+
+The complete chronological integration and release procedure is defined in
+the [GitHub Enterprise Cloud integration and validation
+guide](github-enterprise-cloud-validation-guide.md). Every new implementation
+phase must record otherwise-unexecutable live tests there. Production
+operations remain gated until all mandatory cases are `LIVE VALIDATED`.
+
+The target platform is GitHub Enterprise Cloud. Repository, owner, tenant,
+subscription, identity and environment values come from the registry and
+operator values. Configure valid enterprise CODEOWNERS before requiring
+code-owner review. The optional `--configure-governance` operation in
+`bootstrap/03-setup-github-repo.sh` configures branch protection and an
+active ruleset requiring pull requests, code-owner review, the `ci-success`
+status, linear history and protection against force pushes and deletion.
+It refuses an existing conflicting managed ruleset. Run this operation only
+with explicit authorization for repository-wide settings.
+
+| Acceptance state | Meaning |
+| --- | --- |
+| `IMPLEMENTED` | The repository contains the intended path and fail-closed controls. |
+| `LOCALLY VALIDATED` | A named offline check passed against the current revision. |
+| `ENTERPRISE VALIDATION PENDING` | The control requires an Enterprise repository or live Azure and GitHub identities. |
+| `LIVE VALIDATED` | An authorized live run recorded the actual result for the specified revision and scope. |
+
+The private development repository is not an Enterprise acceptance target.
+Keep production cutover disabled. After explicitly authorizing a dedicated
+TEST run, the enterprise operator verifies branch protection, rulesets,
+Environment reviewers, identity trust and scoped RBAC, then enables only the
+TEST cutover gate for that run. Verify the OIDC exchange, state read and lease
+permissions, artifact attestation and queue behavior. Confirm that a changed
+state or dependency rejects APPLY, including changes while approval is
+pending. Exercise a controlled saved plan and verify the actual lease and
+post-apply fingerprint. Production cutover requires separate approval after
+its independent Environment and identity controls are verified. No local
+test substitutes for these live checks. Image build and privileged runner
+lifecycle paths remain blocked until their implementations and approvals exist.
 
 Keep `SECURE_TERRAFORM_CUTOVER_READY` unset until the relevant live checks
 are approved. Routine callers now use the coordinated workflows.

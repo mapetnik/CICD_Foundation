@@ -186,8 +186,9 @@ for env in "${environments[@]}"; do
       esac
       plan_environment=$(python scripts/deployment_contract.py workflow-environment "$env" plan)
       apply_environment=$(python scripts/deployment_contract.py workflow-environment "$env" apply)
-      entries+=("$(jq -cn --arg env "$env" --arg domain "$domain" --arg stack "$stack" --arg github_plan_environment "$plan_environment" --arg github_apply_environment "$apply_environment" '
-        {env:$env,domain:$domain,path:("stacks/"+$stack),stack:$stack,stack_name:$stack,github_plan_environment:$github_plan_environment,github_apply_environment:$github_apply_environment}
+      queue=$(python scripts/deployment_contract.py environment "$env" | jq -er '.state_writer_queue')
+      entries+=("$(jq -cn --arg env "$env" --arg domain "$domain" --arg stack "$stack" --arg github_plan_environment "$plan_environment" --arg github_apply_environment "$apply_environment" --arg queue "$queue" '
+        {env:$env,domain:$domain,path:("stacks/"+$stack),stack:$stack,stack_name:$stack,github_plan_environment:$github_plan_environment,github_apply_environment:$github_apply_environment,state_writer_queue:$queue}
       ')")
     fi
   done

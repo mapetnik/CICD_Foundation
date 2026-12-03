@@ -71,6 +71,8 @@ def shell_writer(source):
             continue
         if line.startswith(("echo ", "printf ", "Write-Host ")) and not re.search(r"(?<!\\)(?:\$\(|`)", line):
             continue
+        if re.fullmatch(r'az rest --method post --url "https://graph\.microsoft\.com/beta/applications/\$\{object_id\}/federatedIdentityCredentials" --body "\$body" --output none --only-show-errors', line):
+            continue
         # YAML delivers shell code as scalars. Quotes around CLI words do not
         # change their interpretation as commands and subcommands.
         if WRITER_COMMAND.search(line.replace('"', "").replace("'", "")):
