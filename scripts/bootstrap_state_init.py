@@ -16,7 +16,7 @@ from scope_values import ROOT, load_scope
 
 def scope_bindings(scope, document):
     """Resolve an enabled workload environment's four State keys."""
-    if scope not in environment_registry()["environments"]:
+    if scope not in environment_registry()["scopes"]:
         raise ValueError("Unknown environment")
     settings = document["global"]
     result = []

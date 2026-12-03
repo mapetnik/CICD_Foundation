@@ -11,7 +11,7 @@ from environment_config import load_config
 from deployment_contract import environment_registry, workflow_environment
 
 
-STACK_NAME = re.compile(r"[0-9]{2}-[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
+STACK_NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 VALIDATOR = re.compile(r"scripts/[a-z][a-z0-9-]*\.sh")
 
 
@@ -34,9 +34,9 @@ def sources(directory: Path) -> set[Path]:
     return result
 
 
-def resolve(root: Path, changed: set[str] | None, environments: list[str]) -> dict:
-    registered = environment_registry()["environments"]
-    if any(name != "tenant" and (name not in registered or not registered[name]["enabled"]) for name in environments):
+def resolve(root: Path, changed: set[str] | None, scopes: list[str]) -> dict:
+    registered = environment_registry()["scopes"]
+    if any(name != "tenant" and (name not in registered or not registered[name]["enabled"]) for name in scopes):
         raise ValueError("Unknown or disabled environment")
     stacks = {
         path.name: path.resolve()
@@ -73,9 +73,9 @@ def resolve(root: Path, changed: set[str] | None, environments: list[str]) -> di
     }
     validate = set(affected)
     plans = []
-    for environment in environments:
+    for environment in scopes:
         configuration_scope = registered[environment]["configuration_scope"] if environment != "tenant" else environment
-        directory = f"environments/{configuration_scope}"
+        directory = f"scopes/{configuration_scope}"
         config_path = f"{directory}/{'00-global.yaml' if environment == 'tenant' else '00-global.yaml'}"
         config = load_config(root / directory)
         if config.get("global", {}).get("environment") != configuration_scope:
@@ -84,8 +84,9 @@ def resolve(root: Path, changed: set[str] | None, environments: list[str]) -> di
             # Subscription domains are selected by domain-matrix.sh.
             continue
         stack_sources = {
-            "00-tenant": ("environments", "tenant", "00-tenant"),
-            "01-intune": ("environments", "tenant", "01-intune"),
+            "identity": ("scopes", "tenant", "identity"),
+            "security": ("scopes", "tenant", "security"),
+            "endpoint": ("scopes", "tenant", "endpoint"),
         }
         if not isinstance(config.get("stacks"), dict):
             raise ValueError(f"{config_path}: expected a stacks mapping")
@@ -135,7 +136,7 @@ def resolve(root: Path, changed: set[str] | None, environments: list[str]) -> di
         ],
         "plans": plans,
         **{environment: [plan for plan in plans if plan["environment"] == environment]
-           for environment in environments},
+           for environment in scopes},
     }
 
 
@@ -143,7 +144,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Resolve Terraform CI/CD matrices.")
     parser.add_argument("--base", help="Base revision; omit for all enabled deployments")
     parser.add_argument("--output", type=Path, help="Append GitHub Actions outputs to this file")
-    parser.add_argument("--environments", nargs="+", required=True)
+    parser.add_argument("--scopes", nargs="+", required=True)
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
     changed = None
@@ -157,7 +158,7 @@ def main() -> None:
             cwd=root,
         )
         changed = set(diff.decode("utf-8").split("\0")) - {""}
-    matrices = resolve(root, changed, args.environments)
+    matrices = resolve(root, changed, args.scopes)
     if args.output:
         with args.output.open("a", encoding="utf-8") as file:
             for name, matrix in matrices.items():
@@ -168,3 +169,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

@@ -386,7 +386,7 @@ for reviewer in "${PROD_REVIEWERS[@]}"; do REVIEWER_ARGS+=(-u "$reviewer"); done
 repository_info=$(gh api "repos/${GITHUB_ORG}/${GITHUB_REPO}")
 repository_id=$(jq -er '.id | select(type == "number" and . > 0) | tostring' <<<"$repository_info")
 repository_owner_id=$(jq -er '.owner.id | select(type == "number" and . > 0) | tostring' <<<"$repository_info")
-tenant_values_file="${CONFIG_VALUES_TENANT_FILE:-${REPO_ROOT}/config-values/tenant.yaml}"
+tenant_values_file="${CONFIG_VALUES_TENANT_FILE:-${REPO_ROOT}/values/tenant.yaml}"
 for ((index=1; index<=$#; index++)); do
   if [[ "${!index}" == --values-file ]]; then
     index=$((index+1)); [[ $index -le $# ]] || exit 2
@@ -396,28 +396,28 @@ done
 values_scope=$(jq -er '.values_scope' <<<"$environment_config")
 values_key="${values_scope^^}"; values_key="${values_key//-/_}"
 values_variable="CONFIG_VALUES_${values_key}_FILE"
-workload_values_file="${!values_variable:-${REPO_ROOT}/config-values/${values_scope}.yaml}"
+workload_values_file="${!values_variable:-${REPO_ROOT}/values/${values_scope}.yaml}"
 [[ -f "$tenant_values_file" && -f "$workload_values_file" ]] || { echo "Missing local values file." >&2; exit 1; }
 plan_environment=$(python "${REPO_ROOT}/scripts/deployment_contract.py" workflow-environment "$BOOTSTRAP_SCOPE" plan)
 apply_environment=$(python "${REPO_ROOT}/scripts/deployment_contract.py" workflow-environment "$BOOTSTRAP_SCOPE" apply)
 provision_environment=$(python "${REPO_ROOT}/scripts/deployment_contract.py" rg-provisioner-environment "$BOOTSTRAP_SCOPE")
-mapfile -t bootstrap_environments < <(printf '%s\n' "$plan_environment" "$apply_environment" "$provision_environment" | sort -u)
-for environment in "${bootstrap_environments[@]}"; do
+mapfile -t bootstrap_scopes < <(printf '%s\n' "$plan_environment" "$apply_environment" "$provision_environment" | sort -u)
+for environment in "${bootstrap_scopes[@]}"; do
   gh secret set CONFIG_VALUES_TENANT --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" < "$tenant_values_file"
   gh secret set "CONFIG_VALUES_${values_key}" --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" < "$workload_values_file"
 done
-mapfile -t deployment_environments < <(printf '%s\n' "$plan_environment" "$apply_environment" | sort -u)
+mapfile -t deployment_scopes < <(printf '%s\n' "$plan_environment" "$apply_environment" | sort -u)
 missing_keys=0
-for environment in "${deployment_environments[@]}"; do
+for environment in "${deployment_scopes[@]}"; do
   names=$(gh secret list --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" --json name)
   if ! jq -e 'any(.[]; .name == "TF_PLAN_ENCRYPTION_KEY")' <<<"$names" >/dev/null; then missing_keys=$((missing_keys+1)); fi
   gh variable set DEPLOYMENT_REPOSITORY_ID --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" --body "$repository_id"
   gh variable set DEPLOYMENT_REPOSITORY_OWNER_ID --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" --body "$repository_owner_id"
 done
 if [[ "$missing_keys" -gt 0 ]]; then
-  [[ "$missing_keys" -eq "${#deployment_environments[@]}" ]] || { echo "Plan encryption key must be shared between plan and apply environments." >&2; exit 1; }
+  [[ "$missing_keys" -eq "${#deployment_scopes[@]}" ]] || { echo "Plan encryption key must be shared between plan and apply scopes." >&2; exit 1; }
   plan_key=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')
-  for environment in "${deployment_environments[@]}"; do
+  for environment in "${deployment_scopes[@]}"; do
     printf '%s' "$plan_key" | gh secret set TF_PLAN_ENCRYPTION_KEY --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment"
   done
   unset plan_key

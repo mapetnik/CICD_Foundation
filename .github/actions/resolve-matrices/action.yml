@@ -4,8 +4,8 @@ inputs:
   base:
     description: Base commit SHA; omit to enumerate all enabled deployments
     default: ""
-  environments:
-    description: Space-separated list of configured OIDC environments
+  scopes:
+    description: Space-separated list of configured OIDC scopes
     default: tenant
 outputs:
   stacks:
@@ -31,8 +31,8 @@ runs:
     - id: resolve
       env:
         BASE: ${{ inputs.base }}
-        ENVIRONMENTS: ${{ inputs.environments }}
+        ENVIRONMENTS: ${{ inputs.scopes }}
       run: |
-        read -r -a environments <<< "$ENVIRONMENTS"
-        python scripts/resolve-matrices.py --base "$BASE" --environments "${environments[@]}" --output "$GITHUB_OUTPUT"
+        read -r -a scopes <<< "$ENVIRONMENTS"
+        python scripts/resolve-matrices.py --base "$BASE" --scopes "${scopes[@]}" --output "$GITHUB_OUTPUT"
       shell: bash

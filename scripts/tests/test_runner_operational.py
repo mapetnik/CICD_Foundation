@@ -12,7 +12,7 @@ from urllib.error import HTTPError
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-sys.path.insert(0, str(ROOT / "modules/03-platform/github-vmss-runners/runtime"))
+sys.path.insert(0, str(ROOT / "modules/platform/github-vmss-runners/runtime"))
 from control import scale_from_jobs
 from github_api import InstallationToken
 from runner_lifecycle import receive_webhook

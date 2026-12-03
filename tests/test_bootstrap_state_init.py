@@ -145,7 +145,7 @@ bash "$MOCK_MAIN" --scope "$MOCK_SCOPE" ${MOCK_PREPARE---prepare-authorization} 
         self.assertEqual(len(calls), 20)
         self.assertEqual(len({state["lineage"] for state in states}), 10)
         self.assertTrue(all(state["version"] == 4 and state["resources"] == [] for state in states))
-        self.assertEqual(targets[0][2]["key"], "00-tenant-identity-sec.tfstate")
+        self.assertEqual(targets[0][2]["key"], "identity-identity-sec.tfstate")
         self.assertEqual(targets[-1][2]["key"], "greenfield/w365.tfstate")
 
     def test_invalid_or_duplicate_binding_stops_before_blob_access(self):
@@ -226,8 +226,8 @@ bash bootstrap/03-setup-github-repo.sh --test-only --role-identities-only -o org
         result = subprocess.run([os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe"), "-c", shell],
                                 cwd=root, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("environments/test-rg-provisioner", result.stderr)
-        self.assertNotIn("environments/prod", result.stderr)
+        self.assertIn("scopes/test-rg-provisioner", result.stderr)
+        self.assertNotIn("scopes/prod", result.stderr)
         self.assertNotIn("AZURE_PROD", result.stderr)
         self.assertNotIn("branches/main/protection", result.stderr)
 
@@ -257,8 +257,8 @@ bash bootstrap/03-setup-github-repo.sh --scope qa --role-identities-only -o org 
         env["REVIEWER_ARGS"] = "-u reviewer"
         result = subprocess.run([bash, "-c", shell], cwd=root, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("environments/qa-rg-provisioner", result.stderr)
-        self.assertNotIn("environments/prod", result.stderr)
+        self.assertIn("scopes/qa-rg-provisioner", result.stderr)
+        self.assertNotIn("scopes/prod", result.stderr)
 
     def test_terraform_195_reads_all_generated_states(self):
         executable = os.environ.get("TERRAFORM_195", "terraform")

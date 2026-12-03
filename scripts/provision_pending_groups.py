@@ -70,7 +70,7 @@ def execute_configured(scope, config, tenant, identities, approvals, context, *,
                        admin_directory, authorization_evidence, admin_invoke=subprocess.run, terraform_invoke=subprocess.run,
                        read_snapshot=None, verify_backend=None):
     """Instantiate both concrete adapters with separately authenticated contexts."""
-    if scope not in environment_registry()["environments"] or config["global"]["environment"] != scope:
+    if scope not in environment_registry()["scopes"] or config["global"]["environment"] != scope:
         raise ValueError("Unexpected scope configuration")
     if not authorization_evidence:
         raise ValueError("Independent authorization evidence is required")

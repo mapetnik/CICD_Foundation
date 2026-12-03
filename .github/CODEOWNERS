@@ -9,8 +9,8 @@
 /modules/                               @your-org/platform-team
 
 # Security-sensitive modules get an additional required review from the security team
-/modules/00-tenant/sec-conditional-access/      @your-org/platform-team @your-org/security-team
-/modules/01-intune/ep-intune-policies/          @your-org/platform-team @your-org/modern-workplace-team
+/modules/identity/sec-conditional-access/      @your-org/platform-team @your-org/security-team
+/modules/endpoint/ep-intune-policies/          @your-org/platform-team @your-org/modern-workplace-team
 
 # CI/CD pipeline and linting/security configuration
 /.github/                               @your-org/platform-team
@@ -24,17 +24,17 @@
 # Stack-specific owners (plug-and-play kit - see docs/architecture-guide.md).
 # Every stack is an independent deployment with its own state, so teams can own
 # just their puzzle piece without needing sign-off from unrelated teams.
-/stacks/00-tenant/         @your-org/security-team
-/stacks/01-intune/          @your-org/modern-workplace-team
-/stacks/02-network/                       @your-org/network-team
-/stacks/04-avd/                           @your-org/modern-workplace-team
-/stacks/05-w365/                          @your-org/modern-workplace-team
+/stacks/identity/         @your-org/security-team
+/stacks/endpoint/          @your-org/modern-workplace-team
+/stacks/network/                       @your-org/network-team
+/stacks/avd/                           @your-org/modern-workplace-team
+/stacks/w365/                          @your-org/modern-workplace-team
 
 # Single Source of Truth config - the tenant folder touches identity/Intune settings,
 # test and prod parameter folders touch subscription-scoped settings; both warrant platform review.
-/environments/                          @your-org/platform-team
+/scopes/                          @your-org/platform-team
 
 # Documentation
 /docs/                                  @your-org/platform-team
 
-/stacks/03-platform/                  @your-org/platform-team
+/stacks/platform/                  @your-org/platform-team

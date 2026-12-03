@@ -19,10 +19,10 @@ were preserved. The collection manifest was unchanged.
 
 | Field | Classification | Source and configuration path |
 | --- | --- | --- |
-| Tenant identifier reference | RESOLVED_FROM_REPOSITORY | environments/tenant/00-global.yaml global.tenant_id and tenant.tenant_id. environments/test/00-global.yaml and environments/prod/00-global.yaml global.tenant_id reference the same __TENANT_ID__ token |
+| Tenant identifier reference | RESOLVED_FROM_REPOSITORY | scopes/tenant/00-global.yaml global.tenant_id and tenant.tenant_id. scopes/test/00-global.yaml and scopes/prod/00-global.yaml global.tenant_id reference the same __TENANT_ID__ token |
 | Tenant ID | RESOLVED FROM OPERATOR AND LOCAL PROFILE | Operator-provided tenant UUID and matching Azure subscription profile entries. The actual scope files are still missing |
-| Test and production subscription assignment | OPERATOR_CONFIRMED | environments/{test,prod}/00-global.yaml global.subscription_id references __TEST_SUBSCRIPTION_ID__ or __PROD_SUBSCRIPTION_ID__. The operator confirmed the mapping separately. The placeholders still require approved runtime values |
-| Resource group, Storage Account and container | REQUIRES_OPERATOR_INPUT | environments/{test,prod}/00-global.yaml global.state_backend.resource_group_name, storage_account_name and container_name |
+| Test and production subscription assignment | OPERATOR_CONFIRMED | scopes/{test,prod}/00-global.yaml global.subscription_id references __TEST_SUBSCRIPTION_ID__ or __PROD_SUBSCRIPTION_ID__. The operator confirmed the mapping separately. The placeholders still require approved runtime values |
+| Resource group, Storage Account and container | REQUIRES_OPERATOR_INPUT | scopes/{test,prod}/00-global.yaml global.state_backend.resource_group_name, storage_account_name and container_name |
 | Tenant State storage scope | RESOLVED_FROM_REPOSITORY | scripts/deployment_contract.py binding(scope, stack) maps both tenant roots to prod Storage. scripts/state_security_evidence.py inventory uses that storage scope for coordinates |
 | Ten State keys | RESOLVED_FROM_REPOSITORY | scripts/deployment_contract.py binding(scope, stack), confirmed against security/evidence/state-target-inventory.json targets[*].backend.key and security/evidence/azure-collection-manifest.json targets[*].backend.key |
 | Network coordination and possible dependencies | RESOLVED_FROM_REPOSITORY | scripts/state_fingerprint.py dependency_keys and scripts/state_security_evidence.py inventory. Platform Ops and AVD can use the same-scope Network key. The catalog records exact network_cohort and state_lock values |
@@ -41,7 +41,7 @@ were preserved. The collection manifest was unchanged.
 No competing authoritative values were found. None of these fields was
 classified CONFLICTING_VALUES in the current repository. Placeholder or
 missing values were not treated as conflicts or accepted as actual IDs.
-config-values/README.md and .github/actions/inject-scope-values/action.yml
+values/README.md and .github/actions/inject-scope-values/action.yml
 describe deployment inputs and secret references. They supply no resolved
 values for this local collection. Terraform provider and remote-state
 configuration consumes the merged values and does not create a second
@@ -51,16 +51,16 @@ authoritative inventory.
 
 | Binding | Key | Storage scope |
 | --- | --- | --- |
-| tenant/00-tenant | 00-tenant-identity-sec.tfstate | prod |
-| tenant/01-intune | 01-tenant-intune-mgmt.tfstate | prod |
-| test/02-network | greenfield/test/network.tfstate | test |
-| test/03-platform | greenfield/test/platform-ops.tfstate | test |
-| test/04-avd | greenfield/test/avd.tfstate | test |
-| test/05-w365 | greenfield/test/w365.tfstate | test |
-| prod/02-network | greenfield/network.tfstate | prod |
-| prod/03-platform | greenfield/platform-ops.tfstate | prod |
-| prod/04-avd | greenfield/avd.tfstate | prod |
-| prod/05-w365 | greenfield/w365.tfstate | prod |
+| tenant/identity | identity-identity-sec.tfstate | prod |
+| tenant/endpoint | 01-tenant-intune-mgmt.tfstate | prod |
+| test/network | greenfield/test/network.tfstate | test |
+| test/platform | greenfield/test/platform-ops.tfstate | test |
+| test/avd | greenfield/test/avd.tfstate | test |
+| test/w365 | greenfield/test/w365.tfstate | test |
+| prod/network | greenfield/network.tfstate | prod |
+| prod/platform | greenfield/platform-ops.tfstate | prod |
+| prod/avd | greenfield/avd.tfstate | prod |
+| prod/w365 | greenfield/w365.tfstate | prod |
 
 ## Operator-provided Azure identifiers
 
@@ -95,7 +95,7 @@ python scripts/azure_collector_preflight.py
 
 The preflight first checks the repository's ten bindings and the
 approved operation catalog. It reads real canonical scope files from
-config-values when present. APPROVED_VALUES_DIRECTORY selects an
+values when present. APPROVED_VALUES_DIRECTORY selects an
 explicit approved local directory. CONFIG_VALUES_TENANT_FILE,
 CONFIG_VALUES_TEST_FILE and CONFIG_VALUES_PROD_FILE can select the three
 files individually. The existing loader rejects empty examples and
@@ -235,12 +235,12 @@ configured paths.
 
 | Scope | Confirmed subscription | Authoritative binding path |
 | --- | --- | --- |
-| test | UNKNOWN | environments/test/00-global.yaml global.subscription_id references config-values/test.yaml values.__TEST_SUBSCRIPTION_ID__ |
-| prod | UNKNOWN | environments/prod/00-global.yaml global.subscription_id references config-values/prod.yaml values.__PROD_SUBSCRIPTION_ID__ |
+| test | UNKNOWN | scopes/test/00-global.yaml global.subscription_id references values/test.yaml values.__TEST_SUBSCRIPTION_ID__ |
+| prod | UNKNOWN | scopes/prod/00-global.yaml global.subscription_id references values/prod.yaml values.__PROD_SUBSCRIPTION_ID__ |
 | tenant | Uses prod Storage by contract. Actual subscription UNKNOWN | scripts/deployment_contract.py binding and scripts/state_security_evidence.py inventory resolve coordinates from the prod scope |
 
 For each scope the resource group, Storage account and container are
-under environments/{test,prod}/00-global.yaml global.state_backend.
+under scopes/{test,prod}/00-global.yaml global.state_backend.
 The approved local values files provide the actual values for those
 placeholders. Stack backend declarations pin key and auth parameters.
 Resolved coordinates are supplied by scripts/secure_rollout.py context,
@@ -310,16 +310,16 @@ the evidence available before that confirmation.
 
 | Binding | Exact existing backend key | Uses confirmed subscription |
 | --- | --- | --- |
-| tenant/00-tenant | 00-tenant-identity-sec.tfstate | PROD |
-| tenant/01-intune | 01-tenant-intune-mgmt.tfstate | PROD |
-| test/02-network | greenfield/test/network.tfstate | TEST |
-| test/03-platform | greenfield/test/platform-ops.tfstate | TEST |
-| test/04-avd | greenfield/test/avd.tfstate | TEST |
-| test/05-w365 | greenfield/test/w365.tfstate | TEST |
-| prod/02-network | greenfield/network.tfstate | PROD |
-| prod/03-platform | greenfield/platform-ops.tfstate | PROD |
-| prod/04-avd | greenfield/avd.tfstate | PROD |
-| prod/05-w365 | greenfield/w365.tfstate | PROD |
+| tenant/identity | identity-identity-sec.tfstate | PROD |
+| tenant/endpoint | 01-tenant-intune-mgmt.tfstate | PROD |
+| test/network | greenfield/test/network.tfstate | TEST |
+| test/platform | greenfield/test/platform-ops.tfstate | TEST |
+| test/avd | greenfield/test/avd.tfstate | TEST |
+| test/w365 | greenfield/test/w365.tfstate | TEST |
+| prod/network | greenfield/network.tfstate | PROD |
+| prod/platform | greenfield/platform-ops.tfstate | PROD |
+| prod/avd | greenfield/avd.tfstate | PROD |
+| prod/w365 | greenfield/w365.tfstate | PROD |
 
 All ten rows match the existing inventory, canonical binding function,
 and pinned 33-GET catalog. This validates subscription routing and key
@@ -389,8 +389,8 @@ reports only account names returned by ARM.
 
 | Storage scope | Resource group | Storage Account | Container | Exact source | Confidence |
 | --- | --- | --- | --- | --- | --- |
-| TEST | rg-tfstate-shared-test | sttfstatecicdfoundationtest | tfstate | 72a911d:environments/test/00-global.yaml lines 15-17, global.state_backend | High confidence in historical configuration. Current assignment unverified |
-| PROD | rg-tfstate-shared | sttfstatecicdfoundation | tfstate | 72a911d:environments/prod/00-global.yaml lines 15-17, global.state_backend | High confidence in historical configuration. Current assignment unverified |
+| TEST | rg-tfstate-shared-test | sttfstatecicdfoundationtest | tfstate | 72a911d:scopes/test/00-global.yaml lines 15-17, global.state_backend | High confidence in historical configuration. Current assignment unverified |
+| PROD | rg-tfstate-shared | sttfstatecicdfoundation | tfstate | 72a911d:scopes/prod/00-global.yaml lines 15-17, global.state_backend | High confidence in historical configuration. Current assignment unverified |
 
 Both historical files have a subscription placeholder at line 6.
 Neither tuple establishes a connection to the currently confirmed
@@ -401,11 +401,11 @@ use placeholders for all three fields.
 
 | Source inspected | Observation and confidence |
 | --- | --- |
-| stacks/00-tenant/backend.tf and stacks/01-intune/backend.tf plus main.tf of Network, Platform Ops, AVD and W365 | Each root declares a partial AzureRM backend. Exact keys are unchanged. The roots supply no authoritative account, group or container |
-| stacks/03-platform/github-runners.tf lines 20-26 and stacks/04-avd/fslogix.tf lines 15-21 | Remote Network references use resolved backend settings. Separate FSLogix workload references in AVD and W365 are not State Storage |
+| stacks/identity/backend.tf and stacks/endpoint/backend.tf plus main.tf of Network, Platform Ops, AVD and W365 | Each root declares a partial AzureRM backend. Exact keys are unchanged. The roots supply no authoritative account, group or container |
+| stacks/platform/github-runners.tf lines 20-26 and stacks/avd/fslogix.tf lines 15-21 | Remote Network references use resolved backend settings. Separate FSLogix workload references in AVD and W365 are not State Storage |
 | scripts/generate-backend-config.sh lines 38-48 and scripts/secure_rollout.py lines 121-125 | Resolve global.state_backend plus subscription from the authorized scope values. Tenant uses the PROD scope |
 | bootstrap/01-setup-azure-backend.sh and scripts/bootstrap-azure-backend.sh lines 37-39 | Provisioning entry and values-based lookups, no verified current coordinates |
-| config-values/{tenant,test,prod}.yaml, environments/{tenant,test,prod}.backend.hcl, six stack-local backend metadata cache paths | No resolved source file or CLI backend metadata cache found. Only scope examples are present and no scope-values or Terraform data-directory override was configured |
+| values/{tenant,test,prod}.yaml, scopes/{tenant,test,prod}.backend.hcl, six stack-local backend metadata cache paths | No resolved source file or CLI backend metadata cache found. Only scope examples are present and no scope-values or Terraform data-directory override was configured |
 | Local Azure CLI azureProfile.json, subscriptions entries for both confirmed UUIDs | Both entries match the confirmed tenant. The cached subscription metadata contains no Resource Group, Storage Account or container fields |
 | docs/deployment-guide.md lines 72 and 228-229, PLAN/APPLY workflows and scope-value injection | Describe the scope-based backend and value input references. These sources do not expose actual settings |
 

@@ -3,7 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
-registry=$(python scripts/deployment_contract.py environments)
+registry=$(python scripts/deployment_contract.py scopes)
 mapfile -t workload_scopes < <(jq -er '.[]' <<<"$registry")
 for index in "${!workload_scopes[@]}"; do workload_scopes[$index]="${workload_scopes[$index]%$'\r'}"; done
 scopes=(tenant "${workload_scopes[@]}")
@@ -22,14 +22,14 @@ if [[ $# -gt 0 ]]; then
   scope_args=(--require-values "${values_args[@]}")
 fi
 python scripts/scope_values.py --security-gate
-lint_dirs=(environments/tenant)
+lint_dirs=(scopes/tenant)
 for env in "${workload_scopes[@]}"; do
   config_scope=$(python scripts/deployment_contract.py environment "$env" | jq -er '.configuration_scope')
-  lint_dirs+=("environments/$config_scope")
+  lint_dirs+=("scopes/$config_scope")
 done
 python -X utf8 -c 'from yamllint.cli import run; run()' -d '{rules: {key-duplicates: enable, indentation: {spaces: 2, indent-sequences: true}}}' "${lint_dirs[@]}"
 
-python scripts/environment_config.py environments/tenant/00-global.yaml | jq -e '
+python scripts/environment_config.py scopes/global.yaml scopes/tenant/env.yaml | jq -e '
   keys == ["global", "tenant"] and (.global.environment == "tenant") and
   (.tenant | type == "object") and
   (.tenant.naming_standards.region_short_codes |
@@ -43,7 +43,7 @@ for env in "${scopes[@]}"; do
   python -X utf8 scripts/validate-environment-templates.py --resolved-stdin <<<"$document"
   if [[ "$env" == tenant ]]; then
     jq -e '
-      .stacks | keys == ["tenant_identity_sec", "tenant_intune_mgmt"] and
+      .stacks | keys == ["endpoint", "identity", "security"] and
         all(.[]; type == "object" and (.enabled | type == "boolean"))
     ' <<<"$document" >/dev/null
     continue
@@ -140,6 +140,6 @@ for env in "${scopes[@]}"; do
         ([.. | strings | select(test("^__[A-Z_]+__$"))] | length == 0) and
         ((.assignment_group_ids // []) | type == "array" and all(.[]; type == "string" and test("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")))
       ))))
-  ' <<<"$document" >/dev/null || { echo "ERROR: invalid domain configuration in environments/$env" >&2; exit 1; }
+  ' <<<"$document" >/dev/null || { echo "ERROR: invalid domain configuration in scopes/$env" >&2; exit 1; }
   jq -se -f scripts/runner-topology.jq <<<"$document" >/dev/null
 done

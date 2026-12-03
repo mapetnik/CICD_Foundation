@@ -10,22 +10,28 @@ import sys
 
 TERRAFORM_VERSION = "1.9.5"
 STACKS = (
-    "00-tenant", "01-intune", "02-network",
-    "03-platform", "04-avd", "05-w365",
+    "identity", "security", "endpoint", "network",
+    "platform", "services", "avd", "w365",
 )
 STATE_KEYS = {
-    "00-tenant": "00-tenant-identity-sec.tfstate",
-    "01-intune": "01-tenant-intune-mgmt.tfstate",
-    "02-network": "network.tfstate",
-    "03-platform": "platform-ops.tfstate",
-    "04-avd": "avd.tfstate",
-    "05-w365": "w365.tfstate",
+    "identity": "identity.tfstate",
+    "security": "security.tfstate",
+    "endpoint": "endpoint.tfstate",
+    "network": "network.tfstate",
+    "platform": "platform.tfstate",
+    "services": "services.tfstate",
+    "avd": "avd.tfstate",
+    "w365": "w365.tfstate",
 }
 DOMAIN_STACKS = {
-    "network": "02-network",
-    "platform-ops": "03-platform",
-    "avd": "04-avd",
-    "w365": "05-w365",
+    "identity": "identity",
+    "security": "security",
+    "endpoint": "endpoint",
+    "network": "network",
+    "platform": "platform",
+    "services": "services",
+    "avd": "avd",
+    "w365": "w365",
 }
 
 
@@ -33,18 +39,18 @@ def environment_registry(path=None):
     from environment_config import EnvironmentLoader
     import yaml
 
-    path = path or Path(__file__).resolve().parents[1] / "environments" / "registry.yml"
+    path = path or Path(__file__).resolve().parents[1] / "scopes" / "registry.yml"
     with path.open(encoding="ascii") as stream:
         registry = yaml.load(stream, Loader=EnvironmentLoader)
-    if not isinstance(registry, dict) or set(registry) != {"schema_version", "tenant_backend", "environments"} or type(registry["schema_version"]) is not int or registry["schema_version"] != 1:
+    if not isinstance(registry, dict) or set(registry) != {"schema_version", "tenant_backend", "domains", "bindings", "scopes"} or type(registry["schema_version"]) is not int or registry["schema_version"] != 1:
         raise ValueError("Invalid environment registry")
-    environments = registry["environments"]
-    if not isinstance(environments, dict) or not environments:
+    scopes = registry["scopes"]
+    if not isinstance(scopes, dict) or not scopes:
         raise ValueError("Environment registry is empty")
     fields = {"enabled", "security_profile", "allow_self_review", "state_writer_queue", "state_prefix", "values_scope", "configuration_scope", "identity_prefix",
               "github_plan_environment", "github_apply_environment", "github_rg_provisioner_environment"}
     prefixes, identity_prefixes, github_owners = set(), set(), {}
-    for name, config in environments.items():
+    for name, config in scopes.items():
         if (not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", name) or name == "tenant"
                 or not isinstance(config, dict) or set(config) != fields or type(config["enabled"]) is not bool
                 or type(config["allow_self_review"]) is not bool
@@ -63,28 +69,40 @@ def environment_registry(path=None):
         identity_prefixes.add(config["identity_prefix"])
         for key in ("github_plan_environment", "github_apply_environment", "github_rg_provisioner_environment"):
             if github_owners.setdefault(config[key], name) != name:
-                raise ValueError("GitHub environments cannot be shared across workload scopes")
+                raise ValueError("GitHub scopes cannot be shared across workload scopes")
         if config["security_profile"] == "production" and config["github_plan_environment"] == config["github_apply_environment"]:
-            raise ValueError("Production plan and apply environments must be distinct")
-    if registry["tenant_backend"] not in environments or not environments[registry["tenant_backend"]]["enabled"]:
+            raise ValueError("Production plan and apply scopes must be distinct")
+    if registry["tenant_backend"] not in scopes or not scopes[registry["tenant_backend"]]["enabled"]:
         raise ValueError("Invalid tenant backend environment")
     # Existing backend keys are immutable; changing these mappings requires a migration.
     if (registry["tenant_backend"] != "prod" or
-            any(name not in environments or environments[name]["state_prefix"] != prefix
+            any(name not in scopes or scopes[name]["state_prefix"] != prefix
                 for name, prefix in (("test", "greenfield/test"), ("prod", "greenfield")))):
         raise ValueError("Existing State bindings cannot be changed")
-    if environments["prod"]["security_profile"] != "production":
+    if scopes["prod"]["security_profile"] != "production":
         raise ValueError("Existing production security profile cannot be downgraded")
+    if registry["domains"] != list(STACKS):
+        raise ValueError("Registry domains do not match the canonical roots")
+    expected_bindings = {
+        "tenant": {name: STATE_KEYS[name] for name in STACKS[:3]},
+        **{
+            name: {
+                domain: f"{entry['state_prefix']}/{STATE_KEYS[domain]}"
+                for domain in STACKS[3:]
+            }
+            for name, entry in scopes.items() if entry["enabled"]
+        },
+    }
+    if registry["bindings"] != expected_bindings:
+        raise ValueError("Registry contains invalid baseline bindings")
     return registry
 
 
 def binding(scope, stack):
     registry = environment_registry()
-    if stack in STACKS[:2] and scope == "tenant":
-        return registry["tenant_backend"], STATE_KEYS[stack]
-    config = registry["environments"].get(scope)
-    if stack in STACKS[2:] and config and config["enabled"]:
-        return scope, f"{config['state_prefix']}/{STATE_KEYS[stack]}"
+    key = registry["bindings"].get(scope, {}).get(stack)
+    if key is not None:
+        return registry["tenant_backend"] if scope == "tenant" else scope, key
     raise ValueError("Unsupported scope and stack binding")
 
 
@@ -93,14 +111,14 @@ def workflow_environment(scope, role):
         raise ValueError("Unsupported workflow role")
     if scope == "tenant":
         return "tenant"
-    entry = environment_registry()["environments"].get(scope)
+    entry = environment_registry()["scopes"].get(scope)
     if not entry or not entry["enabled"]:
         raise ValueError("Unknown or disabled environment")
     return entry[f"github_{role}_environment"]
 
 
 def rg_provisioner_environment(scope):
-    entry = environment_registry()["environments"].get(scope)
+    entry = environment_registry()["scopes"].get(scope)
     if not entry or not entry["enabled"]:
         raise ValueError("Unknown or disabled environment")
     return entry["github_rg_provisioner_environment"]
@@ -116,7 +134,7 @@ def stack_for_domain(domain):
 def storage_scope(scope):
     if scope == "tenant":
         return environment_registry()["tenant_backend"]
-    entry = environment_registry()["environments"].get(scope)
+    entry = environment_registry()["scopes"].get(scope)
     if entry and entry["enabled"]:
         return scope
     raise ValueError("Unknown or disabled environment")
@@ -136,7 +154,7 @@ def main():
     lookup = commands.add_parser("binding")
     lookup.add_argument("scope")
     lookup.add_argument("stack")
-    commands.add_parser("environments")
+    commands.add_parser("scopes")
     environment = commands.add_parser("environment")
     environment.add_argument("scope")
     workflow = commands.add_parser("workflow-environment")
@@ -155,11 +173,11 @@ def main():
         if args.command == "registry":
             print(json.dumps(environment_registry()))
             return 0
-        if args.command == "environments":
-            print(json.dumps([name for name, config in environment_registry()["environments"].items() if config["enabled"]]))
+        if args.command == "scopes":
+            print(json.dumps([name for name, config in environment_registry()["scopes"].items() if config["enabled"]]))
             return 0
         if args.command == "environment":
-            config = environment_registry()["environments"].get(args.scope)
+            config = environment_registry()["scopes"].get(args.scope)
             if not config or not config["enabled"]:
                 raise ValueError("Unknown or disabled environment")
             print(json.dumps(config))

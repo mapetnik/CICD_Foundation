@@ -132,7 +132,7 @@ def prepare(config, root=ROOT):
     require_fields(config["collector"], {"tenant_id", "object_id"}, "collector")
     examples = EXAMPLE_UUIDS | {
         match.lower() for scope in SCOPES
-        for match in re.findall(UUID, (root / "config-values" / f"{scope}.yaml.example").read_text(encoding="ascii"))
+        for match in re.findall(UUID, (root / "values" / f"{scope}.yaml.example").read_text(encoding="ascii"))
     }
     tenant = uuid(config["collector"]["tenant_id"], "collector.tenant_id", examples)
     group = uuid(config["management_root_group_id"], "management_root_group_id", examples)
@@ -235,7 +235,7 @@ def resolve_local(approved, root=ROOT, env=None):
     """Use exact local paths and explicitly scoped inputs; never use CLI caches for approval."""
     env = os.environ if env is None else env
     configured = env.get("APPROVED_VALUES_DIRECTORY")
-    default = Path(configured) if configured else root / "config-values"
+    default = Path(configured) if configured else root / "values"
     paths = {scope: env.get(f"CONFIG_VALUES_{scope.upper()}_FILE") or str(default / f"{scope}.yaml")
              for scope in SCOPES}
     missing = [f"approved {scope}.yaml" for scope, path in paths.items() if not Path(path).is_file()]

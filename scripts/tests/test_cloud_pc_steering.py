@@ -16,7 +16,7 @@ TWO = "00000000-0000-0000-0000-000000000002"
 class CloudPcSteeringTest(unittest.TestCase):
     def test_templates_have_both_personas_and_are_dormant(self):
         for scope in ("test", "prod"):
-            config = load_config(ROOT / f"environments/{scope}/05-w365")["w365"]
+            config = load_config(ROOT / f"scopes/{scope}/w365")["w365"]
             VALID["validate"](config, {})
             for kind in VALID["KINDS"]:
                 self.assertEqual(set(config[kind]), {"westeurope", "northeurope"})
@@ -45,7 +45,7 @@ class CloudPcSteeringTest(unittest.TestCase):
                                        lambda _: {"same-user"})
 
     def test_host_flags_and_restore_frequencies_are_enforced(self):
-        config = load_config(ROOT / "environments/test/05-w365")["w365"]
+        config = load_config(ROOT / "scopes/test/w365")["w365"]
         for flag in VALID["HARDENING"]:
             with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, "Host configuration requires"):
                 VALID["validate_host"](config["host_configuration"] | {flag: False})

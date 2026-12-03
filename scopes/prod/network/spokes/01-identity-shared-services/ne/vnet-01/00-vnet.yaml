@@ -1,0 +1,44 @@
+# ==============================================================================
+# === PROD - NETWORK / NORTH EUROPE IDENTITY VNET (STACK: network)        ===
+# === Purpose: Defines the VNet and subnet bindings.                         ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. NORTH EUROPE IDENTITY VNET                                          ---
+# ------------------------------------------------------------------------------
+network:
+  spokes:
+    northeurope:
+      spoke-1:
+        enabled: false # Resource switch | Options: false, true
+        hub_ref: hub-1 # Or use northeurope.hub-1 for an explicit region. | Options: hub-1 or a region-qualified key such as northeurope.hub-1
+        address_space: ["10.100.2.0/24"] # VNet range | Options: 10.100.2.0/24
+        subnets:
+          ne-prod-snet-identity:
+            address_prefixes: ["10.100.2.0/27"] # Subnet range | Options: 10.100.2.0/27
+            nsg_ref: nsg-identity # Regional NSG | Options: nsg-identity
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          ne-prod-snet-frontend:
+            address_prefixes: ["10.100.2.32/27"] # Subnet range | Options: 10.100.2.32/27
+            nsg_ref: nsg-frontend # Regional NSG | Options: nsg-frontend
+            route_table_ref: route-spoke1-to-any # Regional route table | Options: route-spoke1-to-any
+          ne-prod-snet-applayer:
+            address_prefixes: ["10.100.2.96/27"] # Subnet range | Options: 10.100.2.96/27
+            nsg_ref: nsg-applayer # Regional NSG | Options: nsg-applayer
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          ne-prod-snet-backend:
+            address_prefixes: ["10.100.2.128/27"] # Subnet range | Options: 10.100.2.128/27
+            nsg_ref: nsg-backend # Regional NSG | Options: nsg-backend
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          ne-prod-snet-endpoints:
+            address_prefixes: ["10.100.2.160/27"] # Subnet range | Options: 10.100.2.160/27
+            nsg_ref: nsg-endpoints # Regional NSG | Options: nsg-endpoints
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          ne-prod-snet-runners:
+            address_prefixes: ["10.100.2.192/27"] # Subnet range | Options: 10.100.2.192/27
+            nsg_ref: nsg-runners # Regional NSG | Options: nsg-runners
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          ne-prod-snet-storage-pe:
+            address_prefixes: ["10.100.2.224/27"] # Subnet range | Options: 10.100.2.224/27
+            nsg_ref: nsg-endpoints # Regional NSG | Options: nsg-endpoints
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet

@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "modules/03-platform/github-vmss-runners/runtime"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "modules/platform/github-vmss-runners/runtime"))
 
 from control import bootstrap_runner, reconcile_receipt, scale_from_jobs
 from pool_state import PoolState

@@ -94,8 +94,8 @@ class SecureRolloutTest(unittest.TestCase):
         self.assertEqual((first["lineage"], first["serial"]), (current["lineage"], current["serial"]))
         self.assertNotEqual(first["content_sha256"], current["content_sha256"])
         network = dict(self.backend, key="greenfield/network.tfstate")
-        old = {"state": first, "dependencies": {"02-network": dict(first, backend=network)}}
-        new = {"state": first, "dependencies": {"02-network": dict(current, backend=network)}}
+        old = {"state": first, "dependencies": {"network": dict(first, backend=network)}}
+        new = {"state": first, "dependencies": {"network": dict(current, backend=network)}}
         with self.assertRaisesRegex(ValueError, "State changed"):
             require_same_snapshot(old, new)
 
@@ -113,11 +113,11 @@ class SecureRolloutTest(unittest.TestCase):
 
     def test_dependencies_are_activated_by_configuration(self):
         base = {"platform_ops": {"enabled": False}, "compute_vms": {}}
-        self.assertFalse(dependency_keys("prod", "03-platform", base))
+        self.assertFalse(dependency_keys("prod", "platform", base))
         base["platform_ops"].update(enabled=True, ai={"enabled": True, "private_endpoint_subnet_ref": "spoke.subnet"})
-        self.assertEqual(dependency_keys("prod", "03-platform", base), {"02-network": "greenfield/network.tfstate"})
+        self.assertEqual(dependency_keys("prod", "platform", base), {"network": "greenfield/network.tfstate"})
         avd = {"avd": {"hostpools": {"r": {"a": {"enabled": True, "fslogix": {"enabled": True}}}}}}
-        self.assertEqual(dependency_keys("test", "04-avd", avd), {"02-network": "greenfield/test/network.tfstate"})
+        self.assertEqual(dependency_keys("test", "avd", avd), {"network": "greenfield/test/network.tfstate"})
 
         def network_unavailable(backend):
             if backend["key"] == "greenfield/network.tfstate":
@@ -125,12 +125,12 @@ class SecureRolloutTest(unittest.TestCase):
             return self.manifest["state"]
 
         with self.assertRaisesRegex(ValueError, "Network state unavailable"):
-            snapshot("prod", "04-avd", self.backend, avd, read=network_unavailable)
+            snapshot("prod", "avd", self.backend, avd, read=network_unavailable)
 
     def test_snapshot_rejects_serial_lineage_content_and_dependency_changes(self):
         require_same_snapshot(self.manifest, self.manifest)
         for field, value in (("serial", 1), ("lineage", "changed"), ("content_sha256", "changed")):
-            for section in ("state", "02-network"):
+            for section in ("state", "network"):
                 actual = deepcopy(self.manifest)
                 state = actual["state"] if section == "state" else actual["dependencies"][section]
                 state[field] = value
@@ -246,16 +246,16 @@ class SecureRolloutTest(unittest.TestCase):
         for variable in ("ARM_CLIENT_SECRET", "ARM_ACCESS_KEY", "TF_CLI_ARGS_apply", "TF_VAR_config_path"):
             with self.subTest(variable=variable), patch.dict(os.environ, {variable: "override"}, clear=True):
                 with self.assertRaisesRegex(ValueError, "override"):
-                    terraform({"stack": "04-avd"}, ["apply", "plan"])
+                    terraform({"stack": "avd"}, ["apply", "plan"])
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaisesRegex(ValueError, "runtime credentials"):
-                terraform({"stack": "04-avd"}, ["apply", "plan"])
+                terraform({"stack": "avd"}, ["apply", "plan"])
         env = {"SECURE_ROLE": "plan", "ARM_CLIENT_ID": "plan-client", "EXPECTED_ROLE_CLIENT_ID": "plan-client",
                "ARM_TENANT_ID": "tenant", "ACTIONS_ID_TOKEN_REQUEST_URL": "url", "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "token"}
         with patch.dict(os.environ, env, clear=True), patch.object(secure_rollout, "check_terraform"), patch.object(secure_rollout, "command"):
-            terraform({"stack": "04-avd"}, ["plan", "-input=false", "-lock=false"])
+            terraform({"stack": "avd"}, ["plan", "-input=false", "-lock=false"])
             with self.assertRaisesRegex(ValueError, "PLAN identity"):
-                terraform({"stack": "04-avd"}, ["plan", "-input=false", "-lock=true"])
+                terraform({"stack": "avd"}, ["plan", "-input=false", "-lock=true"])
 
     def test_repository_writers_match_inventory_and_reject_unknowns(self):
         self.assertTrue((LEGACY_WRITERS.keys() | COORDINATED_WRITERS) <= writer_paths(ROOT))
@@ -283,7 +283,7 @@ class SecureRolloutTest(unittest.TestCase):
             expected = deepcopy(self.manifest)
         with cohort:
             current = deepcopy(expected)
-            current["dependencies"]["02-network"]["content_sha256"] = "e" * 64
+            current["dependencies"]["network"]["content_sha256"] = "e" * 64
         # Approval can wait while the writer completes. A resumed apply revalidates.
         with cohort, own, self.assertRaisesRegex(ValueError, "State changed"):
             require_same_snapshot(expected, current)
@@ -306,9 +306,9 @@ class SecureRolloutTest(unittest.TestCase):
 
     def test_plan_uses_read_only_flags_and_rejects_concurrent_change(self):
         changing = deepcopy(self.manifest)
-        changing["dependencies"]["02-network"]["serial"] += 1
+        changing["dependencies"]["network"]["serial"] += 1
         with TemporaryDirectory() as directory, patch.object(sys, "argv", [
-            "secure_rollout", "plan", "prod", "04-avd", "all", "all", directory,
+            "secure_rollout", "plan", "prod", "avd", "all", "all", directory,
         ]), patch.dict(os.environ, {"SECURE_ROLE": "plan"}), patch.object(
             secure_rollout, "context", return_value=(self.manifest, {}, []),
         ), patch.object(secure_rollout, "require_identity"), patch.object(
@@ -343,11 +343,11 @@ class SecureRolloutTest(unittest.TestCase):
         self.assertTrue(apply[True]["workflow_call"]["inputs"]["github_environment"]["required"])
 
     def test_apply_stops_before_init_when_state_changes(self):
-        fields = dict(self.fields, stack="04-avd", scope="prod", backend=self.backend)
+        fields = dict(self.fields, stack="avd", scope="prod", backend=self.backend)
         changed = deepcopy(self.manifest)
         changed["state"]["content_sha256"] = "d" * 64
         with TemporaryDirectory() as directory, patch.object(sys, "argv", [
-            "secure_rollout", "apply", "prod", "04-avd", "all", "all", directory, "--artifact-id", "4",
+            "secure_rollout", "apply", "prod", "avd", "all", "all", directory, "--artifact-id", "4",
         ]), patch.dict(os.environ, {"SECURE_ROLE": "apply"}), patch.object(
             secure_rollout, "context", return_value=(fields, {}, []),
         ), patch.object(secure_rollout, "download"), patch.object(
@@ -362,9 +362,9 @@ class SecureRolloutTest(unittest.TestCase):
             run.assert_not_called()
 
     def test_apply_requires_native_lease_and_does_not_retry_lock_failure(self):
-        fields = dict(self.fields, stack="04-avd", scope="prod", backend=self.backend)
+        fields = dict(self.fields, stack="avd", scope="prod", backend=self.backend)
         with TemporaryDirectory() as directory, patch.object(sys, "argv", [
-            "secure_rollout", "apply", "prod", "04-avd", "all", "all", directory, "--artifact-id", "4",
+            "secure_rollout", "apply", "prod", "avd", "all", "all", directory, "--artifact-id", "4",
         ]), patch.dict(os.environ, {"SECURE_ROLE": "apply"}), patch.object(
             secure_rollout, "context", return_value=(fields, {}, []),
         ), patch.object(secure_rollout, "download"), patch.object(
@@ -380,9 +380,9 @@ class SecureRolloutTest(unittest.TestCase):
             self.assertIn("-lock=true", run.call_args.args[1])
 
     def test_apply_does_not_continue_when_lease_release_is_uncertain(self):
-        fields = dict(self.fields, stack="04-avd", scope="prod", backend=self.backend)
+        fields = dict(self.fields, stack="avd", scope="prod", backend=self.backend)
         with TemporaryDirectory() as directory, patch.object(sys, "argv", [
-            "secure_rollout", "apply", "prod", "04-avd", "all", "all", directory, "--artifact-id", "4",
+            "secure_rollout", "apply", "prod", "avd", "all", "all", directory, "--artifact-id", "4",
         ]), patch.dict(os.environ, {"SECURE_ROLE": "apply"}), patch.object(
             secure_rollout, "context", return_value=(fields, {}, []),
         ), patch.object(secure_rollout, "download"), patch.object(

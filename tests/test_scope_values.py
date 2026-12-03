@@ -21,18 +21,18 @@ class ScopeValuesTest(unittest.TestCase):
     def test_registered_qa_values_and_backend_resolve_without_prod(self):
         from deployment_contract import environment_registry
         registry = environment_registry()
-        registry["environments"]["qa"] = dict(registry["environments"]["test"],
+        registry["scopes"]["qa"] = dict(registry["scopes"]["test"],
             state_prefix="greenfield/qa", values_scope="qa", configuration_scope="qa",
             identity_prefix="gh-oidc-cicd-foundation-qa", github_rg_provisioner_environment="qa-rg-provisioner",
             github_plan_environment="qa", github_apply_environment="qa")
         with TemporaryDirectory() as folder, patch("deployment_contract.environment_registry", return_value=registry):
             root = Path(folder)
-            (root / "environments" / "qa").mkdir(parents=True)
-            registry_file = root / "environments" / "registry.yml"
+            (root / "scopes" / "qa").mkdir(parents=True)
+            registry_file = root / "scopes" / "registry.yml"
             registry_file.write_text(yaml.safe_dump(registry), encoding="ascii")
             self.assertEqual(environment_registry(registry_file), registry)
-            (root / "config-values").mkdir()
-            (root / "environments" / "qa" / "global.yaml").write_text(
+            (root / "values").mkdir()
+            (root / "scopes" / "qa" / "global.yaml").write_text(
                 'global:\n  environment: qa\n  tenant_id: __TENANT_ID__\n  company_code: __COMPANY_CODE__\n'
                 '  subscription_id: __QA_SUBSCRIPTION_ID__\n  state_backend:\n'
                 '    resource_group_name: __QA_STATE_RG_NAME__\n    storage_account_name: __QA_STATE_STORAGE_ACCOUNT__\n'
@@ -40,32 +40,32 @@ class ScopeValuesTest(unittest.TestCase):
             values = {"__TENANT_ID__": "11111111-1111-1111-1111-111111111111", "__COMPANY_CODE__": "example",
                       "__QA_SUBSCRIPTION_ID__": "22222222-2222-2222-2222-222222222222",
                       "__QA_STATE_RG_NAME__": "", "__QA_STATE_STORAGE_ACCOUNT__": "", "__QA_STATE_CONTAINER_NAME__": ""}
-            (root / "config-values" / "qa.yaml").write_text(yaml.safe_dump(
+            (root / "values" / "qa.yaml").write_text(yaml.safe_dump(
                 {"schema_version": 1, "scope": "qa", "values": values}), encoding="ascii")
             resolved = load_scope(root, "qa", require_values=True)["global"]
             self.assertEqual(resolved["environment"], "qa")
             self.assertRegex(resolved["state_backend"]["storage_account_name"], r"^[a-z0-9]{3,24}$")
-            registry["environments"]["qa"]["enabled"] = False
+            registry["scopes"]["qa"]["enabled"] = False
             with self.assertRaisesRegex(ValueError, "disabled"):
                 load_scope(root, "qa", require_values=True)
 
     def test_inventory_and_source_immutability(self):
-        files = sorted((ROOT / "environments").rglob("*.yaml"))
+        files = sorted((ROOT / "scopes").rglob("*.yaml"))
         self.assertEqual(len(files), 105)
         snapshot = {file: sha256(file.read_bytes()).digest() for file in files}
         changes = subprocess.check_output(
-            ["git", "diff", "HEAD", "--", "environments"], cwd=ROOT,
+            ["git", "diff", "HEAD", "--", "scopes"], cwd=ROOT,
         )
         markdown = (ROOT / "docs/placeholder-inventory.md").read_text(encoding="ascii")
         for scope, count in zip(SCOPES, (17, 35, 30), strict=True):
             with self.subTest(scope=scope):
-                expected = inventory(load_config(ROOT / "environments" / scope))
+                expected = inventory(load_config(ROOT / "scopes" / scope))
                 self.assertEqual(len(expected), count)
                 documented = set(re.findall(
-                    rf"^\| `([^\x60]+)` \| `environments/{scope}/", markdown, re.M,
+                    rf"^\| `([^\x60]+)` \| `scopes/{scope}/", markdown, re.M,
                 ))
                 self.assertEqual(documented, expected)
-                example = ROOT / "config-values" / f"{scope}.yaml.example"
+                example = ROOT / "values" / f"{scope}.yaml.example"
                 values = load_values(example, scope, expected)
                 self.assertTrue(all(value == "" for value in values.values()))
                 if scope == "tenant":
@@ -80,18 +80,18 @@ class ScopeValuesTest(unittest.TestCase):
                 self.assertEqual(load_scope(ROOT, scope, resolved_file)["global"]["environment"], scope)
         self.assertEqual(snapshot, {file: sha256(file.read_bytes()).digest() for file in files})
         self.assertEqual(subprocess.check_output(
-            ["git", "diff", "HEAD", "--", "environments"], cwd=ROOT,
+            ["git", "diff", "HEAD", "--", "scopes"], cwd=ROOT,
         ), changes)
 
     def test_values_files_are_ignored_and_untracked(self):
         names = subprocess.check_output(
-            ["git", "ls-files", "config-values/"], cwd=ROOT, text=True,
+            ["git", "ls-files", "values/"], cwd=ROOT, text=True,
         ).splitlines()
-        self.assertEqual(set(names), {"config-values/README.md", *(
-            f"config-values/{scope}.yaml.example" for scope in SCOPES
+        self.assertEqual(set(names), {"values/README.md", *(
+            f"values/{scope}.yaml.example" for scope in SCOPES
         )})
         for scope in SCOPES:
-            subprocess.run(["git", "check-ignore", "-q", f"config-values/{scope}.yaml"], cwd=ROOT, check=True)
+            subprocess.run(["git", "check-ignore", "-q", f"values/{scope}.yaml"], cwd=ROOT, check=True)
         security_gate(ROOT)
 
     def test_gate_reads_index_and_working_tree_without_echoing_identifiers(self):
@@ -110,7 +110,7 @@ class ScopeValuesTest(unittest.TestCase):
             path.write_text("tenant_id: __TENANT_ID__\n", encoding="ascii")
             with self.assertRaisesRegex(ValueError, "configuration.yaml: literal"):
                 security_gate(root)
-            values = root / "config-values" / "test.yaml"
+            values = root / "values" / "test.yaml"
             values.parent.mkdir()
             values.touch()
             subprocess.run(["git", "add", values.relative_to(root)], cwd=root, check=True)
@@ -121,7 +121,7 @@ class ScopeValuesTest(unittest.TestCase):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.templates = self.root / "environments" / "test"
+        self.templates = self.root / "scopes" / "test"
         self.templates.mkdir(parents=True)
         self.source = self.templates / "01.yaml"
         self.source.write_text(

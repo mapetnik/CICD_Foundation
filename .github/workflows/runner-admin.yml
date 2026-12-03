@@ -141,12 +141,12 @@ jobs:
           DESTROY_ENV: ${{ format('{0}-runner-destroy', inputs.scope) }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/environments/$DESTROY_ENV" |
+          gh api "repos/$GITHUB_REPOSITORY/scopes/$DESTROY_ENV" |
             jq -e 'any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review == true and (.reviewers | length > 0))' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
             jq -e --arg target "$DESTROY_ENV" --arg actor "$GITHUB_ACTOR" '
               any(.[]; .state == "approved" and (.user.login | ascii_downcase) != ($actor | ascii_downcase)
-                and any(.environments[]; .name == $target))
+                and any(.scopes[]; .name == $target))
             ' >/dev/null
       - name: Block uncoordinated runner state writes
         run: |

@@ -87,7 +87,7 @@ GitLab and local rollout writes are blocked in the repository checkout.
 Before activation verify role
 client IDs, exact OIDC subjects, expected repository IDs, environment
 approval, matched plan encryption keys and attestation support. Private
-runner environments also require a verified `PRIVATE_RUNNER_IMAGE`.
+runner scopes also require a verified `PRIVATE_RUNNER_IMAGE`.
 Validate the actual cohort exclusion and pending approval behavior in
 GitHub. The local workflow checks cover the declared groups and guard order.
 

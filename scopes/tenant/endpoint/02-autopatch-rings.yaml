@@ -1,0 +1,47 @@
+# ==============================================================================
+# === TENANT - INTUNE / autopatch-rings (STACK: endpoint)                   ===
+# === Purpose: Defines autopatch rings settings.                             ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. Autopatch Rings Settings                                            ---
+# ------------------------------------------------------------------------------
+stacks:
+  endpoint:
+    w365_update_ring_deferral_days: 14 # Windows update deferral | Options: 0-365 days for feature updates
+    host_configuration:
+      autopatch:
+        ring: broad # Windows Autopatch ring | Options: broad, fast
+        profile_ref: autopatch-broad # Profile selection | Options: autopatch-broad, autopatch-fast
+      profiles:
+        autopatch-broad:
+          enabled: false # Resource switch | Options: false, true
+          profile_name: "Cloud PC 26H2 - Autopatch Broad" # Intune display name | Options: Windows 11 26H2 policy name such as Windows 11 26H2 Security Baseline
+          existing_profile_id: null # Existing Settings Catalog policy UUID | Options: null, assigned UUID
+          baseline_version: "26H2" # Security baseline release | Options: 26H2 after target-tenant release and Graph setting validation
+          feature_update_target_version: "26H2" # Windows feature-update target | Options: 26H2 after target-tenant release and Graph setting validation
+          tamper_protection_enabled: true # Defender tamper protection | Options: true, false
+          default_rule_action: audit # Default ASR action | Options: audit, block, warn
+          idle_session_timeout_minutes: 30 # Idle session threshold | Options: 1-1440 minutes
+          bitlocker_encryption_method: XtsAes256 # BitLocker encryption | Options: XtsAes128, XtsAes256
+          credential_guard_enabled: true # Windows Credential Guard | Options: true, false
+          secure_boot_required: true # Secure Boot compliance | Options: true, false
+          graph_settings: [] # Reviewed Settings Catalog entries for creation | Options: Graph settingInstance objects
+          assignment_group_ids: [] # Policy targets | Options: list of Entra group UUIDs
+          exclusion_group_ids: [] # Excluded users or devices | Options: list of Entra group UUIDs
+        autopatch-fast:
+          enabled: false # Resource switch | Options: false, true
+          profile_name: "Cloud PC 26H2 - Autopatch Fast" # Intune display name | Options: Windows 11 26H2 policy name such as Windows 11 26H2 Security Baseline
+          existing_profile_id: null # Existing Settings Catalog policy UUID | Options: null, assigned UUID
+          baseline_version: "26H2" # Security baseline release | Options: 26H2 after target-tenant release and Graph setting validation
+          feature_update_target_version: "26H2" # Windows feature-update target | Options: 26H2 after target-tenant release and Graph setting validation
+          tamper_protection_enabled: true # Defender tamper protection | Options: true, false
+          default_rule_action: audit # Default ASR action | Options: audit, block, warn
+          idle_session_timeout_minutes: 30 # Idle session threshold | Options: 1-1440 minutes
+          bitlocker_encryption_method: XtsAes256 # BitLocker encryption | Options: XtsAes128, XtsAes256
+          credential_guard_enabled: true # Windows Credential Guard | Options: true, false
+          secure_boot_required: true # Secure Boot compliance | Options: true, false
+          graph_settings: [] # Reviewed Settings Catalog entries for creation | Options: Graph settingInstance objects
+          assignment_group_ids: [] # Policy targets | Options: list of Entra group UUIDs
+          exclusion_group_ids: [] # Excluded users or devices | Options: list of Entra group UUIDs
+

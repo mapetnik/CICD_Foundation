@@ -30,7 +30,7 @@ class GoLiveReadinessTest(unittest.TestCase):
         self.calls = []
 
     def invoke(self, *args, scope="test"):
-        path = self.root / "environments" / scope / "config.yaml"
+        path = self.root / "scopes" / scope / "config.yaml"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(self.config), encoding="ascii")
         output = StringIO()

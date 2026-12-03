@@ -20,7 +20,7 @@ runs:
         bash scripts/validate-domain-config.sh --scope "$ENVIRONMENT"
         config=$(python scripts/environment_config.py --scope "$ENVIRONMENT" --require-values)
         if [[ "$ENVIRONMENT" == tenant ]]; then
-          binding=$(python scripts/deployment_contract.py binding tenant 00-tenant)
+          binding=$(python scripts/deployment_contract.py binding tenant identity)
           context_scope=$(jq -er '.storage_scope' <<<"$binding")
         else
           context_scope=tenant

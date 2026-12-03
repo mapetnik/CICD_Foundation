@@ -18,7 +18,7 @@ class AzureCollectionHelperTests(unittest.TestCase):
         with TemporaryDirectory() as raw:
             fixture = Path(raw) / "approval.ps1"
             account_id = f"/subscriptions/{PROD}/resourceGroups/fixture-rg/providers/Microsoft.Storage/storageAccounts/prodaccount0"
-            fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{HELPER}' -CatalogPath '{MANIFEST}' -ProtectedEvidenceDirectory '{raw}' -ApprovedCollectionId LOCAL -OperationId storage_account_blob_containers -TargetId prod/02-network -SubjectId '{account_id}' -AzureScope '{account_id}' -Parameters @{{subscriptionId='{PROD}';account_scope='{account_id}'}}", encoding="utf-8")
+            fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{HELPER}' -CatalogPath '{MANIFEST}' -ProtectedEvidenceDirectory '{raw}' -ApprovedCollectionId LOCAL -OperationId storage_account_blob_containers -TargetId prod/network -SubjectId '{account_id}' -AzureScope '{account_id}' -Parameters @{{subscriptionId='{PROD}';account_scope='{account_id}'}}", encoding="utf-8")
             result = subprocess.run(["powershell", "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, check=False)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("approval", result.stderr)
@@ -51,7 +51,7 @@ class AzureCollectionHelperTests(unittest.TestCase):
                 account_id = account["resource_id"]
                 subscription = account["subscription_id"]
                 scope = "test" if subscription == test else "prod"
-                fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{HELPER}' -CatalogPath '{MANIFEST}' -ProtectedEvidenceDirectory '{folder}' -ApprovedCollectionId LOCAL -OperationId storage_account_blob_containers -TargetId {scope}/02-network -SubjectId '{account_id}' -AzureScope '{account_id}' -Parameters @{{subscriptionId='{subscription}';account_scope='{account_id}'}} -Operation35Approval -PythonInterpreter '{wrapper}'", encoding="utf-8")
+                fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{HELPER}' -CatalogPath '{MANIFEST}' -ProtectedEvidenceDirectory '{folder}' -ApprovedCollectionId LOCAL -OperationId storage_account_blob_containers -TargetId {scope}/network -SubjectId '{account_id}' -AzureScope '{account_id}' -Parameters @{{subscriptionId='{subscription}';account_scope='{account_id}'}} -Operation35Approval -PythonInterpreter '{wrapper}'", encoding="utf-8")
                 env = dict(os.environ, PHASE2B_TEST_SCENARIO="container", PHASE2B_TEST_SUBSCRIPTION=subscription, PHASE2B_TEST_INVENTORY_HASHES=json.dumps(hashes))
                 result = subprocess.run(["powershell", "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, env=env, check=False)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -74,7 +74,7 @@ class AzureCollectionHelperTests(unittest.TestCase):
                 driver = ROOT / "tests" / "azure_discovery_fixture_driver.py"
                 wrapper.write_text(f'@"{sys.executable}" "{driver}" %*\n', encoding="utf-8")
                 fixture = folder / "invoke.ps1"
-                fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{HELPER}' -CatalogPath '{MANIFEST}' -ProtectedEvidenceDirectory '{folder}' -ApprovedCollectionId LOCAL -OperationId subscription_storage_accounts -TargetId prod/02-network -SubjectId /subscriptions/{PROD} -AzureScope /subscriptions/{PROD} -Parameters @{{subscriptionId='{PROD}'}} -SeparateLiveReadOnlyApproval -PythonInterpreter '{wrapper}'", encoding="utf-8")
+                fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{HELPER}' -CatalogPath '{MANIFEST}' -ProtectedEvidenceDirectory '{folder}' -ApprovedCollectionId LOCAL -OperationId subscription_storage_accounts -TargetId prod/network -SubjectId /subscriptions/{PROD} -AzureScope /subscriptions/{PROD} -Parameters @{{subscriptionId='{PROD}'}} -SeparateLiveReadOnlyApproval -PythonInterpreter '{wrapper}'", encoding="utf-8")
                 env = dict(os.environ, PHASE2B_TEST_SCENARIO=scenario, PHASE2B_TEST_SUBSCRIPTION=PROD)
                 result = subprocess.run(["powershell", "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, env=env, check=False)
                 pages = list(folder.glob("LOCAL-*.json"))
@@ -93,14 +93,14 @@ class AzureCollectionHelperTests(unittest.TestCase):
     def test_live_branch_rejects_mismatched_evidence_scope(self):
         with TemporaryDirectory() as raw:
             fixture = Path(raw) / "scope.ps1"
-            fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{HELPER}' -CatalogPath '{MANIFEST}' -ProtectedEvidenceDirectory '{raw}' -ApprovedCollectionId LOCAL -OperationId subscription_storage_accounts -TargetId prod/02-network -SubjectId /subscriptions/{PROD} -AzureScope /subscriptions/00000000-0000-0000-0000-000000000000 -Parameters @{{subscriptionId='{PROD}'}} -SeparateLiveReadOnlyApproval", encoding="utf-8")
+            fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{HELPER}' -CatalogPath '{MANIFEST}' -ProtectedEvidenceDirectory '{raw}' -ApprovedCollectionId LOCAL -OperationId subscription_storage_accounts -TargetId prod/network -SubjectId /subscriptions/{PROD} -AzureScope /subscriptions/00000000-0000-0000-0000-000000000000 -Parameters @{{subscriptionId='{PROD}'}} -SeparateLiveReadOnlyApproval", encoding="utf-8")
             result = subprocess.run(["powershell", "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, check=False)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("scope or target", result.stderr)
     def run_helper(self, directory, subscription=PROD):
         fixture = directory / "fixture.ps1"
         payload = json.dumps({"value": [{"id": f"/subscriptions/{PROD}/resourceGroups/rg-live/providers/Microsoft.Storage/storageAccounts/liveaccount", "name": "liveaccount", "type": "Microsoft.Storage/storageAccounts", "location": "westeurope"}]})
-        fixture.write_text(f"& '{HELPER}' -CatalogPath '{MANIFEST}' -ProtectedEvidenceDirectory '{directory}' -ApprovedCollectionId LOCAL -OperationId subscription_storage_accounts -TargetId prod/02-network -SubjectId /subscriptions/{subscription} -AzureScope /subscriptions/{subscription} -Parameters @{{subscriptionId='{subscription}'}} -SeparateLiveReadOnlyApproval -Request {{ param($u) '{payload.replace("'", "''")}' }} | ConvertTo-Json -Compress", encoding="utf-8")
+        fixture.write_text(f"& '{HELPER}' -CatalogPath '{MANIFEST}' -ProtectedEvidenceDirectory '{directory}' -ApprovedCollectionId LOCAL -OperationId subscription_storage_accounts -TargetId prod/network -SubjectId /subscriptions/{subscription} -AzureScope /subscriptions/{subscription} -Parameters @{{subscriptionId='{subscription}'}} -SeparateLiveReadOnlyApproval -Request {{ param($u) '{payload.replace("'", "''")}' }} | ConvertTo-Json -Compress", encoding="utf-8")
         return subprocess.run(["powershell", "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, check=False)
 
     def test_offline_operation_34_exports_actual_metadata(self):

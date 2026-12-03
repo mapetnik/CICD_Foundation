@@ -1,0 +1,63 @@
+# ==============================================================================
+# === PROD - WINDOWS 365 PRIVILEGED POLICY (STACK: w365)                  ===
+# === Purpose: Defines windows 365 privileged policy settings.               ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. WINDOWS 365 PRIVILEGED POLICY                                       ---
+# ------------------------------------------------------------------------------
+w365:
+  provisioning_policies:
+    westeurope:
+      policy-privileged:
+        assignment_group_ids: [] # Assignment group ids | Options: []
+        autopatch_enabled: false # Autopatch enabled | Options: false, true
+        compute_tier: 4 vCPU / 16 GB / 128 GB # Compute tier | Options: 4 vCPU / 16 GB / 128 GB
+        display_name: Prod westeurope Privileged Cloud PC # Display name | Options: Prod westeurope Privileged Cloud PC
+        enabled: false # Enabled | Options: false, true
+        exclusion_group_ids: [] # Exclusion group ids | Options: []
+        image_id: __PROD_PRIVILEGED_CLOUD_PC_IMAGE_ID__ # Image id | Options: scope-specific value documented in the placeholder inventory
+        image_published_at: null # Image published at | Options: null
+        image_type: custom # Image type | Options: custom
+        join_type: entra_id # Join type | Options: entra_id
+        license_group_id: __PROD_W365_PRIVILEGED_LICENSE_GROUP_ID__ # License group id | Options: scope-specific value documented in the placeholder inventory
+        local_admin_enabled: true # Local admin enabled | Options: false, true
+        persona: privileged # Persona | Options: privileged
+        sso_enabled: true # Sso enabled | Options: false, true
+    northeurope:
+      policy-privileged:
+        assignment_group_ids: [] # Assignment group ids | Options: []
+        autopatch_enabled: false # Autopatch enabled | Options: false, true
+        compute_tier: 4 vCPU / 16 GB / 128 GB # Compute tier | Options: 4 vCPU / 16 GB / 128 GB
+        display_name: Prod northeurope Privileged Cloud PC # Display name | Options: Prod northeurope Privileged Cloud PC
+        enabled: false # Enabled | Options: false, true
+        exclusion_group_ids: [] # Exclusion group ids | Options: []
+        image_id: __PROD_PRIVILEGED_CLOUD_PC_IMAGE_ID__ # Image id | Options: scope-specific value documented in the placeholder inventory
+        image_published_at: null # Image published at | Options: null
+        image_type: custom # Image type | Options: custom
+        join_type: entra_id # Join type | Options: entra_id
+        license_group_id: __PROD_W365_PRIVILEGED_LICENSE_GROUP_ID__ # License group id | Options: scope-specific value documented in the placeholder inventory
+        local_admin_enabled: true # Local admin enabled | Options: false, true
+        persona: privileged # Persona | Options: privileged
+        sso_enabled: true # Sso enabled | Options: false, true
+  user_settings_policies:
+    westeurope:
+      usersetting-privileged:
+        assignment_group_ids: [] # Assignment group ids | Options: []
+        display_name: Prod westeurope Privileged User Settings # Display name | Options: Prod westeurope Privileged User Settings
+        enabled: false # Enabled | Options: false, true
+        exclusion_group_ids: [] # Exclusion group ids | Options: []
+        local_admin_enabled: true # Local admin enabled | Options: false, true
+        persona: privileged # Persona | Options: privileged
+        restore_point_frequency_hours: 6 # Restore point frequency hours | Options: 6
+        self_service_enabled: true # Self service enabled | Options: false, true
+    northeurope:
+      usersetting-privileged:
+        assignment_group_ids: [] # Assignment group ids | Options: []
+        display_name: Prod northeurope Privileged User Settings # Display name | Options: Prod northeurope Privileged User Settings
+        enabled: false # Enabled | Options: false, true
+        exclusion_group_ids: [] # Exclusion group ids | Options: []
+        local_admin_enabled: true # Local admin enabled | Options: false, true
+        persona: privileged # Persona | Options: privileged
+        restore_point_frequency_hours: 6 # Restore point frequency hours | Options: 6
+        self_service_enabled: true # Self service enabled | Options: false, true

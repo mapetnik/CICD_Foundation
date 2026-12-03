@@ -20,23 +20,23 @@ from plan_manifest import strict_json, validate_manifest
 class DeploymentContractTest(unittest.TestCase):
     def test_registered_environment_binding_and_disabled_scope(self):
         registry = environment_registry()
-        registry["environments"]["sandbox"] = dict(registry["environments"]["test"], state_prefix="greenfield/sandbox")
+        registry["scopes"]["sandbox"] = dict(registry["scopes"]["test"], state_prefix="greenfield/sandbox")
         with patch("deployment_contract.environment_registry", return_value=registry):
-            self.assertEqual(binding("sandbox", "02-network"), ("sandbox", "greenfield/sandbox/network.tfstate"))
-            registry["environments"]["sandbox"]["enabled"] = False
+            self.assertEqual(binding("sandbox", "network"), ("sandbox", "greenfield/sandbox/network.tfstate"))
+            registry["scopes"]["sandbox"]["enabled"] = False
             with self.assertRaises(ValueError):
-                binding("sandbox", "02-network")
+                binding("sandbox", "network")
 
     def test_all_bindings_and_root_backend_keys(self):
         roots = ROOT / "stacks"
         self.assertEqual({path.name for path in roots.iterdir() if path.is_dir()}, set(STACKS))
         expected = {
-            ("tenant", "00-tenant"): ("prod", "00-tenant-identity-sec.tfstate"),
-            ("tenant", "01-intune"): ("prod", "01-tenant-intune-mgmt.tfstate"),
+            ("tenant", "identity"): ("prod", "identity-identity-sec.tfstate"),
+            ("tenant", "endpoint"): ("prod", "01-tenant-intune-mgmt.tfstate"),
         }
         for stack, key in {
-            "02-network": "network", "03-platform": "platform-ops",
-            "04-avd": "avd", "05-w365": "w365",
+            "network": "network", "platform": "platform-ops",
+            "avd": "avd", "w365": "w365",
         }.items():
             expected["prod", stack] = ("prod", f"greenfield/{key}.tfstate")
             expected["test", stack] = ("test", f"greenfield/test/{key}.tfstate")
@@ -98,12 +98,12 @@ class ManifestTest(unittest.TestCase):
             "workflow_ref": "org/repo/.github/workflows/deploy.yml@refs/heads/main",
             "job_workflow_ref": "org/repo/.github/workflows/terraform-plan.yml@refs/heads/main",
             "workflow_sha": "a" * 40, "job_workflow_sha": "b" * 40, "commit_sha": "a" * 40,
-            "scope": "prod", "stack": "04-avd", "environment": "prod-plan",
+            "scope": "prod", "stack": "avd", "environment": "prod-plan",
             "terraform_version": "1.9.5", "runner_platform": "linux_amd64",
             "runner_image": "private-linux", "region": "all", "component": "all", "backend": backend,
             "providers": {"registry.terraform.io/hashicorp/azurerm": "4.81.0"},
             "lockfile_sha256": "a" * 64, "config_sha256": "b" * 64, "plan_sha256": "c" * 64,
-            "state": state, "dependencies": {"02-network": dict(
+            "state": state, "dependencies": {"network": dict(
                 state, backend=dict(backend, key="greenfield/network.tfstate"))},
             "created_at": "2026-01-01T12:00:00Z", "expires_at": "2026-01-01T13:00:00Z",
         }
@@ -122,7 +122,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_invalid_fingerprints_and_unknown_fields(self):
         invalid = deepcopy(self.manifest)
-        invalid["dependencies"]["02-network"]["backend"]["key"] = "greenfield/test/network.tfstate"
+        invalid["dependencies"]["network"]["backend"]["key"] = "greenfield/test/network.tfstate"
         with self.assertRaises(ValueError):
             validate_manifest(invalid, now=self.now)
         invalid = deepcopy(self.manifest)

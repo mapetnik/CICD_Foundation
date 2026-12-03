@@ -207,7 +207,7 @@ def validate_vnet_overlap(documents):
 
 
 def main(resolved=None):
-    root = Path("environments")
+    root = Path("scopes")
     files = sorted(root.rglob("*.yaml"), key=lambda p: (p.name[:2], str(p)))
     for path in files:
         try:

@@ -132,7 +132,7 @@ gh api --method POST "repos/$VALIDATION_REPO/transfer" \
 ```
 
 **Expected:** Transfer changes owner without changing the repository ID or
-history; Actions, environments, variables, secrets and workflow permissions are
+history; Actions, scopes, variables, secrets and workflow permissions are
 reviewed after transfer; the old route no longer accepts dispatch. Enterprise
 audit logs identify actor, source and destination.
 
@@ -188,7 +188,7 @@ run.
 #### GHE-003 - Environment protection and deployment approvals
 
 **Component:** `test-plan`, `test-apply` or scope equivalents, `prod-plan`,
-`prod-apply`, privileged runner environments and reviewer boundaries.  
+`prod-apply`, privileged runner scopes and reviewer boundaries.  
 **Status:** `ENTERPRISE VALIDATION PENDING` (license limitation and live GitHub
 approval semantics).
 
@@ -199,11 +199,11 @@ trusted-branch restrictions; disposable TEST workflow.
 ```bash
 for env in test-plan test-apply prod-plan prod-apply \
   test-runner-initialize test-runner-destroy; do
-  gh api "repos/$VALIDATION_REPO/environments/$env"
+  gh api "repos/$VALIDATION_REPO/scopes/$env"
 done
 
 gh workflow run deploy.yml --repo "$VALIDATION_REPO" --ref "$VALIDATION_COMMIT" \
-  -f scope=test -f stack=02-network -f region=all -f component=all -f action=apply
+  -f scope=test -f stack=network -f region=all -f component=all -f action=apply
 gh run list --repo "$VALIDATION_REPO" --workflow deploy.yml --limit 5
 ```
 
@@ -315,7 +315,7 @@ disabled.
 
 ```bash
 python scripts/runtime_validation_fixture.py --mode offline
-gh api "repos/$VALIDATION_REPO/environments/test-apply" \
+gh api "repos/$VALIDATION_REPO/scopes/test-apply" \
   --jq '{name,protection_rules,deployment_branch_policy}'
 ```
 
@@ -783,10 +783,10 @@ for stage in 00 01 02 03 04 05; do
 done
 
 gh workflow run deploy.yml --repo "$VALIDATION_REPO" --ref "$VALIDATION_COMMIT" \
-  -f scope=tenant -f stack=00-tenant -f region=all -f component=all -f action=apply
+  -f scope=tenant -f stack=identity -f region=all -f component=all -f action=apply
 gh workflow run deploy.yml --repo "$VALIDATION_REPO" --ref "$VALIDATION_COMMIT" \
-  -f scope=tenant -f stack=01-intune -f region=all -f component=all -f action=apply
-for stack in 02-network 03-platform 04-avd 05-w365; do
+  -f scope=tenant -f stack=endpoint -f region=all -f component=all -f action=apply
+for stack in network platform avd w365; do
   gh workflow run deploy.yml --repo "$VALIDATION_REPO" --ref "$VALIDATION_COMMIT" \
     -f scope=test -f stack="$stack" -f region=all -f component=all -f action=apply
 done
@@ -824,7 +824,7 @@ read only; protected main; one harmless approved target change.
 ```bash
 gh workflow run drift-detection.yml --repo "$VALIDATION_REPO" --ref main
 gh workflow run deploy.yml --repo "$VALIDATION_REPO" --ref "$VALIDATION_COMMIT" \
-  -f scope=test -f stack=04-avd \
+  -f scope=test -f stack=avd \
   -f region=westeurope -f component=hostpools.westeurope.pool-finance \
   -f action=plan
 ```

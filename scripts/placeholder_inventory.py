@@ -18,8 +18,8 @@ STAGE_NAMES = {
     "03": "Platform Ops", "04": "AVD", "05": "Windows 365",
 }
 FRAGMENT_STAGES = {
-    "00-tenant": "00", "01-intune": "01", "02-network": "02",
-    "03-platform": "03", "04-avd": "04", "05-w365": "05",
+    "identity": "00", "endpoint": "01", "network": "02",
+    "platform": "03", "avd": "04", "w365": "05",
 }
 
 
@@ -53,7 +53,7 @@ def occurrences(node, path=(), active=True, conditional=False):
 
 
 def scan(root=ROOT):
-    for folder in ("environments", "bootstrap"):
+    for folder in ("scopes", "bootstrap"):
         for path in sorted((root / folder).rglob("*")):
             if not path.is_file():
                 continue
@@ -123,10 +123,10 @@ def markdown(root=ROOT):
     lines = [
         "# Placeholder inventory", "",
         "This inventory covers environment fragments and bootstrap templates.",
-        "Copy the matching example under `config-values/` to maintain the ignored scope file.",
-        "Rows under `environments/<scope>/` define that scope's example key inventory.",
+        "Copy the matching example under `values/` to maintain the ignored scope file.",
+        "Rows under `scopes/<scope>/` define that scope's example key inventory.",
         "Bootstrap-only inputs belong to the bootstrap procedures.",
-        "See the [central scope values guide](../config-values/README.md) for schema and protected CI injection.",
+        "See the [central scope values guide](../values/README.md) for schema and protected CI injection.",
         "Always-for-stage entries include shared configuration and bootstrap inputs needed when running the corresponding procedure.",
         "Regenerate with `python scripts/placeholder_inventory.py > docs/placeholder-inventory.md` using an ASCII shell.",
     ]
@@ -150,7 +150,7 @@ def markdown(root=ROOT):
 
 def list_placeholders(root, scope, stage):
     for entry in scan(root):
-        if entry.file.startswith("environments/") and (scope == "all" or entry.scope == scope):
+        if entry.file.startswith("scopes/") and (scope == "all" or entry.scope == scope):
             if stage == "all" or stage in entry.stages:
                 status = "ACTIVE" if entry.active else "DORMANT"
                 stages = ",".join(entry.stages) if stage == "all" else stage

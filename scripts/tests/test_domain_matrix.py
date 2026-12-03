@@ -18,11 +18,11 @@ class DomainMatrixTest(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         (self.root / "scripts").mkdir()
-        (self.root / "environments").mkdir()
+        (self.root / "scopes").mkdir()
         shutil.copy(ROOT / "scripts/environment_config.py", self.root / "scripts")
         shutil.copy(ROOT / "scripts/deployment_contract.py", self.root / "scripts")
         shutil.copy(ROOT / "scripts" / "domain-matrix.sh", self.root / "scripts")
-        shutil.copy(ROOT / "environments/registry.yml", self.root / "environments")
+        shutil.copy(ROOT / "scopes/registry.yml", self.root / "scopes")
         self.config = {
             "global": {"environment": "prod"},
             "network": {"hubs": {}},
@@ -46,16 +46,16 @@ class DomainMatrixTest(unittest.TestCase):
         self.git("commit", "-qm", f"{message}\n\nCo-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>")
 
     def write_config(self, environment="prod", config=None):
-        folder = self.root / "environments" / environment
+        folder = self.root / "scopes" / environment
         folder.mkdir(exist_ok=True)
         config = self.config if config is None else config
         for section, location in {
             "global": "00-global.yaml",
-            "network": "02-network/hubs/we/00-vnet.yaml",
-            "platform-ops": "03-platform/02-governance-guardrails.yaml",
-            "avd": "04-avd/01-hostpools.yaml",
-            "w365": "05-w365/00-provisioning-policies.yaml",
-            "compute_gallery": "03-platform/shared-images/00-compute-gallery.yaml",
+            "network": "network/hubs/we/00-vnet.yaml",
+            "platform-ops": "platform/02-governance-guardrails.yaml",
+            "avd": "avd/01-hostpools.yaml",
+            "w365": "w365/00-provisioning-policies.yaml",
+            "compute_gallery": "platform/shared-images/00-compute-gallery.yaml",
         }.items():
             target = folder / location
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -83,7 +83,7 @@ class DomainMatrixTest(unittest.TestCase):
         })
 
     def test_changed_module_and_global_changes(self):
-        module = self.root / "modules" / "02-network" / "network" / "net-hub-boundary"
+        module = self.root / "modules" / "network" / "network" / "net-hub-boundary"
         module.mkdir(parents=True)
         (module / "main.tf").write_text("", encoding="utf-8")
         self.commit("network module")
@@ -121,7 +121,7 @@ class DomainMatrixTest(unittest.TestCase):
         })
 
     def test_test_environment_change_is_isolated(self):
-        test_config = self.root / "environments" / "test" / "05-w365/00-provisioning-policies.yaml"
+        test_config = self.root / "scopes" / "test" / "w365/00-provisioning-policies.yaml"
         data = yaml.safe_load(test_config.read_text(encoding="utf-8"))
         data["w365"] = {"eastus": {"policy": {"enabled": True}}}
         test_config.write_text(yaml.safe_dump(data), encoding="utf-8")
@@ -131,9 +131,9 @@ class DomainMatrixTest(unittest.TestCase):
         })
 
     def test_configuration_only_alias_selects_its_registered_environment(self):
-        registry_path = self.root / "environments/registry.yml"
+        registry_path = self.root / "scopes/registry.yml"
         registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))
-        qa = dict(registry["environments"]["test"])
+        qa = dict(registry["scopes"]["test"])
         qa.update(
             state_prefix="greenfield/qa",
             configuration_scope="test",
@@ -143,11 +143,11 @@ class DomainMatrixTest(unittest.TestCase):
             github_apply_environment="qa",
             github_rg_provisioner_environment="qa-rg-provisioner",
         )
-        registry["environments"]["qa"] = qa
+        registry["scopes"]["qa"] = qa
         registry_path.write_text(yaml.safe_dump(registry), encoding="utf-8")
         self.commit("register configuration-only qa")
         base = self.git("rev-parse", "HEAD")
-        target = self.root / "environments/test/05-w365/00-provisioning-policies.yaml"
+        target = self.root / "scopes/test/w365/00-provisioning-policies.yaml"
         document = yaml.safe_load(target.read_text(encoding="utf-8"))
         document["w365"] = {"policies": {"enabled": True}}
         target.write_text(yaml.safe_dump(document), encoding="utf-8")
@@ -174,7 +174,7 @@ class DomainMatrixTest(unittest.TestCase):
 
 
     def test_tenant_naming_change_routes_only_enabled_subscription_domains(self):
-        folder = self.root / "environments" / "tenant"
+        folder = self.root / "scopes" / "tenant"
         folder.mkdir()
         (folder / "00-global.yaml").write_text("tenant: {}\n", encoding="utf-8")
         self.commit("tenant global configuration")
@@ -183,7 +183,7 @@ class DomainMatrixTest(unittest.TestCase):
         })
 
     def test_enabled_matrix_includes_shared_images_without_a_host_pool(self):
-        test = self.root / "environments" / "test" / "03-platform/shared-images/00-compute-gallery.yaml"
+        test = self.root / "scopes" / "test" / "platform/shared-images/00-compute-gallery.yaml"
         test.write_text("compute_gallery: {enabled: true}\n", encoding="utf-8")
         self.commit("enable shared gallery")
         self.assertEqual(self.matrix("--base", self.base), {

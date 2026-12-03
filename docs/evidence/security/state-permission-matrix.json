@@ -1,0 +1,1760 @@
+{
+  "assessed_at": "2026-11-26T15:47:48Z",
+  "live_validation": "NOT_TESTED",
+  "operation_profiles": {
+    "unresolved_principal": {
+      "confidence": "UNKNOWN",
+      "operations": [
+        "account_sas_action",
+        "change_account_settings",
+        "change_blob_acl",
+        "change_blob_tags",
+        "change_container_policy",
+        "change_immutability",
+        "change_lifecycle",
+        "change_network",
+        "change_rbac",
+        "change_replication",
+        "change_role_definition",
+        "change_shared_key",
+        "change_soft_delete_versioning",
+        "change_storage_local_users",
+        "create_blob",
+        "delegation_key",
+        "delete_blob",
+        "delete_container",
+        "delete_storage_account",
+        "delete_version",
+        "hns_superuser",
+        "lease_acquire",
+        "lease_break",
+        "lease_change",
+        "lease_release",
+        "lease_renew",
+        "list_keys",
+        "move_blob",
+        "overwrite_blob",
+        "permanent_delete",
+        "read_blob",
+        "read_properties_metadata",
+        "read_versions",
+        "regenerate_key",
+        "restore_copy_destination",
+        "service_sas_action",
+        "undelete_blob",
+        "restore_version_copy"
+      ],
+      "result": "UNKNOWN"
+    }
+  },
+  "required_visibility": [
+    "Microsoft.Authorization/roleAssignments/read",
+    "Microsoft.Authorization/roleDefinitions/read",
+    "Microsoft.Authorization/denyAssignments/read",
+    "Microsoft.Management/managementGroups/read",
+    "Microsoft.Storage/storageAccounts/read",
+    "Microsoft.Storage/storageAccounts/blobServices/read",
+    "Microsoft.Storage/storageAccounts/blobServices/containers/read",
+    "Microsoft.Storage/storageAccounts/managementPolicies/read",
+    "Microsoft.Network/privateEndpoints/read",
+    "Microsoft.Network/privateDnsZones/read",
+    "Directory transitive group membership, service principal IDs and eligible/PIM assignments",
+    "Redacted SAS, stored access policy, network, DNS and administrator access-path evidence"
+  ],
+  "source": "repository_only",
+  "status": "BLOCKED",
+  "targets": [
+    {
+      "assessed_at": "2026-11-26T15:47:48Z",
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "identity-identity-sec.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "blocked": true,
+      "collected_at": null,
+      "dependencies": [],
+      "external_paths": {
+        "account_sas": null,
+        "default_allow": null,
+        "hierarchical_namespace": null,
+        "lifecycle_can_mutate_state": null,
+        "local_users_sftp": null,
+        "nfs": null,
+        "object_replication_state_writes": null,
+        "private_dns": null,
+        "private_endpoint": null,
+        "public_container": null,
+        "public_network_access": null,
+        "service_sas": null,
+        "shared_key": null,
+        "soft_delete": null,
+        "stored_access_policy": null,
+        "trusted_service_exception": null,
+        "user_delegation_sas": null,
+        "versioning": null
+      },
+      "id": "tenant/identity",
+      "principals": [
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "PLAN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "APPLY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RECOVERY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "UNLOCK"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "STORAGE_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "SUBSCRIPTION_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RESOURCE_GROUP_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "EXTERNAL_UNRESOLVED"
+          ],
+          "type": "Unknown"
+        }
+      ],
+      "scope": "UNKNOWN",
+      "source": "repository_only",
+      "unresolved": [
+        "APPLY",
+        "COVERAGE_ANCESTRY",
+        "COVERAGE_ASSIGNMENTS",
+        "COVERAGE_DENIES",
+        "COVERAGE_GROUPS",
+        "COVERAGE_PRIVILEGED_PATHS",
+        "EXACT_TARGET_EXPORT",
+        "PLAN",
+        "POSTURE_ACCOUNT_SAS",
+        "POSTURE_DEFAULT_ALLOW",
+        "POSTURE_HIERARCHICAL_NAMESPACE",
+        "POSTURE_LIFECYCLE_CAN_MUTATE_STATE",
+        "POSTURE_LOCAL_USERS_SFTP",
+        "POSTURE_NFS",
+        "POSTURE_OBJECT_REPLICATION_STATE_WRITES",
+        "POSTURE_PRIVATE_DNS",
+        "POSTURE_PRIVATE_ENDPOINT",
+        "POSTURE_PUBLIC_CONTAINER",
+        "POSTURE_PUBLIC_NETWORK_ACCESS",
+        "POSTURE_SERVICE_SAS",
+        "POSTURE_SHARED_KEY",
+        "POSTURE_SOFT_DELETE",
+        "POSTURE_STORED_ACCESS_POLICY",
+        "POSTURE_TRUSTED_SERVICE_EXCEPTION",
+        "POSTURE_USER_DELEGATION_SAS",
+        "POSTURE_VERSIONING",
+        "PRINCIPAL_APPLY",
+        "PRINCIPAL_EXTERNAL_UNRESOLVED",
+        "PRINCIPAL_PLAN",
+        "PRINCIPAL_RECOVERY",
+        "PRINCIPAL_RESOURCE_GROUP_ADMIN",
+        "PRINCIPAL_STORAGE_ADMIN",
+        "PRINCIPAL_SUBSCRIPTION_ADMIN",
+        "PRINCIPAL_UNLOCK",
+        "RECOVERY",
+        "UNLOCK"
+      ]
+    },
+    {
+      "assessed_at": "2026-11-26T15:47:48Z",
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "01-tenant-intune-mgmt.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "blocked": true,
+      "collected_at": null,
+      "dependencies": [],
+      "external_paths": {
+        "account_sas": null,
+        "default_allow": null,
+        "hierarchical_namespace": null,
+        "lifecycle_can_mutate_state": null,
+        "local_users_sftp": null,
+        "nfs": null,
+        "object_replication_state_writes": null,
+        "private_dns": null,
+        "private_endpoint": null,
+        "public_container": null,
+        "public_network_access": null,
+        "service_sas": null,
+        "shared_key": null,
+        "soft_delete": null,
+        "stored_access_policy": null,
+        "trusted_service_exception": null,
+        "user_delegation_sas": null,
+        "versioning": null
+      },
+      "id": "tenant/endpoint",
+      "principals": [
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "PLAN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "APPLY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RECOVERY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "UNLOCK"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "STORAGE_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "SUBSCRIPTION_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RESOURCE_GROUP_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "EXTERNAL_UNRESOLVED"
+          ],
+          "type": "Unknown"
+        }
+      ],
+      "scope": "UNKNOWN",
+      "source": "repository_only",
+      "unresolved": [
+        "APPLY",
+        "COVERAGE_ANCESTRY",
+        "COVERAGE_ASSIGNMENTS",
+        "COVERAGE_DENIES",
+        "COVERAGE_GROUPS",
+        "COVERAGE_PRIVILEGED_PATHS",
+        "EXACT_TARGET_EXPORT",
+        "PLAN",
+        "POSTURE_ACCOUNT_SAS",
+        "POSTURE_DEFAULT_ALLOW",
+        "POSTURE_HIERARCHICAL_NAMESPACE",
+        "POSTURE_LIFECYCLE_CAN_MUTATE_STATE",
+        "POSTURE_LOCAL_USERS_SFTP",
+        "POSTURE_NFS",
+        "POSTURE_OBJECT_REPLICATION_STATE_WRITES",
+        "POSTURE_PRIVATE_DNS",
+        "POSTURE_PRIVATE_ENDPOINT",
+        "POSTURE_PUBLIC_CONTAINER",
+        "POSTURE_PUBLIC_NETWORK_ACCESS",
+        "POSTURE_SERVICE_SAS",
+        "POSTURE_SHARED_KEY",
+        "POSTURE_SOFT_DELETE",
+        "POSTURE_STORED_ACCESS_POLICY",
+        "POSTURE_TRUSTED_SERVICE_EXCEPTION",
+        "POSTURE_USER_DELEGATION_SAS",
+        "POSTURE_VERSIONING",
+        "PRINCIPAL_APPLY",
+        "PRINCIPAL_EXTERNAL_UNRESOLVED",
+        "PRINCIPAL_PLAN",
+        "PRINCIPAL_RECOVERY",
+        "PRINCIPAL_RESOURCE_GROUP_ADMIN",
+        "PRINCIPAL_STORAGE_ADMIN",
+        "PRINCIPAL_SUBSCRIPTION_ADMIN",
+        "PRINCIPAL_UNLOCK",
+        "RECOVERY",
+        "UNLOCK"
+      ]
+    },
+    {
+      "assessed_at": "2026-11-26T15:47:48Z",
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/test/network.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "blocked": true,
+      "collected_at": null,
+      "dependencies": [],
+      "external_paths": {
+        "account_sas": null,
+        "default_allow": null,
+        "hierarchical_namespace": null,
+        "lifecycle_can_mutate_state": null,
+        "local_users_sftp": null,
+        "nfs": null,
+        "object_replication_state_writes": null,
+        "private_dns": null,
+        "private_endpoint": null,
+        "public_container": null,
+        "public_network_access": null,
+        "service_sas": null,
+        "shared_key": null,
+        "soft_delete": null,
+        "stored_access_policy": null,
+        "trusted_service_exception": null,
+        "user_delegation_sas": null,
+        "versioning": null
+      },
+      "id": "test/network",
+      "principals": [
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "PLAN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "APPLY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RECOVERY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "UNLOCK"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "STORAGE_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "SUBSCRIPTION_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RESOURCE_GROUP_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "EXTERNAL_UNRESOLVED"
+          ],
+          "type": "Unknown"
+        }
+      ],
+      "scope": "UNKNOWN",
+      "source": "repository_only",
+      "unresolved": [
+        "APPLY",
+        "COVERAGE_ANCESTRY",
+        "COVERAGE_ASSIGNMENTS",
+        "COVERAGE_DENIES",
+        "COVERAGE_GROUPS",
+        "COVERAGE_PRIVILEGED_PATHS",
+        "EXACT_TARGET_EXPORT",
+        "PLAN",
+        "POSTURE_ACCOUNT_SAS",
+        "POSTURE_DEFAULT_ALLOW",
+        "POSTURE_HIERARCHICAL_NAMESPACE",
+        "POSTURE_LIFECYCLE_CAN_MUTATE_STATE",
+        "POSTURE_LOCAL_USERS_SFTP",
+        "POSTURE_NFS",
+        "POSTURE_OBJECT_REPLICATION_STATE_WRITES",
+        "POSTURE_PRIVATE_DNS",
+        "POSTURE_PRIVATE_ENDPOINT",
+        "POSTURE_PUBLIC_CONTAINER",
+        "POSTURE_PUBLIC_NETWORK_ACCESS",
+        "POSTURE_SERVICE_SAS",
+        "POSTURE_SHARED_KEY",
+        "POSTURE_SOFT_DELETE",
+        "POSTURE_STORED_ACCESS_POLICY",
+        "POSTURE_TRUSTED_SERVICE_EXCEPTION",
+        "POSTURE_USER_DELEGATION_SAS",
+        "POSTURE_VERSIONING",
+        "PRINCIPAL_APPLY",
+        "PRINCIPAL_EXTERNAL_UNRESOLVED",
+        "PRINCIPAL_PLAN",
+        "PRINCIPAL_RECOVERY",
+        "PRINCIPAL_RESOURCE_GROUP_ADMIN",
+        "PRINCIPAL_STORAGE_ADMIN",
+        "PRINCIPAL_SUBSCRIPTION_ADMIN",
+        "PRINCIPAL_UNLOCK",
+        "RECOVERY",
+        "UNLOCK"
+      ]
+    },
+    {
+      "assessed_at": "2026-11-26T15:47:48Z",
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/test/platform-ops.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "blocked": true,
+      "collected_at": null,
+      "dependencies": [],
+      "external_paths": {
+        "account_sas": null,
+        "default_allow": null,
+        "hierarchical_namespace": null,
+        "lifecycle_can_mutate_state": null,
+        "local_users_sftp": null,
+        "nfs": null,
+        "object_replication_state_writes": null,
+        "private_dns": null,
+        "private_endpoint": null,
+        "public_container": null,
+        "public_network_access": null,
+        "service_sas": null,
+        "shared_key": null,
+        "soft_delete": null,
+        "stored_access_policy": null,
+        "trusted_service_exception": null,
+        "user_delegation_sas": null,
+        "versioning": null
+      },
+      "id": "test/platform",
+      "principals": [
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "PLAN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "APPLY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RUNNER_INITIALIZE"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RUNNER_DESTROY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RECOVERY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "UNLOCK"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "STORAGE_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "SUBSCRIPTION_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RESOURCE_GROUP_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "EXTERNAL_UNRESOLVED"
+          ],
+          "type": "Unknown"
+        }
+      ],
+      "scope": "UNKNOWN",
+      "source": "repository_only",
+      "unresolved": [
+        "APPLY",
+        "COVERAGE_ANCESTRY",
+        "COVERAGE_ASSIGNMENTS",
+        "COVERAGE_DENIES",
+        "COVERAGE_GROUPS",
+        "COVERAGE_PRIVILEGED_PATHS",
+        "EXACT_TARGET_EXPORT",
+        "PLAN",
+        "POSTURE_ACCOUNT_SAS",
+        "POSTURE_DEFAULT_ALLOW",
+        "POSTURE_HIERARCHICAL_NAMESPACE",
+        "POSTURE_LIFECYCLE_CAN_MUTATE_STATE",
+        "POSTURE_LOCAL_USERS_SFTP",
+        "POSTURE_NFS",
+        "POSTURE_OBJECT_REPLICATION_STATE_WRITES",
+        "POSTURE_PRIVATE_DNS",
+        "POSTURE_PRIVATE_ENDPOINT",
+        "POSTURE_PUBLIC_CONTAINER",
+        "POSTURE_PUBLIC_NETWORK_ACCESS",
+        "POSTURE_SERVICE_SAS",
+        "POSTURE_SHARED_KEY",
+        "POSTURE_SOFT_DELETE",
+        "POSTURE_STORED_ACCESS_POLICY",
+        "POSTURE_TRUSTED_SERVICE_EXCEPTION",
+        "POSTURE_USER_DELEGATION_SAS",
+        "POSTURE_VERSIONING",
+        "PRINCIPAL_APPLY",
+        "PRINCIPAL_EXTERNAL_UNRESOLVED",
+        "PRINCIPAL_PLAN",
+        "PRINCIPAL_RECOVERY",
+        "PRINCIPAL_RESOURCE_GROUP_ADMIN",
+        "PRINCIPAL_RUNNER_DESTROY",
+        "PRINCIPAL_RUNNER_INITIALIZE",
+        "PRINCIPAL_STORAGE_ADMIN",
+        "PRINCIPAL_SUBSCRIPTION_ADMIN",
+        "PRINCIPAL_UNLOCK",
+        "RECOVERY",
+        "RUNNER_DESTROY",
+        "RUNNER_INITIALIZE",
+        "UNLOCK"
+      ]
+    },
+    {
+      "assessed_at": "2026-11-26T15:47:48Z",
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/test/avd.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "blocked": true,
+      "collected_at": null,
+      "dependencies": [],
+      "external_paths": {
+        "account_sas": null,
+        "default_allow": null,
+        "hierarchical_namespace": null,
+        "lifecycle_can_mutate_state": null,
+        "local_users_sftp": null,
+        "nfs": null,
+        "object_replication_state_writes": null,
+        "private_dns": null,
+        "private_endpoint": null,
+        "public_container": null,
+        "public_network_access": null,
+        "service_sas": null,
+        "shared_key": null,
+        "soft_delete": null,
+        "stored_access_policy": null,
+        "trusted_service_exception": null,
+        "user_delegation_sas": null,
+        "versioning": null
+      },
+      "id": "test/avd",
+      "principals": [
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "PLAN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "APPLY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RECOVERY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "UNLOCK"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "STORAGE_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "SUBSCRIPTION_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RESOURCE_GROUP_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "EXTERNAL_UNRESOLVED"
+          ],
+          "type": "Unknown"
+        }
+      ],
+      "scope": "UNKNOWN",
+      "source": "repository_only",
+      "unresolved": [
+        "APPLY",
+        "COVERAGE_ANCESTRY",
+        "COVERAGE_ASSIGNMENTS",
+        "COVERAGE_DENIES",
+        "COVERAGE_GROUPS",
+        "COVERAGE_PRIVILEGED_PATHS",
+        "EXACT_TARGET_EXPORT",
+        "PLAN",
+        "POSTURE_ACCOUNT_SAS",
+        "POSTURE_DEFAULT_ALLOW",
+        "POSTURE_HIERARCHICAL_NAMESPACE",
+        "POSTURE_LIFECYCLE_CAN_MUTATE_STATE",
+        "POSTURE_LOCAL_USERS_SFTP",
+        "POSTURE_NFS",
+        "POSTURE_OBJECT_REPLICATION_STATE_WRITES",
+        "POSTURE_PRIVATE_DNS",
+        "POSTURE_PRIVATE_ENDPOINT",
+        "POSTURE_PUBLIC_CONTAINER",
+        "POSTURE_PUBLIC_NETWORK_ACCESS",
+        "POSTURE_SERVICE_SAS",
+        "POSTURE_SHARED_KEY",
+        "POSTURE_SOFT_DELETE",
+        "POSTURE_STORED_ACCESS_POLICY",
+        "POSTURE_TRUSTED_SERVICE_EXCEPTION",
+        "POSTURE_USER_DELEGATION_SAS",
+        "POSTURE_VERSIONING",
+        "PRINCIPAL_APPLY",
+        "PRINCIPAL_EXTERNAL_UNRESOLVED",
+        "PRINCIPAL_PLAN",
+        "PRINCIPAL_RECOVERY",
+        "PRINCIPAL_RESOURCE_GROUP_ADMIN",
+        "PRINCIPAL_STORAGE_ADMIN",
+        "PRINCIPAL_SUBSCRIPTION_ADMIN",
+        "PRINCIPAL_UNLOCK",
+        "RECOVERY",
+        "UNLOCK"
+      ]
+    },
+    {
+      "assessed_at": "2026-11-26T15:47:48Z",
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/test/w365.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "blocked": true,
+      "collected_at": null,
+      "dependencies": [],
+      "external_paths": {
+        "account_sas": null,
+        "default_allow": null,
+        "hierarchical_namespace": null,
+        "lifecycle_can_mutate_state": null,
+        "local_users_sftp": null,
+        "nfs": null,
+        "object_replication_state_writes": null,
+        "private_dns": null,
+        "private_endpoint": null,
+        "public_container": null,
+        "public_network_access": null,
+        "service_sas": null,
+        "shared_key": null,
+        "soft_delete": null,
+        "stored_access_policy": null,
+        "trusted_service_exception": null,
+        "user_delegation_sas": null,
+        "versioning": null
+      },
+      "id": "test/w365",
+      "principals": [
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "PLAN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "APPLY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RECOVERY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "UNLOCK"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "STORAGE_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "SUBSCRIPTION_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RESOURCE_GROUP_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "EXTERNAL_UNRESOLVED"
+          ],
+          "type": "Unknown"
+        }
+      ],
+      "scope": "UNKNOWN",
+      "source": "repository_only",
+      "unresolved": [
+        "APPLY",
+        "COVERAGE_ANCESTRY",
+        "COVERAGE_ASSIGNMENTS",
+        "COVERAGE_DENIES",
+        "COVERAGE_GROUPS",
+        "COVERAGE_PRIVILEGED_PATHS",
+        "EXACT_TARGET_EXPORT",
+        "PLAN",
+        "POSTURE_ACCOUNT_SAS",
+        "POSTURE_DEFAULT_ALLOW",
+        "POSTURE_HIERARCHICAL_NAMESPACE",
+        "POSTURE_LIFECYCLE_CAN_MUTATE_STATE",
+        "POSTURE_LOCAL_USERS_SFTP",
+        "POSTURE_NFS",
+        "POSTURE_OBJECT_REPLICATION_STATE_WRITES",
+        "POSTURE_PRIVATE_DNS",
+        "POSTURE_PRIVATE_ENDPOINT",
+        "POSTURE_PUBLIC_CONTAINER",
+        "POSTURE_PUBLIC_NETWORK_ACCESS",
+        "POSTURE_SERVICE_SAS",
+        "POSTURE_SHARED_KEY",
+        "POSTURE_SOFT_DELETE",
+        "POSTURE_STORED_ACCESS_POLICY",
+        "POSTURE_TRUSTED_SERVICE_EXCEPTION",
+        "POSTURE_USER_DELEGATION_SAS",
+        "POSTURE_VERSIONING",
+        "PRINCIPAL_APPLY",
+        "PRINCIPAL_EXTERNAL_UNRESOLVED",
+        "PRINCIPAL_PLAN",
+        "PRINCIPAL_RECOVERY",
+        "PRINCIPAL_RESOURCE_GROUP_ADMIN",
+        "PRINCIPAL_STORAGE_ADMIN",
+        "PRINCIPAL_SUBSCRIPTION_ADMIN",
+        "PRINCIPAL_UNLOCK",
+        "RECOVERY",
+        "UNLOCK"
+      ]
+    },
+    {
+      "assessed_at": "2026-11-26T15:47:48Z",
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/network.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "blocked": true,
+      "collected_at": null,
+      "dependencies": [],
+      "external_paths": {
+        "account_sas": null,
+        "default_allow": null,
+        "hierarchical_namespace": null,
+        "lifecycle_can_mutate_state": null,
+        "local_users_sftp": null,
+        "nfs": null,
+        "object_replication_state_writes": null,
+        "private_dns": null,
+        "private_endpoint": null,
+        "public_container": null,
+        "public_network_access": null,
+        "service_sas": null,
+        "shared_key": null,
+        "soft_delete": null,
+        "stored_access_policy": null,
+        "trusted_service_exception": null,
+        "user_delegation_sas": null,
+        "versioning": null
+      },
+      "id": "prod/network",
+      "principals": [
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "PLAN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "APPLY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RECOVERY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "UNLOCK"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "STORAGE_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "SUBSCRIPTION_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RESOURCE_GROUP_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "EXTERNAL_UNRESOLVED"
+          ],
+          "type": "Unknown"
+        }
+      ],
+      "scope": "UNKNOWN",
+      "source": "repository_only",
+      "unresolved": [
+        "APPLY",
+        "COVERAGE_ANCESTRY",
+        "COVERAGE_ASSIGNMENTS",
+        "COVERAGE_DENIES",
+        "COVERAGE_GROUPS",
+        "COVERAGE_PRIVILEGED_PATHS",
+        "EXACT_TARGET_EXPORT",
+        "PLAN",
+        "POSTURE_ACCOUNT_SAS",
+        "POSTURE_DEFAULT_ALLOW",
+        "POSTURE_HIERARCHICAL_NAMESPACE",
+        "POSTURE_LIFECYCLE_CAN_MUTATE_STATE",
+        "POSTURE_LOCAL_USERS_SFTP",
+        "POSTURE_NFS",
+        "POSTURE_OBJECT_REPLICATION_STATE_WRITES",
+        "POSTURE_PRIVATE_DNS",
+        "POSTURE_PRIVATE_ENDPOINT",
+        "POSTURE_PUBLIC_CONTAINER",
+        "POSTURE_PUBLIC_NETWORK_ACCESS",
+        "POSTURE_SERVICE_SAS",
+        "POSTURE_SHARED_KEY",
+        "POSTURE_SOFT_DELETE",
+        "POSTURE_STORED_ACCESS_POLICY",
+        "POSTURE_TRUSTED_SERVICE_EXCEPTION",
+        "POSTURE_USER_DELEGATION_SAS",
+        "POSTURE_VERSIONING",
+        "PRINCIPAL_APPLY",
+        "PRINCIPAL_EXTERNAL_UNRESOLVED",
+        "PRINCIPAL_PLAN",
+        "PRINCIPAL_RECOVERY",
+        "PRINCIPAL_RESOURCE_GROUP_ADMIN",
+        "PRINCIPAL_STORAGE_ADMIN",
+        "PRINCIPAL_SUBSCRIPTION_ADMIN",
+        "PRINCIPAL_UNLOCK",
+        "RECOVERY",
+        "UNLOCK"
+      ]
+    },
+    {
+      "assessed_at": "2026-11-26T15:47:48Z",
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/platform-ops.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "blocked": true,
+      "collected_at": null,
+      "dependencies": [],
+      "external_paths": {
+        "account_sas": null,
+        "default_allow": null,
+        "hierarchical_namespace": null,
+        "lifecycle_can_mutate_state": null,
+        "local_users_sftp": null,
+        "nfs": null,
+        "object_replication_state_writes": null,
+        "private_dns": null,
+        "private_endpoint": null,
+        "public_container": null,
+        "public_network_access": null,
+        "service_sas": null,
+        "shared_key": null,
+        "soft_delete": null,
+        "stored_access_policy": null,
+        "trusted_service_exception": null,
+        "user_delegation_sas": null,
+        "versioning": null
+      },
+      "id": "prod/platform",
+      "principals": [
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "PLAN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "APPLY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RUNNER_INITIALIZE"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RUNNER_DESTROY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RECOVERY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "UNLOCK"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "STORAGE_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "SUBSCRIPTION_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RESOURCE_GROUP_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "EXTERNAL_UNRESOLVED"
+          ],
+          "type": "Unknown"
+        }
+      ],
+      "scope": "UNKNOWN",
+      "source": "repository_only",
+      "unresolved": [
+        "APPLY",
+        "COVERAGE_ANCESTRY",
+        "COVERAGE_ASSIGNMENTS",
+        "COVERAGE_DENIES",
+        "COVERAGE_GROUPS",
+        "COVERAGE_PRIVILEGED_PATHS",
+        "EXACT_TARGET_EXPORT",
+        "PLAN",
+        "POSTURE_ACCOUNT_SAS",
+        "POSTURE_DEFAULT_ALLOW",
+        "POSTURE_HIERARCHICAL_NAMESPACE",
+        "POSTURE_LIFECYCLE_CAN_MUTATE_STATE",
+        "POSTURE_LOCAL_USERS_SFTP",
+        "POSTURE_NFS",
+        "POSTURE_OBJECT_REPLICATION_STATE_WRITES",
+        "POSTURE_PRIVATE_DNS",
+        "POSTURE_PRIVATE_ENDPOINT",
+        "POSTURE_PUBLIC_CONTAINER",
+        "POSTURE_PUBLIC_NETWORK_ACCESS",
+        "POSTURE_SERVICE_SAS",
+        "POSTURE_SHARED_KEY",
+        "POSTURE_SOFT_DELETE",
+        "POSTURE_STORED_ACCESS_POLICY",
+        "POSTURE_TRUSTED_SERVICE_EXCEPTION",
+        "POSTURE_USER_DELEGATION_SAS",
+        "POSTURE_VERSIONING",
+        "PRINCIPAL_APPLY",
+        "PRINCIPAL_EXTERNAL_UNRESOLVED",
+        "PRINCIPAL_PLAN",
+        "PRINCIPAL_RECOVERY",
+        "PRINCIPAL_RESOURCE_GROUP_ADMIN",
+        "PRINCIPAL_RUNNER_DESTROY",
+        "PRINCIPAL_RUNNER_INITIALIZE",
+        "PRINCIPAL_STORAGE_ADMIN",
+        "PRINCIPAL_SUBSCRIPTION_ADMIN",
+        "PRINCIPAL_UNLOCK",
+        "RECOVERY",
+        "RUNNER_DESTROY",
+        "RUNNER_INITIALIZE",
+        "UNLOCK"
+      ]
+    },
+    {
+      "assessed_at": "2026-11-26T15:47:48Z",
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/avd.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "blocked": true,
+      "collected_at": null,
+      "dependencies": [],
+      "external_paths": {
+        "account_sas": null,
+        "default_allow": null,
+        "hierarchical_namespace": null,
+        "lifecycle_can_mutate_state": null,
+        "local_users_sftp": null,
+        "nfs": null,
+        "object_replication_state_writes": null,
+        "private_dns": null,
+        "private_endpoint": null,
+        "public_container": null,
+        "public_network_access": null,
+        "service_sas": null,
+        "shared_key": null,
+        "soft_delete": null,
+        "stored_access_policy": null,
+        "trusted_service_exception": null,
+        "user_delegation_sas": null,
+        "versioning": null
+      },
+      "id": "prod/avd",
+      "principals": [
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "PLAN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "APPLY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RECOVERY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "UNLOCK"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "STORAGE_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "SUBSCRIPTION_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RESOURCE_GROUP_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "EXTERNAL_UNRESOLVED"
+          ],
+          "type": "Unknown"
+        }
+      ],
+      "scope": "UNKNOWN",
+      "source": "repository_only",
+      "unresolved": [
+        "APPLY",
+        "COVERAGE_ANCESTRY",
+        "COVERAGE_ASSIGNMENTS",
+        "COVERAGE_DENIES",
+        "COVERAGE_GROUPS",
+        "COVERAGE_PRIVILEGED_PATHS",
+        "EXACT_TARGET_EXPORT",
+        "PLAN",
+        "POSTURE_ACCOUNT_SAS",
+        "POSTURE_DEFAULT_ALLOW",
+        "POSTURE_HIERARCHICAL_NAMESPACE",
+        "POSTURE_LIFECYCLE_CAN_MUTATE_STATE",
+        "POSTURE_LOCAL_USERS_SFTP",
+        "POSTURE_NFS",
+        "POSTURE_OBJECT_REPLICATION_STATE_WRITES",
+        "POSTURE_PRIVATE_DNS",
+        "POSTURE_PRIVATE_ENDPOINT",
+        "POSTURE_PUBLIC_CONTAINER",
+        "POSTURE_PUBLIC_NETWORK_ACCESS",
+        "POSTURE_SERVICE_SAS",
+        "POSTURE_SHARED_KEY",
+        "POSTURE_SOFT_DELETE",
+        "POSTURE_STORED_ACCESS_POLICY",
+        "POSTURE_TRUSTED_SERVICE_EXCEPTION",
+        "POSTURE_USER_DELEGATION_SAS",
+        "POSTURE_VERSIONING",
+        "PRINCIPAL_APPLY",
+        "PRINCIPAL_EXTERNAL_UNRESOLVED",
+        "PRINCIPAL_PLAN",
+        "PRINCIPAL_RECOVERY",
+        "PRINCIPAL_RESOURCE_GROUP_ADMIN",
+        "PRINCIPAL_STORAGE_ADMIN",
+        "PRINCIPAL_SUBSCRIPTION_ADMIN",
+        "PRINCIPAL_UNLOCK",
+        "RECOVERY",
+        "UNLOCK"
+      ]
+    },
+    {
+      "assessed_at": "2026-11-26T15:47:48Z",
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "greenfield/w365.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "blocked": true,
+      "collected_at": null,
+      "dependencies": [],
+      "external_paths": {
+        "account_sas": null,
+        "default_allow": null,
+        "hierarchical_namespace": null,
+        "lifecycle_can_mutate_state": null,
+        "local_users_sftp": null,
+        "nfs": null,
+        "object_replication_state_writes": null,
+        "private_dns": null,
+        "private_endpoint": null,
+        "public_container": null,
+        "public_network_access": null,
+        "service_sas": null,
+        "shared_key": null,
+        "soft_delete": null,
+        "stored_access_policy": null,
+        "trusted_service_exception": null,
+        "user_delegation_sas": null,
+        "versioning": null
+      },
+      "id": "prod/w365",
+      "principals": [
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "PLAN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "APPLY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RECOVERY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "UNLOCK"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "STORAGE_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "SUBSCRIPTION_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RESOURCE_GROUP_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "EXTERNAL_UNRESOLVED"
+          ],
+          "type": "Unknown"
+        }
+      ],
+      "scope": "UNKNOWN",
+      "source": "repository_only",
+      "unresolved": [
+        "APPLY",
+        "COVERAGE_ANCESTRY",
+        "COVERAGE_ASSIGNMENTS",
+        "COVERAGE_DENIES",
+        "COVERAGE_GROUPS",
+        "COVERAGE_PRIVILEGED_PATHS",
+        "EXACT_TARGET_EXPORT",
+        "PLAN",
+        "POSTURE_ACCOUNT_SAS",
+        "POSTURE_DEFAULT_ALLOW",
+        "POSTURE_HIERARCHICAL_NAMESPACE",
+        "POSTURE_LIFECYCLE_CAN_MUTATE_STATE",
+        "POSTURE_LOCAL_USERS_SFTP",
+        "POSTURE_NFS",
+        "POSTURE_OBJECT_REPLICATION_STATE_WRITES",
+        "POSTURE_PRIVATE_DNS",
+        "POSTURE_PRIVATE_ENDPOINT",
+        "POSTURE_PUBLIC_CONTAINER",
+        "POSTURE_PUBLIC_NETWORK_ACCESS",
+        "POSTURE_SERVICE_SAS",
+        "POSTURE_SHARED_KEY",
+        "POSTURE_SOFT_DELETE",
+        "POSTURE_STORED_ACCESS_POLICY",
+        "POSTURE_TRUSTED_SERVICE_EXCEPTION",
+        "POSTURE_USER_DELEGATION_SAS",
+        "POSTURE_VERSIONING",
+        "PRINCIPAL_APPLY",
+        "PRINCIPAL_EXTERNAL_UNRESOLVED",
+        "PRINCIPAL_PLAN",
+        "PRINCIPAL_RECOVERY",
+        "PRINCIPAL_RESOURCE_GROUP_ADMIN",
+        "PRINCIPAL_STORAGE_ADMIN",
+        "PRINCIPAL_SUBSCRIPTION_ADMIN",
+        "PRINCIPAL_UNLOCK",
+        "RECOVERY",
+        "UNLOCK"
+      ]
+    }
+  ]
+}

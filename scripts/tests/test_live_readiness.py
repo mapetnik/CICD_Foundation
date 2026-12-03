@@ -24,7 +24,7 @@ class LiveReadinessTest(unittest.TestCase):
         self.write("test/00-global.yaml", "global: {subscription_id: configured}")
 
     def write(self, name, content):
-        path = self.root / "environments" / name
+        path = self.root / "scopes" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
 
@@ -40,17 +40,17 @@ source "./scripts/verify-live-readiness.sh" test
         )
 
     def test_disabled_placeholders_are_ignored(self):
-        self.write("test/05-w365/00-provisioning-policies.yaml", "w365: {enabled: false, image_id: __TEST_UNUSED__}")
+        self.write("test/w365/00-provisioning-policies.yaml", "w365: {enabled: false, image_id: __TEST_UNUSED__}")
         result = self.run_check()
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_active_placeholder_reports_source_and_field(self):
         self.write("test/00-global.yaml", "global: {subscription_id: __TEST_SUBSCRIPTION_ID__}")
-        self.write("test/05-w365/00-provisioning-policies.yaml", "w365: {policy: {enabled: true, image_id: __TEST_IMAGE_ID__}}")
+        self.write("test/w365/00-provisioning-policies.yaml", "w365: {policy: {enabled: true, image_id: __TEST_IMAGE_ID__}}")
         result = self.run_check()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("environments/test: w365.policy.image_id = __TEST_IMAGE_ID__", result.stderr)
-        self.assertIn("environments/test/00-global.yaml: global.subscription_id = __TEST_SUBSCRIPTION_ID__", result.stderr)
+        self.assertIn("scopes/test: w365.policy.image_id = __TEST_IMAGE_ID__", result.stderr)
+        self.assertIn("scopes/test/00-global.yaml: global.subscription_id = __TEST_SUBSCRIPTION_ID__", result.stderr)
 
     def test_rejects_unsupported_terraform_version(self):
         result = self.run_check("1.9.4")
@@ -67,12 +67,12 @@ class DriftWorkflowTest(unittest.TestCase):
                 summary = (Path(temp) / "summary").as_posix()
                 result = subprocess.run(
                     [BASH, "-c", 'bash() { return "$MOCK_EXIT"; }\n' + check],
-                    env=dict(os.environ, MOCK_EXIT=str(code), MODE="drift", STACK="02-network", SCOPE="test", GITHUB_STEP_SUMMARY=summary),
+                    env=dict(os.environ, MOCK_EXIT=str(code), MODE="drift", STACK="network", SCOPE="test", GITHUB_STEP_SUMMARY=summary),
                     text=True, capture_output=True,
                 )
                 self.assertEqual(result.returncode, 1 if code == 1 else 0)
                 self.assertIn(expected, result.stdout)
-                self.assertIn("test / 02-network", Path(summary).read_text(encoding="utf-8"))
+                self.assertIn("test / network", Path(summary).read_text(encoding="utf-8"))
 
 class BackendBootstrapTest(unittest.TestCase):
     def setUp(self):
@@ -82,11 +82,11 @@ class BackendBootstrapTest(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)
         for name in ("scripts/bootstrap-azure-backend.sh", "bootstrap/01-setup-azure-backend.sh",
                      "scripts/environment_config.py", "scripts/scope_values.py",
-                     "scripts/deployment_contract.py", "environments/registry.yml"):
+                     "scripts/deployment_contract.py", "scopes/registry.yml"):
             target = self.root / name
             target.parent.mkdir(exist_ok=True)
             shutil.copy(ROOT / name, target)
-        config = self.root / "environments/test/00-global.yaml"
+        config = self.root / "scopes/test/00-global.yaml"
         config.parent.mkdir(parents=True)
         self.tenant = "00000000-0000-0000-0000-000000000001"
         config.write_text(yaml.safe_dump({"global": {
@@ -101,7 +101,7 @@ class BackendBootstrapTest(unittest.TestCase):
                 "container_name": "__TEST_STATE_CONTAINER_NAME__",
             },
         }}), encoding="utf-8")
-        values = self.root / "config-values" / "test.yaml"
+        values = self.root / "values" / "test.yaml"
         values.parent.mkdir()
         values.write_text(yaml.safe_dump({"schema_version": 1, "scope": "test", "values": {
             "__TENANT_ID__": self.tenant,
@@ -155,7 +155,7 @@ class DeploymentGateTest(unittest.TestCase):
         self.assertFalse(steps[check].get("continue-on-error", False))
         login = (ROOT / ".github/actions/login-environment/action.yml").read_text(encoding="ascii")
         self.assertLess(login.index("validate-domain-config.sh --scope"), login.index("uses: azure/login@"))
-        sequence = ("00-tenant", "01-intune", "02-network", "03-platform", "04-avd", "05-w365")
+        sequence = ("identity", "endpoint", "network", "platform", "avd", "w365")
         for previous, current in zip(sequence, sequence[1:]):
             self.assertIn(f"apply-{previous}", jobs[f"plan-{current}"]["needs"])
-        self.assertIn("plan-00-tenant", jobs["apply-00-tenant"]["needs"])
+        self.assertIn("plan-identity", jobs["apply-identity"]["needs"])

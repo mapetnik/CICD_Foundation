@@ -6,11 +6,11 @@ cd "$root"
 for tool in git python jq; do
   command -v "$tool" >/dev/null || { echo "ERROR: $tool is required." >&2; exit 1; }
 done
-registered=$(python scripts/deployment_contract.py environments)
+registered=$(python scripts/deployment_contract.py scopes)
 registry=$(python scripts/deployment_contract.py registry)
-mapfile -t environments < <(jq -er '.[]' <<<"$registered")
-for index in "${!environments[@]}"; do environments[$index]="${environments[$index]%$'\r'}"; done
-[[ ${#environments[@]} -gt 0 ]] || { echo 'ERROR: no enabled environments.' >&2; exit 1; }
+mapfile -t scopes < <(jq -er '.[]' <<<"$registered")
+for index in "${!scopes[@]}"; do scopes[$index]="${scopes[$index]%$'\r'}"; done
+[[ ${#scopes[@]} -gt 0 ]] || { echo 'ERROR: no enabled scopes.' >&2; exit 1; }
 
 declare -A selected
 select_domain() {
@@ -19,7 +19,7 @@ select_domain() {
 head_config() {
   local configuration_scope
   configuration_scope=$(python scripts/deployment_contract.py environment "$1" | jq -r '.configuration_scope')
-  python scripts/environment_config.py --git-ref HEAD "environments/$configuration_scope"
+  python scripts/environment_config.py --git-ref HEAD "scopes/$configuration_scope"
 }
 select_runner_network() {
   local env="$1" config
@@ -34,11 +34,12 @@ select_runner_network() {
 }
 select_all() {
   local env
-  for env in "${environments[@]}"; do
+  for env in "${scopes[@]}"; do
     select_domain "$env" network
     select_domain "$env" avd
     select_domain "$env" w365
-    select_domain "$env" platform-ops
+    select_domain "$env" platform
+    select_domain "$env" services
   done
 }
 
@@ -46,7 +47,7 @@ select_enabled() {
   local env="$1" entry config
   config=$(head_config "$env")
   select_runner_network "$env"
-  for entry in network:network avd:avd w365:w365 platform_ops:platform-ops; do
+  for entry in network:network avd:avd w365:w365 platform_ops:platform; do
     if jq -e --arg key "${entry%%:*}" '
       .[$key] |
       if $key == "platform_ops" then .enabled == true
@@ -55,18 +56,18 @@ select_enabled() {
       select_domain "$env" "${entry#*:}"
     fi
   done
-  if jq -e '
-    .global.platform_management.budgets.enabled == true or .compute_gallery.enabled == true or
-    any(.compute_vms[]?[]?; .enabled == true)
-  ' <<<"$config" >/dev/null; then
-    select_domain "$env" platform-ops
+  if jq -e '.global.platform_management.budgets.enabled == true or .compute_gallery.enabled == true' <<<"$config" >/dev/null; then
+    select_domain "$env" platform
+  fi
+  if jq -e '(.platform_ops.github_vmss_runners.enabled == true) or (.platform_ops.ai.enabled == true) or any(.compute_vms[]?[]?; .enabled == true)' <<<"$config" >/dev/null; then
+    select_domain "$env" services
   fi
 }
 
-configuration_environments() {
+configuration_scopes() {
   local scope="$1"
   jq -r --arg scope "$scope" '
-    .environments
+    .scopes
     | to_entries[]
     | select(.value.enabled == true and .value.configuration_scope == $scope)
     | .key
@@ -76,17 +77,17 @@ configuration_environments() {
 case "${1:-}" in
   --enabled)
     [[ $# -eq 1 ]] || exit 1
-    for env in "${environments[@]}"; do select_enabled "$env"; done
+    for env in "${scopes[@]}"; do select_enabled "$env"; done
     ;;
   --domain)
-    [[ $# -eq 4 && "$3" == --environment ]] || { echo "Usage: $0 --domain <network|avd|w365|platform-ops|all> --environment <registered-environment|all>" >&2; exit 1; }
-    [[ "$2" == network || "$2" == avd || "$2" == w365 || "$2" == platform-ops || "$2" == all ]] || { echo "ERROR: unknown domain: $2" >&2; exit 1; }
+    [[ $# -eq 4 && "$3" == --environment ]] || { echo "Usage: $0 --domain <network|platform|services|avd|w365|all> --environment <registered-environment|all>" >&2; exit 1; }
+    [[ "$2" == network || "$2" == platform || "$2" == services || "$2" == avd || "$2" == w365 || "$2" == all ]] || { echo "ERROR: unknown domain: $2" >&2; exit 1; }
     if [[ "$4" != all ]] && ! jq -e --arg env "$4" 'index($env) != null' <<<"$registered" >/dev/null; then
       echo "ERROR: unknown or disabled environment: $4" >&2; exit 1
     fi
-    for env in "${environments[@]}"; do
+    for env in "${scopes[@]}"; do
       [[ "$4" == all || "$4" == "$env" ]] || continue
-      for domain in network platform-ops avd w365; do
+      for domain in network platform services avd w365; do
         [[ "$2" == all || "$2" == "$domain" ]] && select_domain "$env" "$domain"
       done
     done
@@ -99,67 +100,72 @@ case "${1:-}" in
       base="$(git rev-parse --verify --end-of-options "$2^{commit}")"
       while IFS= read -r -d '' path; do
         case "$path" in
-          environments/*/00-global.yaml)
-            config_scope=${path#environments/}
+          scopes/*/env.yaml)
+            config_scope=${path#scopes/}
             config_scope=${config_scope%%/*}
             if [[ "$config_scope" == tenant ]]; then
-              for env in "${environments[@]}"; do select_enabled "$env"; done
+              for env in "${scopes[@]}"; do select_enabled "$env"; done
               continue
             fi
-            mapfile -t aliases < <(configuration_environments "$config_scope")
+            mapfile -t aliases < <(configuration_scopes "$config_scope")
             for env in "${aliases[@]}"; do
               select_enabled "$env"
               if git cat-file -e "$base:$path" 2>/dev/null &&
                 git show "$base:$path" | python -c 'import sys, yaml; document = yaml.safe_load(sys.stdin); raise SystemExit(document["global"]["platform_management"]["budgets"]["enabled"] is not True)' 2>/dev/null; then
-                select_domain "$env" platform-ops
+                select_domain "$env" platform
               fi
             done
             continue
             ;;
-          environments/*/03-platform/*|environments/*/03-platform.yaml)
-            config_scope=${path#environments/}; config_scope=${config_scope%%/*}
-            domain=platform-ops
+          scopes/*/platform/*|scopes/*/platform.yaml)
+            config_scope=${path#scopes/}; config_scope=${config_scope%%/*}
+            domain=platform
             ;;
-          environments/*/02-network*)
-            config_scope=${path#environments/}; config_scope=${config_scope%%/*}
+          scopes/*/services/*|scopes/*/services.yaml)
+            config_scope=${path#scopes/}; config_scope=${config_scope%%/*}
+            domain=services
+            ;;
+          scopes/*/network*)
+            config_scope=${path#scopes/}; config_scope=${config_scope%%/*}
             domain=network
             ;;
-          environments/*/04-avd/*|environments/*/04-avd.yaml)
-            config_scope=${path#environments/}; config_scope=${config_scope%%/*}
+          scopes/*/avd/*|scopes/*/avd.yaml)
+            config_scope=${path#scopes/}; config_scope=${config_scope%%/*}
             domain=avd
             ;;
-          environments/*/05-w365/*|environments/*/05-w365.yaml)
-            config_scope=${path#environments/}; config_scope=${config_scope%%/*}
+          scopes/*/w365/*|scopes/*/w365.yaml)
+            config_scope=${path#scopes/}; config_scope=${config_scope%%/*}
             domain=w365
             ;;
-          stacks/02-network/*|modules/02-network/*) domain=network ;;
-          modules/core/virtual-machine/*)
-            for env in "${environments[@]}"; do select_domain "$env" network; select_domain "$env" platform-ops; done
+          stacks/network/*|modules/network/*) domain=network ;;
+          modules/services/virtual-machine/*)
+            for env in "${scopes[@]}"; do select_domain "$env" network; select_domain "$env" services; done
             continue ;;
-          stacks/04-avd/*|modules/04-avd/*) domain=avd ;;
-          stacks/05-w365/*|modules/05-w365/*) domain=w365 ;;
-          stacks/03-platform/*|modules/03-platform/*) domain=platform-ops ;;
-          environments/tenant/00-global.yaml|environments/tenant/00-tenant/03-hybrid-identity.yaml) for env in "${environments[@]}"; do select_enabled "$env"; done; continue ;;
-          environments/registry.yml) select_all; continue ;;
-          scripts/environment_config.py|scripts/scope_values.py|scripts/with-scope-values.sh|config-values/*|.github/actions/inject-scope-values/action.yml|scripts/domain-matrix.sh|scripts/resolve-domain-runners.sh|scripts/runner-topology.jq|scripts/domain-state-moves.py|scripts/validate-domain-config.sh|scripts/validate-network-egress.py|scripts/ci-requirements.txt|.github/workflows/deploy.yml) select_all; continue ;;
+          stacks/avd/*|modules/avd/*) domain=avd ;;
+          stacks/w365/*|modules/w365/*) domain=w365 ;;
+          stacks/platform/*|modules/platform/*) domain=platform ;;
+          stacks/services/*|modules/services/*) domain=services ;;
+          scopes/global.yaml|scopes/tenant/env.yaml|scopes/tenant/identity/*) for env in "${scopes[@]}"; do select_enabled "$env"; done; continue ;;
+          scopes/registry.yml) select_all; continue ;;
+          scripts/environment_config.py|scripts/scope_values.py|scripts/with-scope-values.sh|values/*|.github/actions/inject-scope-values/action.yml|scripts/domain-matrix.sh|scripts/resolve-domain-runners.sh|scripts/runner-topology.jq|scripts/domain-state-moves.py|scripts/validate-domain-config.sh|scripts/validate-network-egress.py|scripts/ci-requirements.txt|.github/workflows/deploy.yml) select_all; continue ;;
           *) continue ;;
         esac
-        if [[ "$path" == environments/* ]]; then
-          mapfile -t aliases < <(configuration_environments "$config_scope")
+        if [[ "$path" == scopes/* ]]; then
+          mapfile -t aliases < <(configuration_scopes "$config_scope")
           for env in "${aliases[@]}"; do
-            if [[ "$domain" == platform-ops ]]; then select_runner_network "$env"; fi
+            if [[ "$domain" == platform ]]; then select_runner_network "$env"; fi
             if [[ "$domain" == network ]]; then
               config=$(head_config "$env")
               if jq -e '.platform_ops.github_vmss_runners.enabled == true or
                 (.platform_ops.enabled == true and .platform_ops.ai.enabled == true) or
                 any(.compute_vms[]?[]?; .enabled == true)' <<<"$config" >/dev/null; then
-                select_domain "$env" platform-ops
+                select_domain "$env" services
               fi
             fi
             select_domain "$env" "$domain"
           done
         else
-          for env in "${environments[@]}"; do select_domain "$env" "$domain"; done
+          for env in "${scopes[@]}"; do select_domain "$env" "$domain"; done
         fi
       done < <(git diff --name-only --no-renames -z "$base" HEAD --)
     fi
@@ -169,8 +175,11 @@ esac
 
 # Explicit full workload dispatches retain the network prerequisite.
 if [[ "$1" == --domain ]]; then
-  for env in "${environments[@]}"; do
-    if [[ "${selected[$env/platform-ops]:-}" == true ]]; then select_runner_network "$env"; fi
+  for env in "${scopes[@]}"; do
+    if [[ "${selected[$env/services]:-}" == true ]]; then
+      select_runner_network "$env"
+      select_domain "$env" platform
+    fi
     if [[ "${selected[$env/avd]:-}" == true || "${selected[$env/w365]:-}" == true ]]; then
       select_domain "$env" network
     fi
@@ -178,11 +187,11 @@ if [[ "$1" == --domain ]]; then
 fi
 
 entries=()
-for env in "${environments[@]}"; do
-  for domain in network platform-ops avd w365; do
+for env in "${scopes[@]}"; do
+  for domain in network platform services avd w365; do
     if [[ "${selected[$env/$domain]:-}" == true ]]; then
       case "$domain" in
-        network|platform-ops|avd|w365) stack=$(python scripts/deployment_contract.py stack-for-domain "$domain") ;;
+        network|platform|services|avd|w365) stack=$(python scripts/deployment_contract.py stack-for-domain "$domain") ;;
       esac
       plan_environment=$(python scripts/deployment_contract.py workflow-environment "$env" plan)
       apply_environment=$(python scripts/deployment_contract.py workflow-environment "$env" apply)
@@ -198,3 +207,4 @@ if [[ ${#entries[@]} -eq 0 ]]; then
 else
   printf '%s\n' "${entries[@]}" | jq -sc '{tier1: [ .[] | select(.domain == "network") ], tier2: [ .[] | select(.domain != "network") ]}'
 fi
+

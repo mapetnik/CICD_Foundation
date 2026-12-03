@@ -101,7 +101,7 @@ def context(scope, stack, region, component):
     if command(["git", "-C", str(ROOT), "rev-parse", "HEAD"]).stdout.decode().strip() != sha:
         raise ValueError("Checkout does not match the triggering commit")
     details = check_terraform("terraform")
-    runner_kind = "self-hosted" if stack in {"04-avd", "05-w365"} else "github-hosted"
+    runner_kind = "self-hosted" if stack in {"avd", "w365"} else "github-hosted"
     if env["EXECUTION_RUNNER_ENVIRONMENT"] != runner_kind:
         raise ValueError("Unexpected runner class")
     runner_image = (env["PRIVATE_RUNNER_IMAGE"] if runner_kind == "self-hosted"
@@ -365,17 +365,17 @@ def main():
         require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
         script = ROOT / "scripts"
         validation_env = dict(os.environ, ENVIRONMENT=args.scope)
-        if args.stack == "03-platform" and (config["platform_ops"].get("github_vmss_runners") or {}).get("enabled"):
+        if args.stack == "platform" and (config["platform_ops"].get("github_vmss_runners") or {}).get("enabled"):
             command(["bash", str(script / "verify-live-readiness.sh"), args.scope], env=validation_env)
-        if not manifest and args.stack in {"02-network", "04-avd", "05-w365"}:
+        if not manifest and args.stack in {"network", "avd", "w365"}:
             raw = terraform(execution, ["state", "pull"]).stdout
             command([sys.executable, str(script / "domain-state-moves.py"), args.stack[3:]],
                     data=raw, cwd=ROOT / "stacks" / args.stack)
         if manifest:
-            if args.stack == "05-w365":
+            if args.stack == "w365":
                 command([sys.executable, str(script / "validate-cloud-pc-steering.py"), "--live-scope", args.scope],
                         env=validation_env)
-            if args.stack == "03-platform":
+            if args.stack == "platform":
                 model = terraform(execution, ["show", "-json", str(plan)]).stdout
                 command([sys.executable, str(script / "guard-runner-plan.py")], data=model)
             require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
@@ -388,7 +388,7 @@ def main():
                 raise ValueError("Unexpected post-apply state generation")
             require_same_snapshot(dict(before, state=after["state"]), after, generation=True)
             print(json.dumps({"event": "post_apply", **after}))
-            if args.stack == "01-intune":
+            if args.stack == "endpoint":
                 validator = config["stacks"]["tenant_intune_mgmt"].get("validation_script")
                 if validator:
                     if validator != "scripts/validate-intune-policy-conflicts.sh":

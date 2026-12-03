@@ -1,0 +1,53 @@
+schema_version: 1
+tenant_backend: prod
+domains:
+  - identity
+  - security
+  - endpoint
+  - network
+  - platform
+  - services
+  - avd
+  - w365
+bindings:
+  tenant:
+    identity: identity.tfstate
+    security: security.tfstate
+    endpoint: endpoint.tfstate
+  test:
+    network: greenfield/test/network.tfstate
+    platform: greenfield/test/platform.tfstate
+    services: greenfield/test/services.tfstate
+    avd: greenfield/test/avd.tfstate
+    w365: greenfield/test/w365.tfstate
+  prod:
+    network: greenfield/network.tfstate
+    platform: greenfield/platform.tfstate
+    services: greenfield/services.tfstate
+    avd: greenfield/avd.tfstate
+    w365: greenfield/w365.tfstate
+scopes:
+  test:
+    enabled: true
+    security_profile: nonproduction
+    allow_self_review: true
+    state_writer_queue: max
+    state_prefix: greenfield/test
+    values_scope: test
+    configuration_scope: test
+    identity_prefix: gh-oidc-cicd-foundation-test
+    github_plan_environment: test
+    github_apply_environment: test
+    github_rg_provisioner_environment: test-rg-provisioner
+  prod:
+    enabled: true
+    security_profile: production
+    allow_self_review: false
+    state_writer_queue: single
+    state_prefix: greenfield
+    values_scope: prod
+    configuration_scope: prod
+    identity_prefix: gh-oidc-cicd-foundation-prod
+    github_plan_environment: prod-plan
+    github_apply_environment: prod-apply
+    github_rg_provisioner_environment: prod-rg-provisioner

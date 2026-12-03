@@ -76,7 +76,7 @@ az() {
         export = evidence.empty_export()
         export.update(source_id="fixture", collected_at=stamp,
                       coverage=dict.fromkeys(export["coverage"], True))
-        export["targets"]["test/02-network"] = {
+        export["targets"]["test/network"] = {
             "backend": {"subscription_id": SUB, "resource_group_name": "rg-state", "storage_account_name": "statetest",
                         "container_name": "tfstate", "key": "greenfield/test/network.tfstate"},
             "management_groups": [], "indirect_principals": {}, "identities": {},

@@ -17,7 +17,7 @@ from state_fingerprint import read_fingerprint
 from state_integrity_guard import CONTROLS, require_apply_controls
 
 
-STACK = "02-network"
+STACK = "network"
 BACKEND = dict(fixture.BACKEND, key=binding("test", STACK)[1])
 CLIENT = "00000000-0000-0000-0000-000000000011"
 
@@ -138,7 +138,7 @@ class StateIntegrityGuardTest(unittest.TestCase):
         for field, value in (
             ("backend", dict(BACKEND, key="unexpected")), ("apply_client_id", "wrong"),
             ("repository_id", 12), ("commit_sha", "b" * 40), ("environment", "prod-apply"),
-            ("dependencies", {"02-network": BACKEND}), ("controls", {}),
+            ("dependencies", {"network": BACKEND}), ("controls", {}),
             ("expires_at", stamp(self.now - timedelta(seconds=30))),
         ):
             with self.subTest(field=field):

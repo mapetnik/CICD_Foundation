@@ -53,42 +53,42 @@ class RepositoryHygieneTest(unittest.TestCase):
 
 class EnvironmentTreeTest(unittest.TestCase):
     def test_recursive_tree_loads_all_environment_domains(self):
-        tenant = load_config(ROOT / "environments/tenant")
+        tenant = load_config(ROOT / "scopes/tenant")
         self.assertIn("hybrid_identity", tenant["stacks"]["tenant_identity_sec"]["identity"])
         self.assertEqual(len(tenant["stacks"]["tenant_intune_mgmt"]["host_configuration"]["profiles"]), 8)
-        scopes = [ROOT / "environments" / scope for scope in ("test", "prod")]
+        scopes = [ROOT / "scopes" / scope for scope in ("test", "prod")]
         expected = {
-            "00-global.yaml", "02-network/network.yaml", "02-network/egress-profiles.yaml",
-            "03-platform/00-logging-monitoring.yaml", "03-platform/01-governance-guardrails.yaml",
-            "03-platform/runners/we/runner-01/00-runner.yaml",
-            "03-platform/shared-images/00-compute-gallery.yaml", "03-platform/shared-images/definitions/01-win11-avd-26h2.yaml",
-            "03-platform/compute-vms/domain-controllers/we/dc-01/00-vm.yaml",
-            "03-platform/compute-vms/management-hosts/we/mgmt-01/00-vm.yaml",
-            "03-platform/ai-services/00-ai-foundations.yaml", "03-platform/ai-services/we/openai-01/00-openai.yaml",
-            "03-platform/ai-services/we/search-01/00-search.yaml", "03-platform/ai-services/we/private-endpoints/00-pe.yaml",
-            "04-avd/00-avd-global.yaml", "05-w365/00-w365-global.yaml", "05-w365/01-network-connections.yaml",
-            "05-w365/policies/policy-standard-01.yaml", "05-w365/policies/policy-privileged-01.yaml",
+            "00-global.yaml", "network/network.yaml", "network/egress-profiles.yaml",
+            "platform/00-logging-monitoring.yaml", "platform/01-governance-guardrails.yaml",
+            "platform/runners/we/runner-01/00-runner.yaml",
+            "platform/shared-images/00-compute-gallery.yaml", "platform/shared-images/definitions/01-win11-avd-26h2.yaml",
+            "platform/compute-vms/domain-controllers/we/dc-01/00-vm.yaml",
+            "platform/compute-vms/management-hosts/we/mgmt-01/00-vm.yaml",
+            "platform/ai-services/00-ai-foundations.yaml", "platform/ai-services/we/openai-01/00-openai.yaml",
+            "platform/ai-services/we/search-01/00-search.yaml", "platform/ai-services/we/private-endpoints/00-pe.yaml",
+            "avd/00-avd-global.yaml", "w365/00-w365-global.yaml", "w365/01-network-connections.yaml",
+            "w365/policies/policy-standard-01.yaml", "w365/policies/policy-privileged-01.yaml",
         }
         for region in ("we", "ne"):
-            expected.update(f"02-network/hubs/{region}/{name}.yaml"
+            expected.update(f"network/hubs/{region}/{name}.yaml"
                             for name in ("00-vnet", "01-nsg", "02-routing", "03-edge"))
             for role in ("01-identity-shared-services", "02-app-workloads-avd"):
-                expected.update(f"02-network/spokes/{role}/{region}/vnet-01/{name}.yaml"
+                expected.update(f"network/spokes/{role}/{region}/vnet-01/{name}.yaml"
                                 for name in ("00-vnet", "01-nsg", "02-routing"))
-            expected.update(f"04-avd/{region}/hp-01/{name}.yaml"
+            expected.update(f"avd/{region}/hp-01/{name}.yaml"
                             for name in ("00-hostpool", "01-session-hosts", "02-appgroups-workspace", "03-fslogix"))
         for scope in scopes:
             with self.subTest(scope=scope.name):
-                scope_files = expected | ({"03-platform/compute-vms/domain-controllers/we/dc-02/00-vm.yaml"} if scope.name == "prod" else set())
+                scope_files = expected | ({"platform/compute-vms/domain-controllers/we/dc-02/00-vm.yaml"} if scope.name == "prod" else set())
                 if scope.name == "prod":
-                    scope_files = (scope_files - {"03-platform/shared-images/definitions/01-win11-avd-26h2.yaml"}) | {
-                        "03-platform/shared-images/definitions/01-win11-avd.yaml",
-                        "03-platform/shared-images/definitions/02-github-runner-ubuntu.yaml",
+                    scope_files = (scope_files - {"platform/shared-images/definitions/01-win11-avd-26h2.yaml"}) | {
+                        "platform/shared-images/definitions/01-win11-avd.yaml",
+                        "platform/shared-images/definitions/02-github-runner-ubuntu.yaml",
                     }
                 self.assertEqual({path.relative_to(scope).as_posix() for path in scope.rglob("*.yaml")}, scope_files)
-                network = load_config(scope / "02-network")["network"]
+                network = load_config(scope / "network")["network"]
                 self.assertTrue({"virtual_machines", "domain_controllers", "management_hosts"}.isdisjoint(network))
-                ops = load_config(scope / "03-platform")["platform_ops"]
+                ops = load_config(scope / "platform")["platform_ops"]
                 self.assertIn("ai", ops)
                 self.assertNotIn("ena" + "4", repr(ops).lower())
                 config = load_config(scope)
@@ -140,12 +140,12 @@ class EnvironmentTreeTest(unittest.TestCase):
 
     def test_existing_state_boundaries(self):
         expected = {
-            "00-tenant": "00-tenant-identity-sec.tfstate",
-            "01-intune": "01-tenant-intune-mgmt.tfstate",
-            "02-network": "greenfield/network.tfstate",
-            "03-platform": "greenfield/platform-ops.tfstate",
-            "04-avd": "greenfield/avd.tfstate",
-            "05-w365": "greenfield/w365.tfstate",
+            "identity": "identity-identity-sec.tfstate",
+            "endpoint": "01-tenant-intune-mgmt.tfstate",
+            "network": "greenfield/network.tfstate",
+            "platform": "greenfield/platform-ops.tfstate",
+            "avd": "greenfield/avd.tfstate",
+            "w365": "greenfield/w365.tfstate",
         }
         actual = {}
         for path in (ROOT / "stacks").glob("*/*.tf"):

@@ -36,11 +36,11 @@ class ProvisionIntegrationTest(unittest.TestCase):
         now = datetime.now(timezone.utc)
         stamp = lambda dt: dt.isoformat().replace("+00:00", "Z")
         approval = {"approval_id": "CHANGE-123", "repository_id": 42, "commit_sha": "a" * 40,
-                    "environment": "test-rg-provisioner", "scope": scope, "stack": "02-network",
+                    "environment": "test-rg-provisioner", "scope": scope, "stack": "network",
                     "apply_client_id": uid(5), "backend": backend, "dependencies": {},
                     "controls": dict.fromkeys(CONTROLS, True), "reviewed_at": stamp(now - timedelta(minutes=1)),
                     "expires_at": stamp(now + timedelta(hours=1))}
-        approvals = json.dumps({"02-network": approval})
+        approvals = json.dumps({"network": approval})
         role = json.loads((ROOT / "bootstrap" / "azure-custom-role.json").read_text())
         provisioner_role = json.loads((ROOT / "bootstrap" / "resource-group-provisioner-role.json").read_text())
         policy = json.loads((ROOT / "bootstrap" / "backend-resource-group-policy.json").read_text())
@@ -55,7 +55,7 @@ class ProvisionIntegrationTest(unittest.TestCase):
             "roleDefinitionId": "/providers/Microsoft.Authorization/roleDefinitions/" + uid(12), "condition": None}
         evidence = {"source_id": "fixture", "collected_at": stamp(now),
                     "coverage": dict.fromkeys(("assignments", "ancestry", "denies", "groups", "privileged_paths"), True),
-                    "targets": {"test/02-network": {"backend": backend, "management_groups": [], "identities": {},
+                    "targets": {"test/network": {"backend": backend, "management_groups": [], "identities": {},
                         "external_paths": dict.fromkeys(EXTERNAL_FIELDS, False), "indirect_principals": {}}},
                     "role_definitions": {uid(12): {"name": "Provisioner", "permissions": [{
                         "actions": provisioner_role["Actions"], "notActions": [], "dataActions": [], "notDataActions": []}]}},

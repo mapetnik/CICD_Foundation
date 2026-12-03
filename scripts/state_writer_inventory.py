@@ -18,7 +18,7 @@ LEGACY_WRITERS = {
 COORDINATED_WRITERS = {"scripts/secure_rollout.py"}
 OFFLINE_WRAPPERS = {"scripts/deployment_contract.py"}
 # Runner pool leases are for the operations journal, outside Terraform storage.
-OPS_LEASE = {"modules/03-platform/github-vmss-runners/runtime/pool_lease.py"}
+OPS_LEASE = {"modules/platform/github-vmss-runners/runtime/pool_lease.py"}
 ORCHESTRATED_WRITERS = {
     "scripts/secure_rollout.py": (
         (Path(".github/workflows/terraform-plan.yml"),

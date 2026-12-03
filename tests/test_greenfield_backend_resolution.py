@@ -36,7 +36,7 @@ class GreenfieldBackendResolutionTests(unittest.TestCase):
     def test_scope_loader_supplies_generated_values(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
-            templates = root / "environments" / "test"
+            templates = root / "scopes" / "test"
             templates.mkdir(parents=True)
             (templates / "global.yaml").write_text("global:\n  environment: test\n  tenant_id: __TENANT_ID__\n  company_code: __COMPANY_CODE__\n  subscription_id: __TEST_SUBSCRIPTION_ID__\n  state_backend:\n    resource_group_name: __TEST_STATE_RG_NAME__\n    storage_account_name: __TEST_STATE_STORAGE_ACCOUNT__\n    container_name: __TEST_STATE_CONTAINER_NAME__\n", encoding="ascii")
             values = {"__TENANT_ID__": "00000000-0000-0000-0000-000000000001", "__COMPANY_CODE__": "example", "__TEST_SUBSCRIPTION_ID__": "00000000-0000-0000-0000-000000000002", "__TEST_STATE_RG_NAME__": "", "__TEST_STATE_STORAGE_ACCOUNT__": "", "__TEST_STATE_CONTAINER_NAME__": ""}

@@ -33,7 +33,7 @@ class BlobInventoryTests(unittest.TestCase):
             wrapper = directory / "python.cmd"
             wrapper.write_text(f'@"{sys.executable}" "{root / "tests" / "azure_blob_fixture_driver.py"}" %*\n')
             fixture = directory / "invoke.ps1"
-            fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{root / 'scripts' / 'azure_collection_helper.ps1'}' -CatalogPath '{root / 'security' / 'evidence' / 'azure-collection-manifest.json'}' -ProtectedEvidenceDirectory '{directory}' -ApprovedCollectionId LOCAL -OperationId storage_container_blob_inventory -TargetId prod/02-network -SubjectId inventory -AzureScope / -Parameters @{{}} -Operation36Approval -PythonInterpreter '{wrapper}'")
+            fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{root / 'scripts' / 'azure_collection_helper.ps1'}' -CatalogPath '{root / 'security' / 'evidence' / 'azure-collection-manifest.json'}' -ProtectedEvidenceDirectory '{directory}' -ApprovedCollectionId LOCAL -OperationId storage_container_blob_inventory -TargetId prod/network -SubjectId inventory -AzureScope / -Parameters @{{}} -Operation36Approval -PythonInterpreter '{wrapper}'")
             result = subprocess.run(["powershell", "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, env=os.environ.copy())
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(len(list(directory.glob("LOCAL-blob-inventory-*.json"))), 6)
@@ -65,7 +65,7 @@ class BlobInventoryTests(unittest.TestCase):
             fixture = Path(folder) / "invoke.ps1"
             helper = root / "scripts" / "azure_collection_helper.ps1"
             manifest = root / "security" / "evidence" / "azure-collection-manifest.json"
-            fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{helper}' -CatalogPath '{manifest}' -ProtectedEvidenceDirectory '{folder}' -ApprovedCollectionId LOCAL -OperationId storage_container_blob_inventory -TargetId prod/02-network -SubjectId inventory -AzureScope / -Parameters @{{}}", encoding="utf-8")
+            fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{helper}' -CatalogPath '{manifest}' -ProtectedEvidenceDirectory '{folder}' -ApprovedCollectionId LOCAL -OperationId storage_container_blob_inventory -TargetId prod/network -SubjectId inventory -AzureScope / -Parameters @{{}}", encoding="utf-8")
             result = subprocess.run(["powershell", "-NoProfile", "-File", str(fixture)], capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("approval", result.stderr)

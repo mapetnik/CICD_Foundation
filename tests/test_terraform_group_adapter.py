@@ -26,7 +26,7 @@ class TerraformGroupAdapterTest(unittest.TestCase):
         with patch.dict(os.environ, {"ARM_CLIENT_ID": CLIENT}, clear=True):
             with TerraformGroupAdapter(ROOT, {}, {}, CLIENT, "{}", lambda *args: {}, invoke=invoke) as adapter:
                 with self.assertRaises(ValueError):
-                    adapter.plan("test", "02-network", dict(BACKEND, key="greenfield/prod/network.tfstate"), EXPECTED, lock=True)
+                    adapter.plan("test", "network", dict(BACKEND, key="greenfield/prod/network.tfstate"), EXPECTED, lock=True)
         self.assertEqual(calls, [])
 
     def test_subprocess_failure_stops_before_planning(self):
@@ -37,7 +37,7 @@ class TerraformGroupAdapterTest(unittest.TestCase):
         with patch.dict(os.environ, {"ARM_CLIENT_ID": CLIENT}, clear=True):
             with TerraformGroupAdapter(ROOT, {}, {}, CLIENT, "{}", lambda *args: {}, invoke=invoke) as adapter:
                 with self.assertRaises(subprocess.CalledProcessError):
-                    adapter.plan("test", "02-network", BACKEND, EXPECTED, lock=True)
+                    adapter.plan("test", "network", BACKEND, EXPECTED, lock=True)
         self.assertEqual(calls, ["version"])
 
     def test_locked_plan_apply_validation_and_cleanup(self):
@@ -65,18 +65,18 @@ class TerraformGroupAdapterTest(unittest.TestCase):
                                        read_snapshot=read_snapshot, verify_backend=lambda *args: None) as adapter:
                 directory = adapter.directory
                 with self.assertRaisesRegex(ValueError, "Unvalidated"):
-                    adapter.apply("test", "02-network", BACKEND, "unvalidated", lock=True)
-                saved, _ = adapter.plan("test", "02-network", BACKEND, EXPECTED, lock=True)
+                    adapter.apply("test", "network", BACKEND, "unvalidated", lock=True)
+                saved, _ = adapter.plan("test", "network", BACKEND, EXPECTED, lock=True)
                 self.assertEqual([entry[0] for entry in calls[:4]], ["version", "init", "plan", "show"])
                 self.assertIn("-lockfile=readonly", calls[1])
                 self.assertIn("-lock=true", calls[2])
                 self.assertIn("-lock-timeout=0s", calls[2])
                 self.assertIn("-target=" + ADDRESS, calls[2])
-                adapter.apply("test", "02-network", BACKEND, saved, lock=True)
+                adapter.apply("test", "network", BACKEND, saved, lock=True)
                 self.assertIn("-lock=true", next(entry for entry in calls if entry[0] == "apply"))
                 self.assertIn("-lock-timeout=0s", next(entry for entry in calls if entry[0] == "apply"))
                 with self.assertRaises(ValueError):
-                    adapter.apply("test", "02-network", BACKEND, saved, lock=True)
+                    adapter.apply("test", "network", BACKEND, saved, lock=True)
             self.assertFalse(directory.exists())
 
 

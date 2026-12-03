@@ -43,7 +43,7 @@ jobs:
       github.run_attempt == 1 && github.event_name != 'pull_request' &&
       github.event_name != 'pull_request_target' && github.ref_protected && github.ref == 'refs/heads/main'
     environment: ${{ inputs.github_environment }}
-    runs-on: ${{ contains(fromJSON('["04-avd","05-w365"]'), inputs.stack) && fromJSON(format('{{"group":"cicd-foundation-{0}","labels":["self-hosted","linux","github_vmss_runners"]}}', inputs.scope)) || 'ubuntu-latest' }}
+    runs-on: ${{ contains(fromJSON('["avd","w365"]'), inputs.stack) && fromJSON(format('{{"group":"cicd-foundation-{0}","labels":["self-hosted","linux","github_vmss_runners"]}}', inputs.scope)) || 'ubuntu-latest' }}
     permissions:
       contents: read
       actions: read
@@ -145,6 +145,6 @@ jobs:
         run: |
           for directory in "$DIRECTORY" "$VALUES_DIRECTORY"; do
             case "$directory" in
-              "$RUNNER_TEMP"/secure-rollout.*|"$RUNNER_TEMP"/config-values.*) rm -rf -- "$directory" ;;
+              "$RUNNER_TEMP"/secure-rollout.*|"$RUNNER_TEMP"/values.*) rm -rf -- "$directory" ;;
             esac
           done

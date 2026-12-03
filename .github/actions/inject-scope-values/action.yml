@@ -17,7 +17,7 @@ runs:
       run: |
         set -euo pipefail
         umask 077
-        directory=$(mktemp -d "$RUNNER_TEMP/config-values.XXXXXXXX")
+        directory=$(mktemp -d "$RUNNER_TEMP/values.XXXXXXXX")
         printf 'PHASE_2B_VALUES_DIR=%s\n' "$directory" >> "$GITHUB_ENV"
         tenant=$(jq -er '.CONFIG_VALUES_TENANT' <<<"$AVAILABLE_SECRETS")
         printf '%s\n' "$tenant" > "$directory/tenant.yaml"

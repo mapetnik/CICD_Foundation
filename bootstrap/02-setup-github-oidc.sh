@@ -21,9 +21,9 @@
 # For --target tenant only, additionally grants the following Microsoft
 # Graph application permissions (with admin consent) - no Azure RBAC role
 # is assigned, since this identity never touches Azure Resource Manager:
-#   - Policy.ReadWrite.ConditionalAccess          - stacks/00-tenant
-#   - DeviceManagementConfiguration.ReadWrite.All - stacks/01-intune
-#   - Group.Read.All                              - reads the break-glass group in stacks/00-tenant
+#   - Policy.ReadWrite.ConditionalAccess          - stacks/identity
+#   - DeviceManagementConfiguration.ReadWrite.All - stacks/endpoint
+#   - Group.Read.All                              - reads the break-glass group in stacks/identity
 # For test and prod, grants the CloudPC.ReadWrite.All Graph application role.
 #
 # Usage:

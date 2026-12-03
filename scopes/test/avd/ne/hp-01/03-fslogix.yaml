@@ -1,0 +1,21 @@
+# ==============================================================================
+# === TEST - AVD FSLOGIX (STACK: avd)                                     ===
+# === Purpose: Defines avd fslogix settings.                                 ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. AVD FSLOGIX                                                         ---
+# ------------------------------------------------------------------------------
+avd:
+  hostpools:
+    northeurope:
+      pool-finance:
+        fslogix:
+          enabled: false # Enabled | Options: false, true
+          identity:
+            default_share_level_permission: None # Default share level permission | Options: None
+            type: AADKERBEROS # Type | Options: AADKERBEROS
+          private_dns_zone_id: __TEST_AZURE_FILES_PRIVATE_DNS_ZONE_ID__ # Private dns zone id | Options: scope-specific value documented in the placeholder inventory
+          private_endpoint_subnet_ref: spoke-2.ne-test-snet-storage-pe # Private endpoint subnet ref | Options: spoke-2.ne-test-snet-storage-pe
+          quota_gb: 100 # Quota gb | Options: 100
+          storage_sku: Standard_LRS # Storage sku | Options: Standard_LRS

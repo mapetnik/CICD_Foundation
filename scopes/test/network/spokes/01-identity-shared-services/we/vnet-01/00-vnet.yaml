@@ -1,0 +1,52 @@
+# ==============================================================================
+# === TEST - NETWORK / WEST EUROPE IDENTITY VNET (STACK: network)         ===
+# === Purpose: Defines the VNet and subnet bindings.                         ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. WEST EUROPE IDENTITY VNET                                           ---
+# ------------------------------------------------------------------------------
+network:
+  spokes:
+    westeurope:
+      spoke-1:
+        hub_ref: hub-1 # Regional transit hub | Options: hub-1
+        enabled: false # Resource switch | Options: false, true
+        address_space: ["10.10.2.0/24"] # VNet range | Options: 10.10.2.0/24
+        subnets:
+          we-test-snet-identity:
+            address_prefixes: ["10.10.2.0/27"] # Subnet range | Options: 10.10.2.0/27
+            nsg_ref: nsg-identity # Regional NSG | Options: nsg-identity
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          we-test-snet-frontend:
+            address_prefixes: ["10.10.2.32/27"] # Subnet range | Options: 10.10.2.32/27
+            nsg_ref: nsg-frontend # Regional NSG | Options: nsg-frontend
+            route_table_ref: route-spoke1-to-any # Regional route table | Options: route-spoke1-to-any
+          we-test-snet-applayer:
+            address_prefixes: ["10.10.2.96/27"] # Subnet range | Options: 10.10.2.96/27
+            nsg_ref: nsg-applayer # Regional NSG | Options: nsg-applayer
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          we-test-snet-backend:
+            address_prefixes: ["10.10.2.128/27"] # Subnet range | Options: 10.10.2.128/27
+            nsg_ref: nsg-backend # Regional NSG | Options: nsg-backend
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          we-test-snet-endpoints:
+            address_prefixes: ["10.10.2.160/27"] # Subnet range | Options: 10.10.2.160/27
+            nsg_ref: nsg-endpoints # Regional NSG | Options: nsg-endpoints
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          we-test-snet-runners:
+            address_prefixes: ["10.10.2.192/27"] # Subnet range | Options: 10.10.2.192/27
+            nsg_ref: nsg-runners # Regional NSG | Options: nsg-runners
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          we-test-snet-storage-pe:
+            address_prefixes: ["10.10.2.224/27"] # Subnet range | Options: 10.10.2.224/27
+            nsg_ref: nsg-endpoints # Regional NSG | Options: nsg-endpoints
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          we-test-snet-functions:
+            address_prefixes: ["10.10.2.64/27"] # Delegated Functions subnet | Options: 10.10.2.64/27
+            nsg_ref: null # Regional security group | Options: null or a configured nsg-* key
+            route_table_ref: null # Subnet route table | Options: null or route-no-internet
+            delegation:
+              name: flex-consumption # Delegation name | Options: flex-consumption
+              service_name: Microsoft.App/scopes # Functions subnet service | Options: Microsoft.App/scopes
+              actions: ["Microsoft.Network/virtualNetworks/subnets/join/action"] # Delegation action | Options: Microsoft.Network/virtualNetworks/subnets/join/action

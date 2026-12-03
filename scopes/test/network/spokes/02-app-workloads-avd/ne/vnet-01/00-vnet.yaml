@@ -1,0 +1,40 @@
+# ==============================================================================
+# === TEST - NETWORK / NORTH EUROPE APPLICATION VNET (STACK: network)     ===
+# === Purpose: Defines the VNet and subnet bindings.                         ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. NORTH EUROPE APPLICATION VNET                                       ---
+# ------------------------------------------------------------------------------
+network:
+  spokes:
+    northeurope:
+      spoke-2:
+        enabled: false # Resource switch | Options: false, true
+        hub_ref: hub-1 # Regional hub reference | Options: hub-1
+        address_space: ["10.100.4.0/24"] # VNet range | Options: 10.100.4.0/24
+        subnets:
+          ne-test-snet-frontend:
+            address_prefixes: ["10.100.4.32/27"] # Subnet range | Options: 10.100.4.32/27
+            nsg_ref: nsg-frontend # Regional NSG | Options: nsg-frontend
+            route_table_ref: route-spoke2-to-any # Regional route table | Options: route-spoke2-to-any
+          ne-test-snet-workload:
+            address_prefixes: ["10.100.4.64/27"] # Subnet range | Options: 10.100.4.64/27
+            nsg_ref: nsg-applayer # Regional NSG | Options: nsg-applayer
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          ne-test-snet-applayer:
+            address_prefixes: ["10.100.4.96/27"] # Subnet range | Options: 10.100.4.96/27
+            nsg_ref: nsg-applayer # Regional NSG | Options: nsg-applayer
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          ne-test-snet-backend:
+            address_prefixes: ["10.100.4.128/27"] # Subnet range | Options: 10.100.4.128/27
+            nsg_ref: nsg-backend # Regional NSG | Options: nsg-backend
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          ne-test-snet-fslogix:
+            address_prefixes: ["10.100.4.160/27"] # Subnet range | Options: 10.100.4.160/27
+            nsg_ref: nsg-backend # Regional NSG | Options: nsg-backend
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet
+          ne-test-snet-storage-pe:
+            address_prefixes: ["10.100.4.224/27"] # Subnet range | Options: 10.100.4.224/27
+            nsg_ref: nsg-endpoints # Regional NSG | Options: nsg-endpoints
+            route_table_ref: route-no-internet # Regional route table | Options: route-no-internet

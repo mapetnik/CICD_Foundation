@@ -64,7 +64,7 @@ class StateWriterPolicyTest(unittest.TestCase):
                         self.assertIn(backend["key"], argv)
                         return subprocess.CompletedProcess(argv, 1, b"", error.encode())
 
-                    args = ["secure_rollout.py", "drift", "test", "02-network", "all", "all", directory]
+                    args = ["secure_rollout.py", "drift", "test", "network", "all", "all", directory]
                     with patch.object(sys, "argv", args), patch.dict(os.environ, SECURE_ROLE="plan"), \
                             patch.object(secure_rollout, "context", return_value=({"backend": backend}, {}, [])), \
                             patch.object(secure_rollout, "require_identity"), \

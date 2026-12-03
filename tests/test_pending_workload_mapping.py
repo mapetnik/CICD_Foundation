@@ -23,7 +23,7 @@ class PendingMappingTest(unittest.TestCase):
         groups = resolve("test", config, tenant)
         report = reconcile(SUB, "rg-state", groups, PLAN, APPLY, "unused", lambda args: False)
         mapping = pending_plan_mappings("test", groups, report["pending"], "rg-state")
-        result = mapping["02-network"]
+        result = mapping["network"]
         self.assertEqual(result["backend_binding"], {"storage_scope": "test", "key": "greenfield/test/network.tfstate"})
         address = 'azurerm_resource_group.network["westeurope"]'
         self.assertEqual(result["expected"], {address: "rg-example-network-test-weu-001"})

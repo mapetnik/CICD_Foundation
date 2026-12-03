@@ -18,7 +18,7 @@
 #
 # Usage:
 #   ./scripts/generate-backend-config.sh <environment>
-#   terraform init -backend-config=../../environments/<environment>.backend.hcl
+#   terraform init -backend-config=../../scopes/<environment>.backend.hcl
 #
 # Requires Python with PyYAML and jq.
 
@@ -34,10 +34,10 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-if [[ "$ENVIRONMENT" == tenant ]]; then stack=00-tenant; else stack=02-network; fi
+if [[ "$ENVIRONMENT" == tenant ]]; then stack=identity; else stack=network; fi
 binding=$(python "${SCRIPT_DIR}/deployment_contract.py" binding "$ENVIRONMENT" "$stack")
 backend_scope=$(jq -er '.storage_scope' <<<"$binding")
-OUTPUT_FILE="${REPO_ROOT}/environments/${ENVIRONMENT}.backend.hcl"
+OUTPUT_FILE="${REPO_ROOT}/scopes/${ENVIRONMENT}.backend.hcl"
 
 python "${SCRIPT_DIR}/scope_values.py" --security-gate
 backend=$(python "${SCRIPT_DIR}/environment_config.py" --scope "$backend_scope" --require-values)
@@ -47,7 +47,7 @@ CONTAINER_NAME=$(jq -er '.global.state_backend.container_name' <<<"$backend")
 
 for value in "$RESOURCE_GROUP_NAME" "$STORAGE_ACCOUNT_NAME" "$CONTAINER_NAME"; do
   if [[ ! "$value" =~ ^[a-zA-Z0-9_.()-]+$ || "$value" == *__* ]]; then
-    echo "Resolve the central state_backend placeholders in config-values/$backend_scope.yaml before Terraform initialization." >&2
+    echo "Resolve the central state_backend placeholders in values/$backend_scope.yaml before Terraform initialization." >&2
     exit 1
   fi
 done
@@ -55,7 +55,7 @@ done
 umask 077
 cat > "${OUTPUT_FILE}" <<EOF
 # GENERATED FILE - do not edit by hand.
-# Produced by scripts/generate-backend-config.sh from config-values/$backend_scope.yaml
+# Produced by scripts/generate-backend-config.sh from values/$backend_scope.yaml
 resource_group_name  = "${RESOURCE_GROUP_NAME}"
 storage_account_name = "${STORAGE_ACCOUNT_NAME}"
 container_name        = "${CONTAINER_NAME}"
@@ -63,4 +63,4 @@ use_azuread_auth      = true
 EOF
 
 echo "==> Wrote ${OUTPUT_FILE}"
-echo "==> Use it with: terraform init -backend-config=\"\$(pwd)/../../environments/${ENVIRONMENT}.backend.hcl\""
+echo "==> Use it with: terraform init -backend-config=\"\$(pwd)/../../scopes/${ENVIRONMENT}.backend.hcl\""

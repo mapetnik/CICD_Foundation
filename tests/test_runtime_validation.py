@@ -139,16 +139,16 @@ class RuntimeValidationTest(unittest.TestCase):
                 verify_backend_metadata(metadata(**changed), BACKEND)
 
     def test_apply_aborts_after_approval_without_init_or_native_apply(self):
-        manifest = {"state": fingerprint(), "dependencies": {"02-network": fingerprint()}}
+        manifest = {"state": fingerprint(), "dependencies": {"network": fingerprint()}}
         unchanged = manifest
-        moved = {"state": manifest["state"], "dependencies": {"02-network": fingerprint(version="changed")}}
+        moved = {"state": manifest["state"], "dependencies": {"network": fingerprint(version="changed")}}
         replaced = {"state": fingerprint(etag="other"), "dependencies": manifest["dependencies"]}
         for sequence, initialized in (([ValueError("deleted during approval")], False),
                                       ([replaced], False), ([moved], False),
                                       ([unchanged, replaced], True),
                                       ([unchanged, unchanged, moved], True)):
             with self.subTest(sequence=sequence), TemporaryDirectory() as folder:
-                argv = ["runtime", "apply", "test", "04-avd", "all", "all", folder, "--artifact-id", "1"]
+                argv = ["runtime", "apply", "test", "avd", "all", "all", folder, "--artifact-id", "1"]
                 with patch.object(sys, "argv", argv), patch.dict(os.environ, SECURE_ROLE="apply"), patch.multiple(
                     secure_rollout,
                     context=Mock(return_value=({"backend": BACKEND}, {}, [])),
@@ -162,7 +162,7 @@ class RuntimeValidationTest(unittest.TestCase):
 
     def test_pre_login_attestation_failure_does_not_request_azure_identity(self):
         with TemporaryDirectory() as folder:
-            argv = ["runtime", "verify", "test", "04-avd", "all", "all", folder, "--artifact-id", "1"]
+            argv = ["runtime", "verify", "test", "avd", "all", "all", folder, "--artifact-id", "1"]
             with patch.object(sys, "argv", argv), patch.dict(os.environ, SECURE_ROLE="apply"), patch.multiple(
                 secure_rollout, context=Mock(return_value=({"backend": BACKEND}, {}, [])),
                 download=Mock(side_effect=ValueError("Unexpected attestation schema")),
@@ -194,7 +194,7 @@ class RuntimeValidationTest(unittest.TestCase):
             with self.subTest(mutation=mutation), patch.dict(os.environ, dict(clean, **mutation), clear=True), patch.object(
                 secure_rollout, "command",
             ) as invoke, self.assertRaises(ValueError):
-                secure_rollout.terraform({"stack": "04-avd"}, ["plan", "-lock=true"])
+                secure_rollout.terraform({"stack": "avd"}, ["plan", "-lock=true"])
                 invoke.assert_not_called()
 
 
@@ -208,13 +208,13 @@ class RuntimeValidationTest(unittest.TestCase):
             for args in (["apply", "tfplan"], ["state", "push"], ["force-unlock", "id"],
                          ["plan"], ["plan", "-lock=true", "-lock=false"]):
                 with self.subTest(args=args), self.assertRaisesRegex(ValueError, "PLAN identity"):
-                    secure_rollout.terraform({"stack": "04-avd"}, args)
+                    secure_rollout.terraform({"stack": "avd"}, args)
             invoke.assert_not_called()
 
     def test_provider_permission_denied_does_not_publish_a_plan(self):
         stable = {"state": fingerprint(), "dependencies": {}}
         with TemporaryDirectory() as folder:
-            argv = ["runtime", "plan", "tenant", "00-tenant", "all", "all", folder]
+            argv = ["runtime", "plan", "tenant", "identity", "all", "all", folder]
             with patch.object(sys, "argv", argv), patch.dict(os.environ, SECURE_ROLE="plan"), patch.multiple(
                 secure_rollout,
                 context=Mock(return_value=({"backend": BACKEND}, {}, [])),

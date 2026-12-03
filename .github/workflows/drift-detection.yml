@@ -19,7 +19,7 @@ jobs:
       - id: tenant
         uses: ./.github/actions/resolve-matrices
         with:
-          environments: tenant
+          scopes: tenant
       - name: Validate environment parameters
         run: bash scripts/validate-domain-config.sh
       - id: matrix

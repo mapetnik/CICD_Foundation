@@ -199,7 +199,7 @@ def main(live_scope, scope=None, values_file=None):
     print("tenant: Intune host configuration " + ("configured" if tenant.get("enabled", False) else "disabled"))
     policies = []
     selected = live_scope or scope
-    enabled = tuple(name for name, entry in environment_registry()["environments"].items() if entry["enabled"])
+    enabled = tuple(name for name, entry in environment_registry()["scopes"].items() if entry["enabled"])
     for scope in (enabled if selected is None else (selected,) if selected != "tenant" else ()):
         config = load_scope(ROOT, scope, values_file)["w365"] or {}
         if contract and "policy_steering" in config:

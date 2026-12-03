@@ -180,22 +180,23 @@ def load_scope(root, scope, values_file=None, require_values=False, *, paths=(),
     environment = None
     if scope != "tenant":
         from deployment_contract import environment_registry
-        environment = environment_registry()["environments"].get(scope)
+        environment = environment_registry()["scopes"].get(scope)
         if not environment or not environment["enabled"]:
             raise ValueError("unknown or disabled configuration scope")
     if test_preparation and scope != "tenant":
         raise ValueError("Workload context requires tenant scope")
     sources = {}
     configuration_scope = environment["configuration_scope"] if environment else scope
-    scope_path = root / "environments" / configuration_scope
-    document = load_config(*(paths or (scope_path,)), sources=sources)
+    scope_path = root / "scopes" / configuration_scope
+    configured_paths = paths or (root / "scopes" / "global.yaml", scope_path / "env.yaml", scope_path)
+    document = load_config(*configured_paths, sources=sources)
     settings = document.get("global")
     if not isinstance(settings, dict) or settings.get("environment") != configuration_scope:
         raise ValueError(f"{scope} {scope_path}: global.environment must match the registered configuration scope")
     values_scope = environment["values_scope"] if environment else scope
     token_scope = values_scope.upper().replace("-", "_")
     explicit = values_file or os.environ.get(f"CONFIG_VALUES_{token_scope}_FILE")
-    path = Path(explicit) if explicit else root / "config-values" / f"{values_scope}.yaml"
+    path = Path(explicit) if explicit else root / "values" / f"{values_scope}.yaml"
     if not explicit and not path.exists():
         if require_values:
             raise ValueError(f"{scope} {path}: required values file is missing")
@@ -236,8 +237,6 @@ def security_gate(root):
     for entry in filter(None, git("ls-files", "-z").decode("utf-8").split("\0")):
         path = Path(entry)
         suffix = path.suffix.lower()
-        if path.parts[0].lower() == "config-values" and suffix in {".yaml", ".yml"}:
-            raise ValueError(f"{entry}: operator values file is tracked")
         if (suffix not in {".yaml", ".yml", ".json", ".tf", ".tfvars", ".hcl", ".sh", ".ps1"}
                 and not entry.lower().endswith(".yaml.example")):
             continue

@@ -1,0 +1,16 @@
+# ==============================================================================
+# === PROD - SHARED-IMAGES / COMPUTE GALLERY (STACK: platform)            ===
+# === Purpose: Defines the private Gallery container.                        ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. COMPUTE GALLERY                                                     ---
+# ------------------------------------------------------------------------------
+compute_gallery:
+  enabled: false # Manage the Gallery container | Options: false, true
+  name: caf_prod_images # Gallery name | Options: starts with a letter, letters, digits, underscores
+  resource_group: rg-prod-compute-gallery # Gallery resource group | Options: Azure resource group name
+  location: westeurope # Gallery region | Options: westeurope, northeurope
+  description: Foundation production compute images # Gallery description | Options: descriptive text
+  sharing: private # Gallery sharing | Options: private
+  tags: {} # Gallery resource tags | Options: Azure tag map

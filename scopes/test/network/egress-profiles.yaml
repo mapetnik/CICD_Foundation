@@ -1,0 +1,18 @@
+# ==============================================================================
+# === TEST - NETWORK / EGRESS-PROFILES (STACK: network)                   ===
+# === Purpose: Defines egress profiles settings.                             ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. Egress Profiles Settings                                            ---
+# ------------------------------------------------------------------------------
+network:
+  runner_egress_profiles:
+    enterprise:
+      firewall_policy_id: null # Runner firewall policy | Options: inherited policy or ARM policy ID
+      https:
+        github: [github.com, api.github.com, "*.actions.githubusercontent.com", codeload.github.com, results-receiver.actions.githubusercontent.com, "*.blob.core.windows.net", objects.githubusercontent.com, objects-origin.githubusercontent.com, github-releases.githubusercontent.com, github-registry-files.githubusercontent.com] # GitHub service destinations | Options: required HTTPS FQDNs and suffixes
+        azure: [login.microsoftonline.com, management.azure.com] # Azure service destinations | Options: required Entra and ARM HTTPS FQDNs
+        terraform: [registry.terraform.io, releases.hashicorp.com] # Terraform download destinations | Options: approved HTTPS FQDNs such as ghcr.io or releases.hashicorp.com
+      private_dns: [privatelink.vaultcore.azure.net, privatelink.blob.core.windows.net, privatelink.queue.core.windows.net, privatelink.table.core.windows.net, privatelink.azurewebsites.net, "privatelink.openai.azure.com", "privatelink.cognitiveservices.azure.com", "privatelink.search.windows.net"] # Private service DNS suffixes | Options: listed privatelink suffixes for Vault, Storage, Functions, OpenAI, Cognitive Services, and Search
+  private_dns_zone_catalog: [privatelink-global.wvd.microsoft.com, privatelink.wvd.microsoft.com, privatelink.azure-automation.net, privatelink.azurewebsites.net, privatelink.blob.core.windows.net, privatelink.file.core.windows.net, privatelink.database.windows.net, privatelink.vaultcore.azure.net, privatelink.openai.azure.com, privatelink.cognitiveservices.azure.com, privatelink.search.windows.net] # Private DNS zones | Options: the eleven listed zone names

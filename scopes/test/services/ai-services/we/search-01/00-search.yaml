@@ -1,0 +1,17 @@
+# ==============================================================================
+# === TEST - AZURE AI SEARCH (STACK: platform)                            ===
+# === Purpose: Defines azure ai search settings.                             ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. AZURE AI SEARCH                                                     ---
+# ------------------------------------------------------------------------------
+platform_ops:
+  ai:
+    search_diagnostics_enabled: true # Search diagnostics enabled | Options: false, true
+    search_enabled: false # Search enabled | Options: false, true
+    search_index_reader_principal_ids: [] # Search index reader principal ids | Options: []
+    search_local_auth_enabled: false # Search local auth enabled | Options: false, true
+    search_public_network_access_enabled: false # Search public network access enabled | Options: false, true
+    search_semantic_sku: free # Search semantic sku | Options: free
+    search_sku: basic # Search sku | Options: basic

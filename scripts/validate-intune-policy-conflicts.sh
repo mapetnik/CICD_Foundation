@@ -2,7 +2,7 @@
 #
 # validate-intune-policy-conflicts.sh
 #
-# Post-deploy validation for stacks/01-intune: checks whether any
+# Post-deploy validation for stacks/endpoint: checks whether any
 # of the pushed device configuration policies (compliance-w11,
 # update-ring-w365, security-baseline - the deviceConfigurations/
 # groupPolicyConfigurations/deviceCompliancePolicies objects) are reported

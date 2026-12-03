@@ -19,7 +19,7 @@ READINESS = runpy.run_path(str(ROOT / "scripts/runner-operational-readiness.py")
 class NetworkEgressTest(unittest.TestCase):
     def test_environment_hub_templates_default_all_services_off(self):
         for scope in ("test", "prod"):
-            network = load_config(ROOT / f"environments/{scope}/02-network")["network"]
+            network = load_config(ROOT / f"scopes/{scope}/network")["network"]
             for region in network["hubs"].values():
                 for hub in region.values():
                     for name in ("azure_firewall", "nat_gateway", "nva", "vpn_gateway", "bastion"):
@@ -80,7 +80,7 @@ class NetworkEgressTest(unittest.TestCase):
     def test_environment_vnet_and_subnet_cidrs(self):
         for scope in ("test", "prod"):
             vnet_prefixes = []
-            network = load_config(ROOT / f"environments/{scope}/02-network")["network"]
+            network = load_config(ROOT / f"scopes/{scope}/network")["network"]
             for kind, mask in (("hubs", 23), ("spokes", 24)):
                 for region, vnets in network[kind].items():
                     for name, vnet in vnets.items():

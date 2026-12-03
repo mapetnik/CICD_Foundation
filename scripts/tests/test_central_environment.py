@@ -25,7 +25,7 @@ class CentralEnvironmentTest(unittest.TestCase):
                 shutil.copyfile(ROOT / "scripts" / filename, root / "scripts" / filename)
             injected = dict(os.environ)
             for index, scope in enumerate(("test", "prod"), 2):
-                base = root / "environments" / scope
+                base = root / "scopes" / scope
                 base.mkdir(parents=True)
                 prefix = f"__{scope.upper()}_"
                 values = {
@@ -60,7 +60,7 @@ class CentralEnvironmentTest(unittest.TestCase):
                         cwd=root, env=injected, capture_output=True, text=True, check=False,
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    with (root / f"environments/{scope}.backend.hcl").open(encoding="utf-8") as generated:
+                    with (root / f"scopes/{scope}.backend.hcl").open(encoding="utf-8") as generated:
                         backend = hcl2.load(generated)
                     self.assertEqual(backend["resource_group_name"], f"rg-{source}-state")
                     self.assertEqual(backend["storage_account_name"], f"st{source}state")

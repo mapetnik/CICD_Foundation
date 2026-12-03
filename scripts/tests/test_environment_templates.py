@@ -15,7 +15,7 @@ CHECKS = runpy.run_path(str(ROOT / "scripts/validate-environment-templates.py"))
 
 class EnvironmentTemplatesTest(unittest.TestCase):
     def test_environment_placeholders_and_caf_codes(self):
-        for path in (ROOT / "environments").rglob("*.yaml"):
+        for path in (ROOT / "scopes").rglob("*.yaml"):
             CHECKS["audit_placeholders"](yaml.safe_load(path.read_text(encoding="utf-8")))
         for doc in ({"vm_size": "__TEST_VM_SIZE__"}, {"subnet_region_short_codes": {"westeurope": "__TEST_WE__"}},
                     {"tenant_id": "__bad__"}, {"tenant_id": "__TENANT_ID"}):
@@ -24,8 +24,8 @@ class EnvironmentTemplatesTest(unittest.TestCase):
 
     def test_avd_and_gallery_templates_are_complete_and_dormant(self):
         for scope in ("test", "prod"):
-            env = ROOT / "environments" / scope
-            avd = load_config(env / "04-avd")["avd"]
+            env = ROOT / "scopes" / scope
+            avd = load_config(env / "avd")["avd"]
             for pools in avd["hostpools"].values():
                 pool = pools["pool-finance"]
                 self.assertIsInstance(pool["custom_rdp_properties"], str)
@@ -34,7 +34,7 @@ class EnvironmentTemplatesTest(unittest.TestCase):
                 for key in ("session_hosts", "fslogix", "scaling_plan"):
                     self.assertIs(pool[key]["enabled"], False)
                 self.assertEqual(pool["scaling_plan"]["schedules"][0]["name"], "workdays-standard")
-            document = load_config(env / "03-platform/shared-images")
+            document = load_config(env / "platform/shared-images")
             gallery = document["compute_gallery"]
             self.assertEqual(gallery.get("replication_storage_sku", "Standard_LRS"), "Standard_LRS")
             self.assertIs(gallery["enabled"], False)
@@ -43,9 +43,9 @@ class EnvironmentTemplatesTest(unittest.TestCase):
 
     def test_enterprise_ai_caf_subnet_and_zero_trust_defaults(self):
         for scope in ("test", "prod"):
-            env = ROOT / "environments" / scope
+            env = ROOT / "scopes" / scope
             platform = load_config(env)["platform_ops"]
-            network = load_config(env / "02-network")["network"]
+            network = load_config(env / "network")["network"]
             ai = platform["ai"]
             CHECKS["validate_enterprise_ai"](platform, network, "westeurope")
             self.assertFalse(ai["enabled"])
@@ -59,9 +59,9 @@ class EnvironmentTemplatesTest(unittest.TestCase):
                     CHECKS["validate_enterprise_ai"](platform | {"ai": ai | {setting: True}}, network, "westeurope")
 
     def test_test_runner_refs_resolve_to_caf_subnets(self):
-        env = ROOT / "environments/test"
+        env = ROOT / "scopes/test"
         platform = load_config(env)["platform_ops"]
-        network = load_config(env / "02-network")["network"]
+        network = load_config(env / "network")["network"]
         runners = platform["github_vmss_runners"]["network"]
         for name in ("runner_subnet_ref", "functions_subnet_ref", "private_endpoint_subnet_ref"):
             kind, region, spoke, subnet = runners[name].split(".")

@@ -10,12 +10,12 @@ ten bindings are outside this change.
 
 | Binding | Tenant key | Test key | Production key |
 | --- | --- | --- | --- |
-| 00-tenant | 00-tenant-identity-sec.tfstate | | |
-| 01-intune | 01-tenant-intune-mgmt.tfstate | | |
-| 02-network | | greenfield/test/network.tfstate | greenfield/network.tfstate |
-| 03-platform | | greenfield/test/platform-ops.tfstate | greenfield/platform-ops.tfstate |
-| 04-avd | | greenfield/test/avd.tfstate | greenfield/avd.tfstate |
-| 05-w365 | | greenfield/test/w365.tfstate | greenfield/w365.tfstate |
+| identity | identity-identity-sec.tfstate | | |
+| endpoint | 01-tenant-intune-mgmt.tfstate | | |
+| network | | greenfield/test/network.tfstate | greenfield/network.tfstate |
+| platform | | greenfield/test/platform-ops.tfstate | greenfield/platform-ops.tfstate |
+| avd | | greenfield/test/avd.tfstate | greenfield/avd.tfstate |
+| w365 | | greenfield/test/w365.tfstate | greenfield/w365.tfstate |
 
 Tenant keys use the production backend storage scope. Keys in the inventory
 below refer to the exact entries in this table.
@@ -83,7 +83,7 @@ Terraform wrapper, and checks the actual repository as a positive case.
 
 | Entry points | Approved identity and lock | Required cutover action and approval | Per-route stop and rollback |
 | --- | --- | --- | --- |
-| Tenant and standalone preview | Tenant PLAN and APPLY; tenant binding job lock; APPLY native lease; preview PLAN only | GitHub owner validates caller and role environments, Entra owner verifies grants to the two tenant keys | Halt on incorrect tenant key, role or grant; suspend the tenant route and invalidate its pending plans |
+| Tenant and standalone preview | Tenant PLAN and APPLY; tenant binding job lock; APPLY native lease; preview PLAN only | GitHub owner validates caller and role scopes, Entra owner verifies grants to the two tenant keys | Halt on incorrect tenant key, role or grant; suspend the tenant route and invalidate its pending plans |
 | Domain and drift | Scope PLAN/APPLY, drift PLAN only; cohort for 02/03/04, binding job lock, APPLY native lease | GitHub owner rehearses each tier and drift selection; identity/storage owners confirm scope grants | Halt on overlap, missing prerequisite state, runner mismatch or unauthorized Blob write; suspend the domain route and drift until investigated |
 | Granular rollout | Binding's PLAN and APPLY under the same lock rules | GitHub owner verifies input, plan linkage and approval; operator verifies full follow-up plan after targeted rollout | Halt on any selection or provenance mismatch; suspend dispatch and regenerate plans after remediation |
 | Former GitLab deploy and local rollout | Retired GitLab/local routine credentials have zero State write or lease rights | GitLab, Entra and storage owners retire deployable refs/trust/grants after review | Halt if old refs remain runnable or old identities retain writes; keep the new route suspended and reconcile the freeze |

@@ -28,7 +28,7 @@ for tool in az python jq; do
 done
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-config="config-values/$environment.yaml"
+config="values/$environment.yaml"
 python "$root/scripts/scope_values.py" --security-gate
 document=$(python "$root/scripts/environment_config.py" --scope "$environment" --require-values)
 configured_tenant=$(jq -er '.global.tenant_id' <<<"$document")

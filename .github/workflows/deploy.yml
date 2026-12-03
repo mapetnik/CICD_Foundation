@@ -4,11 +4,11 @@ on:
   push:
     branches: [main]
     paths:
-      - "environments/**"
+      - "scopes/**"
       - "stacks/**"
       - "modules/**"
       - "scripts/**"
-      - "config-values/**"
+      - "values/**"
       - ".github/actions/**"
       - ".github/workflows/**"
   workflow_dispatch:
@@ -23,7 +23,7 @@ on:
         type: choice
         required: true
         default: all
-        options: [all, 00-tenant, 01-intune, 02-network, 03-platform, 04-avd, 05-w365]
+        options: [all, identity, security, endpoint, network, platform, services, avd, w365]
       action:
         description: Protected provisioning, plan or approval-gated apply
         type: choice
@@ -85,9 +85,11 @@ jobs:
     outputs:
       operation: ${{ steps.request.outputs.operation }}
       tenant_identity: ${{ steps.request.outputs.tenant_identity }}
+      tenant_security: ${{ steps.request.outputs.tenant_security }}
       tenant_intune: ${{ steps.request.outputs.tenant_intune }}
       network: ${{ steps.request.outputs.network }}
       platform: ${{ steps.request.outputs.platform }}
+      services: ${{ steps.request.outputs.services }}
       avd: ${{ steps.request.outputs.avd }}
       w365: ${{ steps.request.outputs.w365 }}
     steps:
@@ -120,12 +122,12 @@ jobs:
           tenant='[]'
           workload='{"tier1":[],"tier2":[]}'
           if [[ "$EVENT" == push ]]; then
-            tenant=$(python scripts/resolve-matrices.py --base "$BASE" --environments tenant | jq -c '.tenant')
+            tenant=$(python scripts/resolve-matrices.py --base "$BASE" --scopes tenant | jq -c '.tenant')
             workload=$(bash scripts/domain-matrix.sh --base "$BASE")
           else
             [[ "$selected_scope" == tenant || "$selected_scope" == all ]] || python scripts/deployment_contract.py environment "$selected_scope" >/dev/null
             if [[ "$selected_scope" == tenant || "$selected_scope" == all ]]; then
-              tenant=$(python scripts/resolve-matrices.py --environments tenant | jq -c '.tenant')
+              tenant=$(python scripts/resolve-matrices.py --scopes tenant | jq -c '.tenant')
             fi
             if [[ "$selected_scope" != tenant ]]; then
               if [[ "$requested_stack" == all ]]; then
@@ -149,14 +151,16 @@ jobs:
             ' <<<"$all"
           }
           printf 'operation=%s\n' "$operation" >> "$GITHUB_OUTPUT"
-          printf 'tenant_identity=%s\n' "$(select_stack 00-tenant)" >> "$GITHUB_OUTPUT"
-          printf 'tenant_intune=%s\n' "$(select_stack 01-intune)" >> "$GITHUB_OUTPUT"
-          printf 'network=%s\n' "$(select_stack 02-network)" >> "$GITHUB_OUTPUT"
-          printf 'platform=%s\n' "$(select_stack 03-platform)" >> "$GITHUB_OUTPUT"
-          printf 'avd=%s\n' "$(select_stack 04-avd)" >> "$GITHUB_OUTPUT"
-          printf 'w365=%s\n' "$(select_stack 05-w365)" >> "$GITHUB_OUTPUT"
+          printf 'tenant_identity=%s\n' "$(select_stack identity)" >> "$GITHUB_OUTPUT"
+          printf 'tenant_security=%s\n' "$(select_stack security)" >> "$GITHUB_OUTPUT"
+          printf 'tenant_intune=%s\n' "$(select_stack endpoint)" >> "$GITHUB_OUTPUT"
+          printf 'network=%s\n' "$(select_stack network)" >> "$GITHUB_OUTPUT"
+          printf 'platform=%s\n' "$(select_stack platform)" >> "$GITHUB_OUTPUT"
+          printf 'services=%s\n' "$(select_stack services)" >> "$GITHUB_OUTPUT"
+          printf 'avd=%s\n' "$(select_stack avd)" >> "$GITHUB_OUTPUT"
+          printf 'w365=%s\n' "$(select_stack w365)" >> "$GITHUB_OUTPUT"
 
-  plan-00-tenant:
+  plan-identity:
     needs: discover
     if: needs.discover.outputs.tenant_identity != '[]'
     strategy:
@@ -171,14 +175,14 @@ jobs:
     secrets: inherit
     with:
       scope: tenant
-      stack: 00-tenant
+      stack: identity
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_plan_environment }}
       state_writer_queue: single
 
-  apply-00-tenant:
-    needs: [discover, plan-00-tenant]
+  apply-identity:
+    needs: [discover, plan-identity]
     if: needs.discover.outputs.operation == 'apply' && needs.discover.outputs.tenant_identity != '[]'
     permissions:
       contents: read
@@ -189,13 +193,13 @@ jobs:
     secrets: inherit
     with:
       scope: tenant
-      stack: 00-tenant
+      stack: identity
       github_environment: tenant
       state_writer_queue: single
 
-  plan-01-intune:
-    needs: [discover, apply-00-tenant]
-    if: ${{ !cancelled() && needs.discover.outputs.tenant_intune != '[]' && (needs.apply-00-tenant.result == 'success' || needs.apply-00-tenant.result == 'skipped') }}
+  plan-endpoint:
+    needs: [discover, apply-security]
+    if: ${{ !cancelled() && needs.discover.outputs.tenant_intune != '[]' && (needs.apply-security.result == 'success' || needs.apply-security.result == 'skipped') }}
     strategy:
       matrix:
         request: ${{ fromJSON(needs.discover.outputs.tenant_intune) }}
@@ -208,14 +212,14 @@ jobs:
     secrets: inherit
     with:
       scope: tenant
-      stack: 01-intune
+      stack: endpoint
       region: all
       component: all
       github_environment: ${{ matrix.request.github_plan_environment }}
       state_writer_queue: single
 
-  apply-01-intune:
-    needs: [discover, plan-01-intune]
+  apply-endpoint:
+    needs: [discover, plan-endpoint]
     if: needs.discover.outputs.operation == 'apply' && needs.discover.outputs.tenant_intune != '[]'
     permissions:
       contents: read
@@ -226,13 +230,50 @@ jobs:
     secrets: inherit
     with:
       scope: tenant
-      stack: 01-intune
+      stack: endpoint
       github_environment: tenant
       state_writer_queue: single
 
-  plan-02-network:
-    needs: [discover, apply-00-tenant, apply-01-intune]
-    if: ${{ !cancelled() && needs.discover.outputs.network != '[]' && (needs.apply-00-tenant.result == 'success' || needs.apply-00-tenant.result == 'skipped') && (needs.apply-01-intune.result == 'success' || needs.apply-01-intune.result == 'skipped') }}
+  plan-security:
+    needs: [discover, apply-identity]
+    if: ${{ !cancelled() && needs.discover.outputs.tenant_security != '[]' && (needs.apply-identity.result == 'success' || needs.apply-identity.result == 'skipped') }}
+    strategy:
+      matrix:
+        request: ${{ fromJSON(needs.discover.outputs.tenant_security) }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: write
+      id-token: write
+    uses: ./.github/workflows/terraform-plan.yml
+    secrets: inherit
+    with:
+      scope: tenant
+      stack: security
+      region: all
+      component: all
+      github_environment: ${{ matrix.request.github_plan_environment }}
+      state_writer_queue: single
+
+  apply-security:
+    needs: [discover, plan-security]
+    if: needs.discover.outputs.operation == 'apply' && needs.discover.outputs.tenant_security != '[]'
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      id-token: write
+    uses: ./.github/workflows/terraform-apply.yml
+    secrets: inherit
+    with:
+      scope: tenant
+      stack: security
+      github_environment: tenant
+      state_writer_queue: single
+
+  plan-network:
+    needs: [discover, apply-identity, apply-endpoint]
+    if: ${{ !cancelled() && needs.discover.outputs.network != '[]' && (needs.apply-identity.result == 'success' || needs.apply-identity.result == 'skipped') && (needs.apply-endpoint.result == 'success' || needs.apply-endpoint.result == 'skipped') }}
     strategy:
       matrix:
         request: ${{ fromJSON(needs.discover.outputs.network) }}
@@ -245,14 +286,14 @@ jobs:
     secrets: inherit
     with:
       scope: ${{ matrix.request.env }}
-      stack: 02-network
+      stack: network
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_plan_environment }}
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
-  apply-02-network:
-    needs: [discover, plan-02-network]
+  apply-network:
+    needs: [discover, plan-network]
     if: needs.discover.outputs.operation == 'apply' && needs.discover.outputs.network != '[]'
     strategy:
       matrix:
@@ -266,15 +307,15 @@ jobs:
     secrets: inherit
     with:
       scope: ${{ matrix.request.env }}
-      stack: 02-network
+      stack: network
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_apply_environment }}
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
-  plan-03-platform:
-    needs: [discover, apply-02-network]
-    if: ${{ !cancelled() && needs.discover.outputs.platform != '[]' && (needs.apply-02-network.result == 'success' || needs.apply-02-network.result == 'skipped') }}
+  plan-platform:
+    needs: [discover, apply-network]
+    if: ${{ !cancelled() && needs.discover.outputs.platform != '[]' && (needs.apply-network.result == 'success' || needs.apply-network.result == 'skipped') }}
     strategy:
       matrix:
         request: ${{ fromJSON(needs.discover.outputs.platform) }}
@@ -287,14 +328,14 @@ jobs:
     secrets: inherit
     with:
       scope: ${{ matrix.request.env }}
-      stack: 03-platform
+      stack: platform
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_plan_environment }}
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
-  apply-03-platform:
-    needs: [discover, plan-03-platform]
+  apply-platform:
+    needs: [discover, plan-platform]
     if: needs.discover.outputs.operation == 'apply' && needs.discover.outputs.platform != '[]'
     strategy:
       matrix:
@@ -308,15 +349,57 @@ jobs:
     secrets: inherit
     with:
       scope: ${{ matrix.request.env }}
-      stack: 03-platform
+      stack: platform
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_apply_environment }}
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
-  plan-04-avd:
-    needs: [discover, apply-02-network, apply-03-platform]
-    if: ${{ !cancelled() && needs.discover.outputs.avd != '[]' && (needs.apply-02-network.result == 'success' || needs.apply-02-network.result == 'skipped') && (needs.apply-03-platform.result == 'success' || needs.apply-03-platform.result == 'skipped') }}
+  plan-services:
+    needs: [discover, apply-network, apply-platform]
+    if: ${{ !cancelled() && needs.discover.outputs.services != '[]' && (needs.apply-network.result == 'success' || needs.apply-network.result == 'skipped') && (needs.apply-platform.result == 'success' || needs.apply-platform.result == 'skipped') }}
+    strategy:
+      matrix:
+        request: ${{ fromJSON(needs.discover.outputs.services) }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: write
+      id-token: write
+    uses: ./.github/workflows/terraform-plan.yml
+    secrets: inherit
+    with:
+      scope: ${{ matrix.request.env }}
+      stack: services
+      region: ${{ inputs.region || 'all' }}
+      component: ${{ inputs.component || 'all' }}
+      github_environment: ${{ matrix.request.github_plan_environment }}
+      state_writer_queue: ${{ matrix.request.state_writer_queue }}
+
+  apply-services:
+    needs: [discover, plan-services]
+    if: needs.discover.outputs.operation == 'apply' && needs.discover.outputs.services != '[]'
+    strategy:
+      matrix:
+        request: ${{ fromJSON(needs.discover.outputs.services) }}
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      id-token: write
+    uses: ./.github/workflows/terraform-apply.yml
+    secrets: inherit
+    with:
+      scope: ${{ matrix.request.env }}
+      stack: services
+      region: ${{ inputs.region || 'all' }}
+      component: ${{ inputs.component || 'all' }}
+      github_environment: ${{ matrix.request.github_apply_environment }}
+      state_writer_queue: ${{ matrix.request.state_writer_queue }}
+
+  plan-avd:
+    needs: [discover, apply-network, apply-platform, apply-services]
+    if: ${{ !cancelled() && needs.discover.outputs.avd != '[]' && (needs.apply-network.result == 'success' || needs.apply-network.result == 'skipped') && (needs.apply-platform.result == 'success' || needs.apply-platform.result == 'skipped') }}
     strategy:
       matrix:
         request: ${{ fromJSON(needs.discover.outputs.avd) }}
@@ -329,14 +412,14 @@ jobs:
     secrets: inherit
     with:
       scope: ${{ matrix.request.env }}
-      stack: 04-avd
+      stack: avd
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_plan_environment }}
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
-  apply-04-avd:
-    needs: [discover, plan-04-avd]
+  apply-avd:
+    needs: [discover, plan-avd]
     if: needs.discover.outputs.operation == 'apply' && needs.discover.outputs.avd != '[]'
     strategy:
       matrix:
@@ -350,15 +433,15 @@ jobs:
     secrets: inherit
     with:
       scope: ${{ matrix.request.env }}
-      stack: 04-avd
+      stack: avd
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_apply_environment }}
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
-  plan-05-w365:
-    needs: [discover, apply-02-network, apply-03-platform, apply-04-avd]
-    if: ${{ !cancelled() && needs.discover.outputs.w365 != '[]' && (needs.apply-02-network.result == 'success' || needs.apply-02-network.result == 'skipped') && (needs.apply-03-platform.result == 'success' || needs.apply-03-platform.result == 'skipped') && (needs.apply-04-avd.result == 'success' || needs.apply-04-avd.result == 'skipped') }}
+  plan-w365:
+    needs: [discover, apply-network, apply-platform, apply-services, apply-avd]
+    if: ${{ !cancelled() && needs.discover.outputs.w365 != '[]' && (needs.apply-network.result == 'success' || needs.apply-network.result == 'skipped') && (needs.apply-platform.result == 'success' || needs.apply-platform.result == 'skipped') && (needs.apply-avd.result == 'success' || needs.apply-avd.result == 'skipped') }}
     strategy:
       matrix:
         request: ${{ fromJSON(needs.discover.outputs.w365) }}
@@ -371,14 +454,14 @@ jobs:
     secrets: inherit
     with:
       scope: ${{ matrix.request.env }}
-      stack: 05-w365
+      stack: w365
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_plan_environment }}
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
-  apply-05-w365:
-    needs: [discover, plan-05-w365]
+  apply-w365:
+    needs: [discover, plan-w365]
     if: needs.discover.outputs.operation == 'apply' && needs.discover.outputs.w365 != '[]'
     strategy:
       matrix:
@@ -392,7 +475,7 @@ jobs:
     secrets: inherit
     with:
       scope: ${{ matrix.request.env }}
-      stack: 05-w365
+      stack: w365
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_apply_environment }}

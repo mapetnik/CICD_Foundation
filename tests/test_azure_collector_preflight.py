@@ -40,7 +40,7 @@ class CollectorPreflightTest(unittest.TestCase):
         self.documents = {}
         for number, scope in enumerate(preflight.SCOPES, 10):
             (values / f"{scope}.yaml").write_text("synthetic", encoding="ascii")
-            self.documents[scope] = load_config(preflight.ROOT / "environments" / scope)
+            self.documents[scope] = load_config(preflight.ROOT / "scopes" / scope)
             self.documents[scope]["global"].update(
                 tenant_id=fixture_id(1), subscription_id=fixture_id(number),
                 state_backend={"resource_group_name": "rg-fixture", "storage_account_name": f"synthetic{number}",
@@ -69,8 +69,8 @@ class CollectorPreflightTest(unittest.TestCase):
         result = self.validate()
         self.assertEqual([t["backend"]["key"] for t in result["targets"]],
                          [t["backend"]["key"] for t in self.approved])
-        platform = next(t for t in result["targets"] if t["id"] == "test/03-platform")
-        self.assertEqual(platform["dependencies"], [{"id": "test/02-network", "key": "greenfield/test/network.tfstate"}])
+        platform = next(t for t in result["targets"] if t["id"] == "test/platform")
+        self.assertEqual(platform["dependencies"], [{"id": "test/network", "key": "greenfield/test/network.tfstate"}])
 
     def test_test_only_requires_exact_four_bindings_without_prod(self):
         self.config["phase"] = "test"
@@ -81,7 +81,7 @@ class CollectorPreflightTest(unittest.TestCase):
         self.assertEqual([item["id"] for item in result["targets"]],
                          [item["id"] for item in self.approved if item["scope"] == "test"])
         self.assertEqual(set(result["subscriptions"]), {"test"})
-        del self.config["identities"]["test/02-network"]
+        del self.config["identities"]["test/network"]
         with self.assertRaises(preflight.MissingInput):
             self.validate()
 
@@ -191,12 +191,12 @@ class CollectorPreflightTest(unittest.TestCase):
         with self.assertRaises(preflight.MissingInput):
             self.validate()
         self.config["export_directory"] = path
-        self.config["identities"].pop("prod/02-network")
+        self.config["identities"].pop("prod/network")
         with self.assertRaises(preflight.MissingInput):
             self.validate()
 
     def test_missing_values_file_is_not_replaced_with_example(self):
-        self.config["values_directory"] = str(preflight.ROOT / "config-values")
+        self.config["values_directory"] = str(preflight.ROOT / "values")
         with self.assertRaises(preflight.MissingInput):
             self.validate()
 
@@ -211,7 +211,7 @@ class CollectorPreflightTest(unittest.TestCase):
         self.documents["test"]["global"]["state_backend"]["storage_account_name"] = "sttesttfstate01"
         with self.assertRaisesRegex(ValueError, "example Storage Account"):
             self.validate()
-        shutil.copyfile(preflight.ROOT / "config-values/test.yaml.example",
+        shutil.copyfile(preflight.ROOT / "values/test.yaml.example",
                         Path(self.config["values_directory"]) / "test.yaml")
         with self.assertRaises(ValueError):
             preflight.load_scope(preflight.ROOT, "test", values_file=Path(self.config["values_directory"]) / "test.yaml",
@@ -222,7 +222,7 @@ class CollectorPreflightTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "collector tenant"):
             self.validate()
         self.documents["prod"]["global"]["tenant_id"] = fixture_id(1)
-        self.config["identities"]["test/03-platform"]["PLAN"] = {
+        self.config["identities"]["test/platform"]["PLAN"] = {
             "client_id": fixture_id(1001), "object_id": fixture_id(1002),
         }
         with self.assertRaisesRegex(ValueError, "conflicting"):

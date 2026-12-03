@@ -7,7 +7,7 @@ from deployment_contract import binding
 
 
 def resolve(scope, config, tenant):
-    binding(scope, "02-network")
+    binding(scope, "network")
     settings = config["global"]
     if settings["environment"] != scope:
         raise ValueError("Configuration scope does not match")
@@ -43,7 +43,7 @@ def resolve(scope, config, tenant):
         code = codes.get(region)
         if not isinstance(code, str) or not re.fullmatch(r"[a-z][a-z0-9]{1,5}", code):
             raise ValueError(f"Invalid region code for {region}")
-        resource = {"02-network": "network", "04-avd": "avd", "05-w365": "storage"}[component]
+        resource = {"network": "network", "avd": "avd", "w365": "storage"}[component]
         add(f"{prefixes['resource_group']}-{company}-{label}-{scope}-{code}-001", region, component,
             f'azurerm_resource_group.{resource}[{json.dumps(region)}]')
 
@@ -57,13 +57,13 @@ def resolve(scope, config, tenant):
         if any(isinstance(item, dict) and item.get("enabled") is True for item in (groups_by_name or {}).values()):
             network_regions.add(region)
     for region in network_regions:
-        regional(region, "02-network", "network")
+        regional(region, "network", "network")
 
     avd = config.get("avd", {})
     for kind in ("hostpools", "appgroups", "workspaces"):
         for region, entries in (avd.get(kind) or {}).items():
             if any(isinstance(item, dict) and item.get("enabled") is True for item in (entries or {}).values()):
-                regional(region, "04-avd", prefixes["avd"])
+                regional(region, "avd", prefixes["avd"])
 
     w365 = config.get("w365", {})
     policies = w365.get("provisioning_policies", w365)
@@ -73,7 +73,7 @@ def resolve(scope, config, tenant):
         if any(isinstance(item, dict) and item.get("enabled") is True
                and isinstance(item.get("storage"), dict) and item["storage"].get("enabled") is True
                for item in entries.values()):
-            regional(region, "05-w365", prefixes["w365"])
+            regional(region, "w365", prefixes["w365"])
 
     platform = config.get("platform_ops", {})
     location = settings["location"]
@@ -83,12 +83,12 @@ def resolve(scope, config, tenant):
     suffix = f"{company}-{scope}-{code}"
     raw_prefix = naming["prefixes"]["resource_group"]
     if platform.get("enabled") is True and any((platform.get(k) or {}).get("enabled") is True for k in ("logging", "ai")):
-        add(f"{raw_prefix}-{suffix}-platform-ops", location, "03-platform", "azurerm_resource_group.platform[0]")
+        add(f"{raw_prefix}-{suffix}-platform-ops", location, "platform", "azurerm_resource_group.platform[0]")
     if (platform.get("github_vmss_runners") or {}).get("enabled") is True:
-        add(f"{raw_prefix}-{suffix}-github-runners", location, "03-platform", "azurerm_resource_group.github_runners[0]")
+        add(f"{raw_prefix}-{suffix}-github-runners", location, "platform", "azurerm_resource_group.github_runners[0]")
     gallery = config.get("compute_gallery") or {}
     if gallery.get("enabled") is True and gallery.get("name"):
-        add(gallery["resource_group"], gallery["location"], "03-platform", "azurerm_resource_group.gallery[0]")
+        add(gallery["resource_group"], gallery["location"], "platform", "azurerm_resource_group.gallery[0]")
 
     result = []
     for group in sorted(groups.values(), key=lambda item: item["name"].lower()):
@@ -100,7 +100,7 @@ def resolve(scope, config, tenant):
 
 def pending_plan_mappings(scope, inventory, pending, backend):
     """Map RBAC's pending scope IDs to root-specific plan validator inputs."""
-    binding(scope, "02-network")
+    binding(scope, "network")
     if not isinstance(inventory, list) or not isinstance(pending, list):
         raise ValueError("Invalid pending workload inventory")
     by_scope, owners = {}, set()
@@ -110,10 +110,10 @@ def pending_plan_mappings(scope, inventory, pending, backend):
             raise ValueError("Ambiguous or backend workload scope")
         root, address, region = item["terraform_root"], item["terraform_address"], item["location"]
         expected_addresses = {
-            "02-network": {f'azurerm_resource_group.network[{json.dumps(region)}]'},
-            "04-avd": {f'azurerm_resource_group.avd[{json.dumps(region)}]'},
-            "05-w365": {f'azurerm_resource_group.storage[{json.dumps(region)}]'},
-            "03-platform": {"azurerm_resource_group.platform[0]", "azurerm_resource_group.gallery[0]",
+            "network": {f'azurerm_resource_group.network[{json.dumps(region)}]'},
+            "avd": {f'azurerm_resource_group.avd[{json.dumps(region)}]'},
+            "w365": {f'azurerm_resource_group.storage[{json.dumps(region)}]'},
+            "platform": {"azurerm_resource_group.platform[0]", "azurerm_resource_group.gallery[0]",
                                 "azurerm_resource_group.github_runners[0]"},
         }
         storage_scope, key = binding(scope, root)

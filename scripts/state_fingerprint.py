@@ -25,7 +25,7 @@ def _enabled(value, default=False):
 def dependency_keys(scope, stack, config):
     """Match the count predicates for the two declared Network data sources."""
     binding(scope, stack)
-    if stack == "03-platform":
+    if stack == "platform":
         settings = _mapping(config["platform_ops"])
         runners = settings.get("github_vmss_runners")
         ai = settings.get("ai", {})
@@ -36,7 +36,7 @@ def dependency_keys(scope, stack, config):
             or (_enabled(settings) and _enabled(ai) and ai.get("private_endpoint_subnet_ref") is not None)
             or any(_enabled(vm) for vm in machines.values())
         )
-    elif stack == "04-avd":
+    elif stack == "avd":
         active = False
         for region in (_mapping(config["avd"]).get("hostpools") or {}).values():
             if region is None:
@@ -52,7 +52,7 @@ def dependency_keys(scope, stack, config):
                 active |= _enabled(pool.get("fslogix", {}))
     else:
         active = False
-    return {"02-network": binding(scope, "02-network")[1]} if active else {}
+    return {"network": binding(scope, "network")[1]} if active else {}
 
 
 def utc_now():

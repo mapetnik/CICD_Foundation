@@ -12,10 +12,10 @@ if [[ -n "$scope" ]]; then
     allow_self=$(jq -r '.allow_self_review' <<<"$registry")
   fi
 fi
-gh api "repos/$GITHUB_REPOSITORY/environments/$target" |
+gh api "repos/$GITHUB_REPOSITORY/scopes/$target" |
   jq -e --argjson allow_self "$allow_self" 'any(.protection_rules[]; .type == "required_reviewers" and (.prevent_self_review == true or $allow_self) and (.reviewers | length > 0))' >/dev/null
 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
   jq -e --arg target "$target" --arg actor "$GITHUB_ACTOR" --argjson allow_self "$allow_self" '
     any(.[]; .state == "approved" and ($allow_self or (.user.login | ascii_downcase) != ($actor | ascii_downcase))
-      and any(.environments[]; .name == $target))
+      and any(.scopes[]; .name == $target))
   ' >/dev/null

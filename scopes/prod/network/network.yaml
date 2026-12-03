@@ -1,0 +1,17 @@
+# ==============================================================================
+# === PROD - NETWORK / NETWORK SETTINGS (STACK: network)                  ===
+# === Purpose: Defines shared network settings and references.               ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. NETWORK SETTINGS                                                    ---
+# ------------------------------------------------------------------------------
+network:
+  defaults:
+    allow_forwarded_traffic: true # Allow forwarded peering traffic | Options: true, false
+    dns_servers: [] # Optional DNS server override | Options: [] or private IPv4 list
+  central_private_dns:
+    enabled: false # Link existing central Private Link zones | Options: false, true
+    subscription_ref: platform # Subscription that owns central DNS | Options: platform, connectivity
+    resource_group_name: "__PROD_CENTRAL_DNS_RESOURCE_GROUP__" # Existing central DNS group | Options: resource group in the selected subscription
+    additional_zone_names: [privatelink.queue.core.windows.net, privatelink.table.core.windows.net] # Runner storage DNS dependencies | Options: queue and table Private Link zones

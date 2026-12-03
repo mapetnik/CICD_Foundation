@@ -67,7 +67,7 @@ jobs:
         env:
           VALUES_DIRECTORY: ${{ env.PHASE_2B_VALUES_DIR }}
         run: |
-          case "$VALUES_DIRECTORY" in "$RUNNER_TEMP"/config-values.*) rm -rf -- "$VALUES_DIRECTORY" ;; esac
+          case "$VALUES_DIRECTORY" in "$RUNNER_TEMP"/values.*) rm -rf -- "$VALUES_DIRECTORY" ;; esac
 
   resource-group-provisioning:
     if: inputs.operation == 'provision-resource-groups' && github.ref == 'refs/heads/main' && github.ref_protected
@@ -121,4 +121,4 @@ jobs:
         env:
           VALUES_DIRECTORY: ${{ env.PHASE_2B_VALUES_DIR }}
         run: |
-          case "$VALUES_DIRECTORY" in "$RUNNER_TEMP"/config-values.*) rm -rf -- "$VALUES_DIRECTORY" ;; esac
+          case "$VALUES_DIRECTORY" in "$RUNNER_TEMP"/values.*) rm -rf -- "$VALUES_DIRECTORY" ;; esac

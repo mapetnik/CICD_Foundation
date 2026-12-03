@@ -103,11 +103,11 @@ def validate_manifest(manifest, *, now=None):
     check_backend(backend, key)
     check_state(manifest["state"], backend, created)
     dependencies = manifest["dependencies"]
-    if not isinstance(dependencies, dict) or dependencies.keys() - {"02-network"}:
+    if not isinstance(dependencies, dict) or dependencies.keys() - {"network"}:
         raise ValueError("Unknown plan manifest state dependency")
     if dependencies:
-        if stack not in {"03-platform", "04-avd"}:
+        if stack not in {"platform", "avd"}:
             raise ValueError("Unsupported plan manifest state dependency")
-        _, network_key = binding(scope, "02-network")
-        check_state(dependencies["02-network"], dict(backend, key=network_key), created)
+        _, network_key = binding(scope, "network")
+        check_state(dependencies["network"], dict(backend, key=network_key), created)
     return manifest

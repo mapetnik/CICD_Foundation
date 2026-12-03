@@ -37,7 +37,7 @@ provisioning and at the new resource group and VMSS before opening admission.
 
 The test and production apps use Microsoft Graph `CloudPC.ReadWrite.All` for Windows 365. This permission is tenant-wide. Separate assignment groups and policy names in a shared tenant, and use separate tenants when you require isolation at the Graph authorization boundary. The tenant app needs the Graph roles used by Conditional Access, emergency access group lookup, and Intune.
 
-Use required reviewers for production apply and for PR plan environments that can assume deployment identities. Restrict apply environments to trusted branches and protect main. Treat Terraform state and saved plans as sensitive, including session host registration tokens and generated credentials. Confirm emergency access and report-only policy behavior before enabling Conditional Access enforcement.
+Use required reviewers for production apply and for PR plan scopes that can assume deployment identities. Restrict apply scopes to trusted branches and protect main. Treat Terraform state and saved plans as sensitive, including session host registration tokens and generated credentials. Confirm emergency access and report-only policy behavior before enabling Conditional Access enforcement.
 
 See the [deployment runbook](deployment-guide.md) for exact bootstrap commands and operating procedures.
 

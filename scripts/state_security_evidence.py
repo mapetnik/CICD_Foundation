@@ -89,7 +89,7 @@ def inventory(root=ROOT, values_dir=None, *, documents=None, scopes=("tenant", "
         raise ValueError("Unsupported inventory scope")
     documents = documents if documents is not None else {
         scope: load_scope(root, scope, values_file=values_dir / f"{scope}.yaml", require_values=True)
-        if values_dir else load_config(root / "environments" / scope)
+        if values_dir else load_config(root / "scopes" / scope)
         for scope in scopes
     }
     patterns = {"subscription_id": UUID, "resource_group_name": r"[A-Za-z0-9_.()-]{1,90}",
@@ -109,16 +109,16 @@ def inventory(root=ROOT, values_dir=None, *, documents=None, scopes=("tenant", "
                 "dependencies": [
                     {"id": f"{scope}/{name}", "key": remote_key} for name, remote_key in sorted(resources.items())
                 ],
-                "potential_dependencies": [f"{scope}/02-network"] if stack in {"03-platform", "04-avd"} else [],
+                "potential_dependencies": [f"{scope}/network"] if stack in {"platform", "avd"} else [],
                 "network_cohort": f"network-dependencies-{scope}"
-                if stack in {"02-network", "03-platform", "04-avd"} else None,
+                if stack in {"network", "platform", "avd"} else None,
                 "state_lock": f"tfstate-{scope}-{stack}",
                 "identity_references": {"PLAN": f"{'prod-plan' if scope == 'prod' else scope}/ARM_CLIENT_ID_PLAN",
                                         "APPLY": f"{'prod-apply' if scope == 'prod' else scope}/ARM_CLIENT_ID_APPLY",
                                         "RUNNER_INITIALIZE": f"{scope}-runner-initialize/RUNNER_INITIALIZE_CLIENT_ID"
-                                        if stack == "03-platform" else None,
+                                        if stack == "platform" else None,
                                         "RUNNER_DESTROY": f"{scope}-runner-destroy/RUNNER_DESTROY_CLIENT_ID"
-                                        if stack == "03-platform" else None,
+                                        if stack == "platform" else None,
                                         "RECOVERY": UNKNOWN, "UNLOCK": UNKNOWN},
             })
     return {"source": "explicit_local_values" if values_dir else "repository_templates",
@@ -332,10 +332,10 @@ def authorize_provisioner(export, *, scope, subscription, backend, principal, po
     if not collected <= now <= collected + timedelta(minutes=15) or not all(export["coverage"].values()):
         raise ValueError("Incomplete or stale provisioner evidence")
     from deployment_contract import environment_registry
-    if scope not in environment_registry()["environments"] or not is_text(subscription, UUID) or not is_text(principal, UUID):
+    if scope not in environment_registry()["scopes"] or not is_text(subscription, UUID) or not is_text(principal, UUID):
         raise ValueError("Invalid provisioner scope or identity")
     principal = principal.lower()
-    target = export["targets"].get(f"{scope}/02-network")
+    target = export["targets"].get(f"{scope}/network")
     if not target or target["backend"]["subscription_id"].lower() != subscription.lower() or target["backend"]["resource_group_name"].lower() != backend.lower():
         raise ValueError("Provisioner evidence is not bound to the backend")
     expected_assignment = f"/subscriptions/{subscription}/providers/Microsoft.Authorization/policyAssignments/cicd-state-backend-rg-deny"

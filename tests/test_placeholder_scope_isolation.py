@@ -3,7 +3,7 @@ import re
 import unittest
 
 
-ENVIRONMENTS = Path(__file__).resolve().parents[1] / "environments"
+ENVIRONMENTS = Path(__file__).resolve().parents[1] / "scopes"
 PLACEHOLDER = re.compile(r"__[A-Z0-9_]+?__")
 SHARED_CONSTANTS = {
     "__TENANT_ID__",
@@ -25,5 +25,5 @@ class PlaceholderScopeTest(unittest.TestCase):
             for number, line in enumerate(path.read_text(encoding="ascii").splitlines(), 1):
                 for token in PLACEHOLDER.findall(line):
                     if token not in SHARED_CONSTANTS and not token.startswith(prefix):
-                        violations.append(f"environments/{relative.as_posix()}:{number}: {token} requires {prefix}")
+                        violations.append(f"scopes/{relative.as_posix()}:{number}: {token} requires {prefix}")
         self.assertFalse(violations, "\n".join(violations))
