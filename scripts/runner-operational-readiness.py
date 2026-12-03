@@ -6,7 +6,7 @@ import re
 import subprocess
 import sys
 
-from scope_values import ROOT, load_scope
+from scope_values import ROOT, load_scope_domains
 
 
 def check_image_age(published, limit, now):
@@ -122,7 +122,7 @@ def check_egress(network, runner, subscription):
 
 
 def main(scope):
-    config = load_scope(ROOT, scope, require_values=True)
+    config = load_scope_domains(ROOT, scope, require_values=True)
 
     runner = config["platform_ops"]["github_vmss_runners"]
     global_config = config["global"]

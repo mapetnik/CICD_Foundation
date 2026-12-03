@@ -2,15 +2,15 @@
 
 ## Terraform execution baseline
 
-The six stack roots use Terraform 1.9.5 and one committed dependency
+The eight stack roots use Terraform 1.9.5 and one committed dependency
 lockfile per root. Initialize with `-lockfile=readonly`. The lockfiles have
 authenticated package checksums for Linux AMD64 and Windows AMD64.
 The root validation job checks the CLI version before each Terraform command.
 
-`scripts/deployment_contract.py` maps the two tenant stacks to the existing
-shared production storage and the four subscription stacks to their existing
+`scripts/deployment_contract.py` maps the three tenant stacks to the existing
+shared production storage and the five subscription stacks to their existing
 test or production storage and state keys. The associated tests compare
-the ten supported bindings with the existing Terraform backend declarations.
+the 13 supported bindings with the existing Terraform backend declarations.
 
 `scripts/plan_manifest.py` defines the version 1 manifest for the proposed
 saved-plan flow. It validates the plan context, provider selections, backend,

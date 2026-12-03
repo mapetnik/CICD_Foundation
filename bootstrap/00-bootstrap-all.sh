@@ -80,8 +80,8 @@ if [[ "$security_profile" != nonproduction ]]; then
   exit 2
 fi
 python "${REPO_ROOT}/scripts/scope_values.py" --security-gate
-tenant_config=$(python "${REPO_ROOT}/scripts/environment_config.py" --scope tenant --require-values --test-preparation "$@")
-workload_config=$(python "${REPO_ROOT}/scripts/environment_config.py" --scope "$BOOTSTRAP_SCOPE" --require-values)
+tenant_config=$(python "${REPO_ROOT}/scripts/environment_config.py" --scope tenant --all-domains --require-values --test-preparation "$@")
+workload_config=$(python "${REPO_ROOT}/scripts/environment_config.py" --scope "$BOOTSTRAP_SCOPE" --all-domains --require-values)
 workload_targets=("$BOOTSTRAP_SCOPE")
 identity_targets=("$BOOTSTRAP_SCOPE")
 

@@ -11,7 +11,7 @@ from uuid import UUID
 
 import yaml
 
-from scope_values import load_scope, security_gate
+from scope_values import load_scope_domains, security_gate
 from gallery_config import validate_managed_gallery
 from network_security import validate_central_private_dns
 from placeholder_inventory import list_placeholders
@@ -261,7 +261,7 @@ def main(argv=None, root=ROOT):
     try:
         if root == ROOT:
             security_gate(root)
-        config = load_scope(root, args.scope, args.values_file, args.require_values)
+        config = load_scope_domains(root, args.scope, args.values_file, args.require_values)
         if config["global"]["environment"] != args.scope:
             raise ValueError("global.environment must match the selected scope")
         domain = config["stacks"] if args.scope == "tenant" else config

@@ -3,7 +3,7 @@ terraform {
   # docs/architecture-guide.md and scripts/generate-backend-config.sh.
   backend "azurerm" {
     use_oidc = true
-    key      = "identity.tfstate"
+    key      = "00-tenant-identity-sec.tfstate"
   }
 }
 

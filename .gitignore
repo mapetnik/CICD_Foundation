@@ -51,7 +51,7 @@ __pycache__/
 domain-state-moves.generated.tf
 
 # Operator-owned scope values
-/config-values/*.yaml
-!/config-values/*.yaml.example
-!/config-values/README.md
-/config-values/*-authorization.json
+/values/*.yaml
+!/values/*.example.yaml
+!/values/README.md
+/values/*-authorization.json

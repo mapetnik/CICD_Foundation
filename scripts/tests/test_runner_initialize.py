@@ -71,10 +71,10 @@ class RunnerInitializeTest(unittest.TestCase):
     def test_shell_blocks_before_terraform_when_approval_or_readiness_fails(self):
         command = """
             gh() { return 99; }
-            jq() { return 99; }
+            jq() { echo greenfield/test/platform-ops.tfstate; }
             yq() { return 99; }
             az() { return 99; }
-            python() { return 99; }
+            python() { [[ "$1" == scripts/deployment_contract.py ]] && echo '{"key":"greenfield/test/platform-ops.tfstate"}' || return 99; }
             terraform() { echo terraform; return 99; }
             bash() {
                 printf '%s\n' "$1"

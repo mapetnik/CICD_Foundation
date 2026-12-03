@@ -47,7 +47,7 @@ prod_backend_needed=false
 load_document() {
   local scope="$1" variable="CONFIG_VALUES_${1^^}_FILE"
   if [[ -n "${!variable:-}" || -f "values/$scope.yaml" ]]; then
-    python scripts/environment_config.py --scope "$scope" --require-values
+    python scripts/environment_config.py --scope "$scope" --all-domains --require-values
   else
     python scripts/environment_config.py "scopes/$scope"
   fi
@@ -99,10 +99,10 @@ for scope in "${scopes[@]}"; do
   fi
   if jq -e '.platform_ops.github_vmss_runners.enabled == true' <<<"$document" >/dev/null; then
     if [[ ${RUNNER_READINESS_CONFIG_ONLY:-false} != true && -d "$directory/network" &&
-      -d "$directory/platform/shared-images" ]] && ! python scripts/runner-operational-readiness.py "$scope"; then
+      -d "$directory/services/shared-images" ]] && ! python scripts/runner-operational-readiness.py "$scope"; then
       errors=1
     fi
-    if [[ -d "$directory/network" && -d "$directory/platform/shared-images" ]]; then
+    if [[ -d "$directory/network" && -d "$directory/services/shared-images" ]]; then
       if report=$(jq -se -f scripts/runner-topology.jq <<<"$document"); then
         jq -r '
           (.rbac_requirements[] | "Cross-subscription \(.resource): \(.target) requires \(.role)"),
@@ -138,7 +138,7 @@ for scope in "${scopes[@]}"; do
     if [[ "$scope" == tenant ]]; then
       prod_backend_needed=true
     else
-      scan "$directory/00-global.yaml" global "$document"
+      scan "$directory/env.yaml" global "$document"
       if [[ "$scope" == prod ]]; then prod_backend_needed=false; fi
     fi
   fi
@@ -146,11 +146,11 @@ done
 
 if [[ "$tenant_needed" == true ]]; then
   tenant_document=$(load_document tenant) || exit 1
-  scan scopes/tenant/00-global.yaml global "$tenant_document"
+  scan scopes/global.yaml global "$tenant_document"
 fi
 if [[ "$prod_backend_needed" == true ]]; then
   prod_document=$(load_document prod) || exit 1
-  scan scopes/prod/00-global.yaml backend "$prod_document"
+  scan scopes/prod/env.yaml backend "$prod_document"
 fi
 
 if [[ "$errors" != 0 ]]; then

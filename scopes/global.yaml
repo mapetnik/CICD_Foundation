@@ -6,7 +6,8 @@
 # ------------------------------------------------------------------------------
 # --- 1. Tenant Identity & Naming                                            ---
 # ------------------------------------------------------------------------------
-tenant:\n  tenant_id: &tenant_id "__TENANT_ID__" # Directory identifier | Options: Microsoft Entra tenant UUID
+tenant:
+  tenant_id: &tenant_id "__TENANT_ID__" # Directory identifier | Options: Microsoft Entra tenant UUID
   company_code: &company_code "__COMPANY_CODE__" # Organization prefix | Options: short lowercase alphanumeric code such as contoso
   global_tags:
     managed_by: terraform # Management tag | Options: terraform

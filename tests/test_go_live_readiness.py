@@ -30,9 +30,18 @@ class GoLiveReadinessTest(unittest.TestCase):
         self.calls = []
 
     def invoke(self, *args, scope="test"):
-        path = self.root / "scopes" / scope / "config.yaml"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(self.config), encoding="ascii")
+        path = self.root / "scopes" / scope
+        path.mkdir(parents=True, exist_ok=True)
+        (self.root / "scopes" / "global.yaml").write_text("{}\n", encoding="ascii")
+        (path / "env.yaml").write_text(json.dumps({"global": self.config["global"]}), encoding="ascii")
+        for domain, keys in {
+            "network": ("network",), "platform": ("platform_ops",),
+            "services": ("compute_gallery", "compute_vms"), "avd": (), "w365": (),
+        }.items():
+            directory = path / domain
+            directory.mkdir(exist_ok=True)
+            fragment = {key: self.config[key] for key in keys if key in self.config}
+            (directory / f"{domain}.yaml").write_text(json.dumps(fragment), encoding="ascii")
         output = StringIO()
         with contextlib.redirect_stdout(output):
             result = readiness.main(["--scope", scope, *args], root=self.root)

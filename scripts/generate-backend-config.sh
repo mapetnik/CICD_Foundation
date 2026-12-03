@@ -40,7 +40,7 @@ backend_scope=$(jq -er '.storage_scope' <<<"$binding")
 OUTPUT_FILE="${REPO_ROOT}/scopes/${ENVIRONMENT}.backend.hcl"
 
 python "${SCRIPT_DIR}/scope_values.py" --security-gate
-backend=$(python "${SCRIPT_DIR}/environment_config.py" --scope "$backend_scope" --require-values)
+backend=$(python "${SCRIPT_DIR}/environment_config.py" --scope "$backend_scope" --domain network --require-values)
 RESOURCE_GROUP_NAME=$(jq -er '.global.state_backend.resource_group_name' <<<"$backend")
 STORAGE_ACCOUNT_NAME=$(jq -er '.global.state_backend.storage_account_name' <<<"$backend")
 CONTAINER_NAME=$(jq -er '.global.state_backend.container_name' <<<"$backend")

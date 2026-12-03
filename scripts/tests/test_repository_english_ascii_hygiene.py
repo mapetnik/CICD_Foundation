@@ -61,7 +61,7 @@ class EnvironmentTreeTest(unittest.TestCase):
             "00-global.yaml", "network/network.yaml", "network/egress-profiles.yaml",
             "platform/00-logging-monitoring.yaml", "platform/01-governance-guardrails.yaml",
             "platform/runners/we/runner-01/00-runner.yaml",
-            "platform/shared-images/00-compute-gallery.yaml", "platform/shared-images/definitions/01-win11-avd-26h2.yaml",
+            "services/shared-images/00-compute-gallery.yaml", "services/shared-images/definitions/01-win11-avd-26h2.yaml",
             "platform/compute-vms/domain-controllers/we/dc-01/00-vm.yaml",
             "platform/compute-vms/management-hosts/we/mgmt-01/00-vm.yaml",
             "platform/ai-services/00-ai-foundations.yaml", "platform/ai-services/we/openai-01/00-openai.yaml",
@@ -81,9 +81,9 @@ class EnvironmentTreeTest(unittest.TestCase):
             with self.subTest(scope=scope.name):
                 scope_files = expected | ({"platform/compute-vms/domain-controllers/we/dc-02/00-vm.yaml"} if scope.name == "prod" else set())
                 if scope.name == "prod":
-                    scope_files = (scope_files - {"platform/shared-images/definitions/01-win11-avd-26h2.yaml"}) | {
-                        "platform/shared-images/definitions/01-win11-avd.yaml",
-                        "platform/shared-images/definitions/02-github-runner-ubuntu.yaml",
+                    scope_files = (scope_files - {"services/shared-images/definitions/01-win11-avd-26h2.yaml"}) | {
+                        "services/shared-images/definitions/01-win11-avd.yaml",
+                        "services/shared-images/definitions/02-github-runner-ubuntu.yaml",
                     }
                 self.assertEqual({path.relative_to(scope).as_posix() for path in scope.rglob("*.yaml")}, scope_files)
                 network = load_config(scope / "network")["network"]

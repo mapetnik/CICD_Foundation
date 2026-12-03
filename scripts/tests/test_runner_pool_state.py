@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 from contextlib import nullcontext
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "modules/platform/github-vmss-runners/runtime"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "modules/services/github-runners/runtime"))
 
 from attestation import verify_instance_claims
 from administration import authorize_destroy, execute_destroy

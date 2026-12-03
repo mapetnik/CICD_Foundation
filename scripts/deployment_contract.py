@@ -14,11 +14,11 @@ STACKS = (
     "platform", "services", "avd", "w365",
 )
 STATE_KEYS = {
-    "identity": "identity.tfstate",
+    "identity": "00-tenant-identity-sec.tfstate",
     "security": "security.tfstate",
-    "endpoint": "endpoint.tfstate",
+    "endpoint": "01-tenant-intune-mgmt.tfstate",
     "network": "network.tfstate",
-    "platform": "platform.tfstate",
+    "platform": "platform-ops.tfstate",
     "services": "services.tfstate",
     "avd": "avd.tfstate",
     "w365": "w365.tfstate",
@@ -35,6 +35,46 @@ DOMAIN_STACKS = {
 }
 
 
+def deployment_order(dependencies):
+    if not isinstance(dependencies, dict) or set(dependencies) != set(STACKS):
+        raise ValueError("Invalid domain dependency graph")
+    remaining = {}
+    for domain, upstream in dependencies.items():
+        if (not isinstance(upstream, list) or not all(isinstance(item, str) and item in dependencies for item in upstream)
+                or len(set(upstream)) != len(upstream)):
+            raise ValueError("Invalid domain dependency")
+        remaining[domain] = set(upstream)
+    order = []
+    while remaining:
+        ready = sorted(domain for domain, upstream in remaining.items() if not upstream)
+        if not ready:
+            raise ValueError("Cyclic domain dependencies")
+        order.extend(ready)
+        for domain in ready:
+            del remaining[domain]
+        for upstream in remaining.values():
+            upstream.difference_update(ready)
+    return order
+
+
+def deployment_tiers(dependencies):
+    """Return deterministic topological rollout waves from the registry graph."""
+    if not isinstance(dependencies, dict) or set(dependencies) != set(STACKS):
+        raise ValueError("Invalid domain dependency graph")
+    remaining = {name: set(upstream) for name, upstream in dependencies.items()}
+    tiers = []
+    while remaining:
+        ready = sorted(name for name, upstream in remaining.items() if not upstream)
+        if not ready:
+            raise ValueError("Cyclic domain dependencies")
+        tiers.append(ready)
+        for name in ready:
+            del remaining[name]
+        for upstream in remaining.values():
+            upstream.difference_update(ready)
+    return tiers
+
+
 def environment_registry(path=None):
     from environment_config import EnvironmentLoader
     import yaml
@@ -42,7 +82,7 @@ def environment_registry(path=None):
     path = path or Path(__file__).resolve().parents[1] / "scopes" / "registry.yml"
     with path.open(encoding="ascii") as stream:
         registry = yaml.load(stream, Loader=EnvironmentLoader)
-    if not isinstance(registry, dict) or set(registry) != {"schema_version", "tenant_backend", "domains", "bindings", "scopes"} or type(registry["schema_version"]) is not int or registry["schema_version"] != 1:
+    if not isinstance(registry, dict) or set(registry) != {"schema_version", "tenant_backend", "domains", "dependencies", "bindings", "scopes", "permitted_empty_branches"} or type(registry["schema_version"]) is not int or registry["schema_version"] != 1:
         raise ValueError("Invalid environment registry")
     scopes = registry["scopes"]
     if not isinstance(scopes, dict) or not scopes:
@@ -83,6 +123,7 @@ def environment_registry(path=None):
         raise ValueError("Existing production security profile cannot be downgraded")
     if registry["domains"] != list(STACKS):
         raise ValueError("Registry domains do not match the canonical roots")
+    deployment_order(registry["dependencies"])
     expected_bindings = {
         "tenant": {name: STATE_KEYS[name] for name in STACKS[:3]},
         **{
@@ -95,11 +136,24 @@ def environment_registry(path=None):
     }
     if registry["bindings"] != expected_bindings:
         raise ValueError("Registry contains invalid baseline bindings")
+    branches = registry["permitted_empty_branches"]
+    if not isinstance(branches, dict) or set(branches) != set(registry["bindings"]):
+        raise ValueError("Invalid permitted empty branches")
+    for scope, domains in branches.items():
+        if not isinstance(domains, dict) or set(domains) - set(registry["bindings"][scope]):
+            raise ValueError("Invalid permitted empty branch domain")
+        for paths in domains.values():
+            if (not isinstance(paths, list) or not all(isinstance(p, str) and
+                    re.fullmatch(r"[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)*", p) for p in paths)
+                    or len(paths) != len(set(paths))):
+                raise ValueError("Invalid permitted empty branch path")
     return registry
 
 
 def binding(scope, stack):
     registry = environment_registry()
+    if scope != "tenant" and not registry["scopes"].get(scope, {}).get("enabled"):
+        raise ValueError("Unsupported scope and stack binding")
     key = registry["bindings"].get(scope, {}).get(stack)
     if key is not None:
         return registry["tenant_backend"] if scope == "tenant" else scope, key
@@ -151,6 +205,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("registry")
+    commands.add_parser("deployment-tiers")
     lookup = commands.add_parser("binding")
     lookup.add_argument("scope")
     lookup.add_argument("stack")
@@ -172,6 +227,9 @@ def main():
     try:
         if args.command == "registry":
             print(json.dumps(environment_registry()))
+            return 0
+        if args.command == "deployment-tiers":
+            print(json.dumps(deployment_tiers(environment_registry()["dependencies"])))
             return 0
         if args.command == "scopes":
             print(json.dumps([name for name, config in environment_registry()["scopes"].items() if config["enabled"]]))

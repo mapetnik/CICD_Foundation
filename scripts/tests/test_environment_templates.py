@@ -34,7 +34,7 @@ class EnvironmentTemplatesTest(unittest.TestCase):
                 for key in ("session_hosts", "fslogix", "scaling_plan"):
                     self.assertIs(pool[key]["enabled"], False)
                 self.assertEqual(pool["scaling_plan"]["schedules"][0]["name"], "workdays-standard")
-            document = load_config(env / "platform/shared-images")
+            document = load_config(env / "services/shared-images")
             gallery = document["compute_gallery"]
             self.assertEqual(gallery.get("replication_storage_sku", "Standard_LRS"), "Standard_LRS")
             self.assertIs(gallery["enabled"], False)

@@ -25,7 +25,7 @@ class ManagedGalleryTest(unittest.TestCase):
             validate_managed_gallery(fixture)
 
     def test_prod_split_has_no_external_definition_id(self):
-        directory = ROOT / "scopes/prod/platform/shared-images"
+        directory = ROOT / "scopes/prod/services/shared-images"
         config = load_config(directory)
         validate_managed_gallery(config)
         windows = load_config(directory / "definitions/01-win11-avd.yaml")["image_definitions"]

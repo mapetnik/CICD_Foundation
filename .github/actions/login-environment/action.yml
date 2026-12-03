@@ -18,7 +18,7 @@ runs:
       run: |
         python -m pip install -r scripts/ci-requirements.txt
         bash scripts/validate-domain-config.sh --scope "$ENVIRONMENT"
-        config=$(python scripts/environment_config.py --scope "$ENVIRONMENT" --require-values)
+        config=$(python scripts/environment_config.py --scope "$ENVIRONMENT" --all-domains --require-values)
         if [[ "$ENVIRONMENT" == tenant ]]; then
           binding=$(python scripts/deployment_contract.py binding tenant identity)
           context_scope=$(jq -er '.storage_scope' <<<"$binding")
@@ -26,9 +26,9 @@ runs:
           context_scope=tenant
         fi
         if [[ "$context_scope" == tenant ]]; then
-          python scripts/environment_config.py --scope tenant --require-values --test-preparation >/dev/null
+          python scripts/environment_config.py --scope tenant --all-domains --require-values --test-preparation >/dev/null
         else
-          python scripts/environment_config.py --scope "$context_scope" --require-values >/dev/null
+          python scripts/environment_config.py --scope "$context_scope" --all-domains --require-values >/dev/null
         fi
         uuid='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
         tenant_id=$(jq -er '.global.tenant_id' <<<"$config")

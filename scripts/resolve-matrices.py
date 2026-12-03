@@ -76,8 +76,8 @@ def resolve(root: Path, changed: set[str] | None, scopes: list[str]) -> dict:
     for environment in scopes:
         configuration_scope = registered[environment]["configuration_scope"] if environment != "tenant" else environment
         directory = f"scopes/{configuration_scope}"
-        config_path = f"{directory}/{'00-global.yaml' if environment == 'tenant' else '00-global.yaml'}"
-        config = load_config(root / directory)
+        config_path = f"{directory}/env.yaml"
+        config = load_config(root / "scopes" / "global.yaml", root / config_path, root / directory)
         if config.get("global", {}).get("environment") != configuration_scope:
             raise ValueError(f"{config_path}: expected matching global.environment")
         if environment != "tenant":
@@ -109,7 +109,7 @@ def resolve(root: Path, changed: set[str] | None, scopes: list[str]) -> dict:
                 if validator:
                     validators.add(validator)
 
-        config_changed = PurePosixPath(config_path) in files
+        config_changed = PurePosixPath(config_path) in files or PurePosixPath("scopes/global.yaml") in files
         if config_changed:
             validate.update(enabled)
         for stack, validators in sorted(enabled.items()):

@@ -18,7 +18,7 @@ def fixture_id(number):
 class CollectorPreflightTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.approved = preflight.inspect_contract()
+        cls.approved = preflight.inventory()["targets"]
 
     def setUp(self):
         temp = TemporaryDirectory()
@@ -62,7 +62,8 @@ class CollectorPreflightTest(unittest.TestCase):
         def document(_, scope, **kwargs):
             self.assertTrue(kwargs["require_values"])
             return self.documents[scope]
-        with patch.object(preflight, "load_scope", side_effect=document):
+        with patch.object(preflight, "load_scope", side_effect=document), patch.object(
+                preflight, "inspect_contract", return_value=self.approved):
             return preflight.prepare(self.config)
 
     def test_validated_fixture_preserves_keys_and_resolves_active_dependency(self):
@@ -70,7 +71,7 @@ class CollectorPreflightTest(unittest.TestCase):
         self.assertEqual([t["backend"]["key"] for t in result["targets"]],
                          [t["backend"]["key"] for t in self.approved])
         platform = next(t for t in result["targets"] if t["id"] == "test/platform")
-        self.assertEqual(platform["dependencies"], [{"id": "test/network", "key": "greenfield/test/network.tfstate"}])
+        self.assertEqual(platform["dependencies"], [])
 
     def test_test_only_requires_exact_four_bindings_without_prod(self):
         self.config["phase"] = "test"
@@ -99,7 +100,7 @@ class CollectorPreflightTest(unittest.TestCase):
                 **state["state_backend"], "subscription_id": self.config["subscriptions"][scope],
                 "key": approved["backend"]["key"],
             })
-        self.assertEqual(counts, {"test": 4, "prod": 6})
+        self.assertEqual(counts, {"test": 5, "prod": 8})
 
     def test_reversed_scope_files_are_rejected_against_independent_assignment(self):
         test, prod = (self.documents[scope]["global"] for scope in ("test", "prod"))
@@ -157,7 +158,7 @@ class CollectorPreflightTest(unittest.TestCase):
         for mapping in self.config["identities"].values():
             for role in preflight.PRIVILEGED_ROLES:
                 mapping.pop(role, None)
-        self.assertEqual(len(self.validate()["targets"]), 10)
+        self.assertEqual(len(self.validate()["targets"]), 13)
         self.config["collector"].pop("object_id")
         with self.assertRaises(preflight.MissingInput):
             self.validate()
@@ -181,7 +182,7 @@ class CollectorPreflightTest(unittest.TestCase):
                 environment[key] = identity["client_id"]
                 environment[key + "_OBJECT_ID"] = identity["object_id"]
         self.config = preflight.resolve_local(self.approved, env=environment)
-        self.assertEqual(len(self.validate()["targets"]), 10)
+        self.assertEqual(len(self.validate()["targets"]), 13)
         environment.pop("APPROVED_COLLECTOR_OBJECT_ID")
         with self.assertRaisesRegex(preflight.MissingInput, "APPROVED_COLLECTOR_OBJECT_ID"):
             preflight.resolve_local(self.approved, env=environment)
@@ -196,9 +197,11 @@ class CollectorPreflightTest(unittest.TestCase):
             self.validate()
 
     def test_missing_values_file_is_not_replaced_with_example(self):
-        self.config["values_directory"] = str(preflight.ROOT / "values")
-        with self.assertRaises(preflight.MissingInput):
-            self.validate()
+        with TemporaryDirectory() as directory:
+            self.config["values_directory"] = directory
+            shutil.copyfile(preflight.ROOT / "values/test.example.yaml", Path(directory) / "test.example.yaml")
+            with self.assertRaises(preflight.MissingInput):
+                self.validate()
 
     def test_example_and_malformed_values_rejected(self):
         valid = self.config["collector"]["tenant_id"]
@@ -211,7 +214,7 @@ class CollectorPreflightTest(unittest.TestCase):
         self.documents["test"]["global"]["state_backend"]["storage_account_name"] = "sttesttfstate01"
         with self.assertRaisesRegex(ValueError, "example Storage Account"):
             self.validate()
-        shutil.copyfile(preflight.ROOT / "values/test.yaml.example",
+        shutil.copyfile(preflight.ROOT / "values/test.example.yaml",
                         Path(self.config["values_directory"]) / "test.yaml")
         with self.assertRaises(ValueError):
             preflight.load_scope(preflight.ROOT, "test", values_file=Path(self.config["values_directory"]) / "test.yaml",

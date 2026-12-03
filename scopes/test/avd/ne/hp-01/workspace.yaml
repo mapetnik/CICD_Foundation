@@ -1,0 +1,16 @@
+# ==============================================================================
+# === TEST - AVD GROUPS AND WORKSPACE (STACK: avd)                           ===
+# === Purpose: Defines avd groups and workspace settings.                    ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. AVD GROUPS AND WORKSPACE                                            ---
+# ------------------------------------------------------------------------------
+avd:
+  workspaces:
+    northeurope:
+      ws-finance:
+        appgroup_refs: # Appgroup refs | Options: YAML list of configured values
+          - ag-finance
+        enabled: false # Enabled | Options: false, true
+        friendly_name: Finance Workspace # Friendly name | Options: Finance Workspace

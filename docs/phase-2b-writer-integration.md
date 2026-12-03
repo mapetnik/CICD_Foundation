@@ -2,6 +2,11 @@
 
 ## Repository baseline
 
+The earlier six-root contract defined ten backend bindings: two tenant,
+four test, and four prod. The current registry defines thirteen: three
+tenant, five test, and five prod. The repository evidence does not establish
+a separate eleven-state invariant. Live state contents remain unverified.
+
 The working tree already contained 81 status entries, including 10 staged
 files (four central values files and six provider lockfiles). The
 integration was performed on top of those edits, with the index preserved.

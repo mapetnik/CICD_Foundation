@@ -30,7 +30,7 @@ done
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 config="values/$environment.yaml"
 python "$root/scripts/scope_values.py" --security-gate
-document=$(python "$root/scripts/environment_config.py" --scope "$environment" --require-values)
+document=$(python "$root/scripts/environment_config.py" --scope "$environment" --domain network --require-values)
 configured_tenant=$(jq -er '.global.tenant_id' <<<"$document")
 subscription=$(jq -er '.global.subscription_id' <<<"$document")
 location=$(jq -er '.global.location' <<<"$document")

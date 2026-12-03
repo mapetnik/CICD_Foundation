@@ -29,7 +29,7 @@ jobs:
           set -euo pipefail
           domains=$(bash scripts/domain-matrix.sh --enabled)
           plans=$(jq -cn --argjson tenant "$TENANT_PLANS" --argjson domains "$domains" '
-            (($tenant | map(. + {state_writer_queue:"single"})) + [($domains.tier1 + $domains.tier2)[] |
+            (($tenant | map(. + {state_writer_queue:"single"})) + [($domains.tier1 + $domains.tier2 + $domains.tier3)[] |
               {environment: .env, stack: .path, stack_name: .stack_name,
                github_plan_environment: .github_plan_environment, state_writer_queue: .state_writer_queue}])')
           echo "plans=$plans" >> "$GITHUB_OUTPUT"

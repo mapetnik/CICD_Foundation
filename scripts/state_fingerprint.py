@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from deployment_contract import binding
+from deployment_contract import binding, environment_registry
 from plan_manifest import check_backend, check_state, digest, strict_json, timestamp
 
 
@@ -23,36 +23,15 @@ def _enabled(value, default=False):
 
 
 def dependency_keys(scope, stack, config):
-    """Match the count predicates for the two declared Network data sources."""
+    """Return every declared upstream state key for this target domain.
+
+    State dependencies are a registry contract, not an inference from optional
+    YAML blocks.  This makes a missing upstream state fail before planning and
+    makes every saved plan stale when an upstream generation changes.
+    """
     binding(scope, stack)
-    if stack == "platform":
-        settings = _mapping(config["platform_ops"])
-        runners = settings.get("github_vmss_runners")
-        ai = settings.get("ai", {})
-        vms = _mapping(config.get("compute_vms", {}))
-        machines = _mapping(vms.get("domain_controllers", {})) | _mapping(vms.get("management_hosts", {}))
-        active = (
-            (runners is not None and _enabled(runners))
-            or (_enabled(settings) and _enabled(ai) and ai.get("private_endpoint_subnet_ref") is not None)
-            or any(_enabled(vm) for vm in machines.values())
-        )
-    elif stack == "avd":
-        active = False
-        for region in (_mapping(config["avd"]).get("hostpools") or {}).values():
-            if region is None:
-                continue
-            for pool in _mapping(region).values():
-                if not _enabled(pool):
-                    continue
-                hosts = _mapping(pool.get("session_hosts", {}))
-                count = hosts.get("count", 0)
-                if type(count) is not int:
-                    raise ValueError("Invalid AVD session host count")
-                active |= _enabled(hosts, True) and count > 0 and hosts.get("subnet_ref") is not None
-                active |= _enabled(pool.get("fslogix", {}))
-    else:
-        active = False
-    return {"network": binding(scope, "network")[1]} if active else {}
+    graph = environment_registry()["dependencies"]
+    return {name: binding(scope, name)[1] for name in graph[stack]}
 
 
 def utc_now():

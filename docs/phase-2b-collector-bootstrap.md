@@ -19,7 +19,7 @@ were preserved. The collection manifest was unchanged.
 
 | Field | Classification | Source and configuration path |
 | --- | --- | --- |
-| Tenant identifier reference | RESOLVED_FROM_REPOSITORY | scopes/tenant/00-global.yaml global.tenant_id and tenant.tenant_id. scopes/test/00-global.yaml and scopes/prod/00-global.yaml global.tenant_id reference the same __TENANT_ID__ token |
+| Tenant identifier reference | RESOLVED_FROM_REPOSITORY | scopes/global.yaml global.tenant_id and tenant.tenant_id. scopes/test/env.yaml and scopes/prod/env.yaml global.tenant_id reference the same __TENANT_ID__ token |
 | Tenant ID | RESOLVED FROM OPERATOR AND LOCAL PROFILE | Operator-provided tenant UUID and matching Azure subscription profile entries. The actual scope files are still missing |
 | Test and production subscription assignment | OPERATOR_CONFIRMED | scopes/{test,prod}/00-global.yaml global.subscription_id references __TEST_SUBSCRIPTION_ID__ or __PROD_SUBSCRIPTION_ID__. The operator confirmed the mapping separately. The placeholders still require approved runtime values |
 | Resource group, Storage Account and container | REQUIRES_OPERATOR_INPUT | scopes/{test,prod}/00-global.yaml global.state_backend.resource_group_name, storage_account_name and container_name |
@@ -235,8 +235,8 @@ configured paths.
 
 | Scope | Confirmed subscription | Authoritative binding path |
 | --- | --- | --- |
-| test | UNKNOWN | scopes/test/00-global.yaml global.subscription_id references values/test.yaml values.__TEST_SUBSCRIPTION_ID__ |
-| prod | UNKNOWN | scopes/prod/00-global.yaml global.subscription_id references values/prod.yaml values.__PROD_SUBSCRIPTION_ID__ |
+| test | UNKNOWN | scopes/test/env.yaml global.subscription_id references values/test.yaml values.__TEST_SUBSCRIPTION_ID__ |
+| prod | UNKNOWN | scopes/prod/env.yaml global.subscription_id references values/prod.yaml values.__PROD_SUBSCRIPTION_ID__ |
 | tenant | Uses prod Storage by contract. Actual subscription UNKNOWN | scripts/deployment_contract.py binding and scripts/state_security_evidence.py inventory resolve coordinates from the prod scope |
 
 For each scope the resource group, Storage account and container are
@@ -389,8 +389,8 @@ reports only account names returned by ARM.
 
 | Storage scope | Resource group | Storage Account | Container | Exact source | Confidence |
 | --- | --- | --- | --- | --- | --- |
-| TEST | rg-tfstate-shared-test | sttfstatecicdfoundationtest | tfstate | 72a911d:scopes/test/00-global.yaml lines 15-17, global.state_backend | High confidence in historical configuration. Current assignment unverified |
-| PROD | rg-tfstate-shared | sttfstatecicdfoundation | tfstate | 72a911d:scopes/prod/00-global.yaml lines 15-17, global.state_backend | High confidence in historical configuration. Current assignment unverified |
+| TEST | rg-tfstate-shared-test | sttfstatecicdfoundationtest | tfstate | 72a911d:scopes/test/env.yaml lines 15-17, global.state_backend | High confidence in historical configuration. Current assignment unverified |
+| PROD | rg-tfstate-shared | sttfstatecicdfoundation | tfstate | 72a911d:scopes/prod/env.yaml lines 15-17, global.state_backend | High confidence in historical configuration. Current assignment unverified |
 
 Both historical files have a subscription placeholder at line 6.
 Neither tuple establishes a connection to the currently confirmed

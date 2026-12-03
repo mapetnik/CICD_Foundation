@@ -12,7 +12,7 @@ import sys
 from deployment_contract import STACKS, binding
 from environment_config import load_config
 from plan_manifest import strict_json, timestamp
-from scope_values import load_scope
+from scope_values import load_scope_domains
 from state_fingerprint import dependency_keys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,7 +88,7 @@ def inventory(root=ROOT, values_dir=None, *, documents=None, scopes=("tenant", "
     if scopes not in (("tenant", "test", "prod"), ("test",)):
         raise ValueError("Unsupported inventory scope")
     documents = documents if documents is not None else {
-        scope: load_scope(root, scope, values_file=values_dir / f"{scope}.yaml", require_values=True)
+        scope: load_scope_domains(root, scope, values_file=values_dir / f"{scope}.yaml", require_values=True)
         if values_dir else load_config(root / "scopes" / scope)
         for scope in scopes
     }
@@ -96,7 +96,7 @@ def inventory(root=ROOT, values_dir=None, *, documents=None, scopes=("tenant", "
                 "storage_account_name": r"[a-z0-9]{3,24}", "container_name": r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]"}
     targets = []
     for scope in scopes:
-        for stack in STACKS[:2] if scope == "tenant" else STACKS[2:]:
+        for stack in STACKS[:3] if scope == "tenant" else STACKS[3:]:
             storage_scope, key = binding(scope, stack)
             config = documents[storage_scope]["global"]
             detail = dict(config["state_backend"], subscription_id=config["subscription_id"])
@@ -109,7 +109,7 @@ def inventory(root=ROOT, values_dir=None, *, documents=None, scopes=("tenant", "
                 "dependencies": [
                     {"id": f"{scope}/{name}", "key": remote_key} for name, remote_key in sorted(resources.items())
                 ],
-                "potential_dependencies": [f"{scope}/network"] if stack in {"platform", "avd"} else [],
+                "potential_dependencies": [f"{scope}/{name}" for name in sorted(resources)],
                 "network_cohort": f"network-dependencies-{scope}"
                 if stack in {"network", "platform", "avd"} else None,
                 "state_lock": f"tfstate-{scope}-{stack}",

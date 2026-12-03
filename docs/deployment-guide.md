@@ -8,13 +8,13 @@ Engineers configure the platform through pull requests to `scopes/tenant/**/*.ya
 
 | Parameter file | Edit here |
 | --- | --- |
-| `scopes/tenant/00-global.yaml` | Tenant naming and bootstrap settings |
+| `scopes/global.yaml` | Tenant naming and bootstrap settings |
 | `scopes/tenant/identity/` | Conditional Access and emergency access |
 | `scopes/tenant/endpoint/` | Intune templates and update rings |
 | `scopes/<env>/00-global.yaml` | Subscription, tags, state backend, bootstrap metadata, and monthly budget |
 | `scopes/<env>/network/` | Hubs, spokes, egress profiles, route tables, appliances, and gateways |
 | `scopes/<env>/platform/` | GitHub runners, logging, monitoring, policy, Defender, and Sentinel |
-| `scopes/<env>/platform/shared-images/` | Shared Compute Gallery image catalog |
+| `scopes/<env>/services/shared-images/` | Shared Compute Gallery image catalog |
 | `scopes/<env>/platform/compute-vms/` | Domain controllers and management hosts |
 | `scopes/<env>/platform/ai-services/` | Private OpenAI, model deployments, and Search |
 | `scopes/<env>/avd/` | Host pools, application groups, workspaces, and registration-token expiration |
@@ -33,7 +33,7 @@ Run bootstrap in order. The bootstrap scripts prepare shared prerequisites for t
 | `01-setup-azure-backend.sh` | `stacks/identity` | `tenant/identity/` | `identity` |
 | `02-setup-github-oidc.sh` | `stacks/endpoint` | `tenant/endpoint/` | `endpoint` |
 | `03-setup-github-repo.sh` | `stacks/network` | `{test,prod}/network/` | `network` |
-| `04-setup-runner-rbac.sh` for the optional runner pool | `stacks/platform` | `platform/`, `platform/shared-images/`, `platform/compute-vms/`, and `platform/ai-services/` | `platform-ops` |
+| `04-setup-runner-rbac.sh` for the optional runner pool | `stacks/platform` | `platform/`, `services/shared-images/`, `platform/compute-vms/`, and `platform/ai-services/` | `platform-ops` |
 | Shared bootstrap prerequisites | `stacks/avd` | `{test,prod}/avd/` | `avd` |
 | Shared bootstrap prerequisites | `stacks/w365` | `{test,prod}/w365/` | `w365` |
 
@@ -71,7 +71,7 @@ Optional `--region` and `--tenant` arguments must match the central YAML. An exp
 
 The following Azure CLI commands are the equivalent manual procedure.
 
-Use separate storage accounts in the test and production subscriptions. Production and tenant roots use the backend settings in `scopes/prod/00-global.yaml` with distinct state keys. The backend helper generates ignored `*.backend.hcl` files for Terraform. Align the storage account names in the YAML with globally available names. The bootstrap operator needs Storage Blob Data Contributor on each state account to create its container.
+Use separate storage accounts in the test and production subscriptions. Production and tenant roots use the backend settings in `scopes/prod/env.yaml` with distinct state keys. The backend helper generates ignored `*.backend.hcl` files for Terraform. Align the storage account names in the YAML with globally available names. The bootstrap operator needs Storage Blob Data Contributor on each state account to create its container.
 
 Set `global.bootstrap.state_storage_sku` independently for TEST and PROD. The default is `Standard_ZRS`; select another supported SKU only after checking availability and resilience requirements in the chosen region. This setting provisions new backend storage and does not change Terraform state keys.
 
@@ -206,14 +206,14 @@ for env in test prod prod-apply test-plan prod-plan; do
     prevent_self_review: ($reviewers | length > 0),
     reviewers: $reviewers,
     deployment_branch_policy: $branches
-  }' | gh api --method PUT "repos/$gh_repo/scopes/$env" --input -
+  }' | gh api --method PUT "repos/$gh_repo/environments/$env" --input -
   if [[ "$env" != *-plan ]]; then
-    gh api --method POST "repos/$gh_repo/scopes/$env/deployment-branch-policies" -f name=main
+    gh api --method POST "repos/$gh_repo/environments/$env/deployment-branch-policies" -f name=main
   fi
 done
 ```
 
-In repository settings, ensure `prod-apply` requires reviewers and restrict both `test` and `prod` deployment scopes to the trusted branches used for dispatch. The PR plan scopes have access to the deployment identities in the shipped setup. Require a trusted reviewer to approve those jobs before they run and disable administrator bypass where supported. Verify your GitHub plan supports required reviewers before introducing live deployment identities. Protect `main` with pull requests, required CI checks and CODEOWNERS review. [GitHub deployment environment protection](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-scopes).
+In repository settings, ensure `prod-apply` requires reviewers and restrict both `test` and `prod` deployment environments to the trusted branches used for dispatch. The PR plan environments have access to the deployment identities in the shipped setup. Require a trusted reviewer to approve those jobs before they run and disable administrator bypass where supported. Verify your GitHub plan supports required reviewers before introducing live deployment identities. Protect `main` with pull requests, required CI checks and CODEOWNERS review. [GitHub deployment environment protection](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
 
 For tenant roots, create the `tenant` environment and run `bash bootstrap/02-setup-github-oidc.sh --target tenant -o "$org" -r "$repo"`. Set the reported `AZURE_TENANT_CLIENT_ID` repository variable. Assign its service principal Storage Blob Data Contributor on the production state container as shown above. Confirm your emergency access accounts and Conditional Access report-only mode before merging changes to `scopes/tenant/identity/`.
 
@@ -258,7 +258,7 @@ Before Wave 1, run `bash scripts/verify-live-readiness.sh` from the repository r
 
 ### Add a region
 
-Copy a disabled `northeurope` blueprint in the relevant environment YAML. Add the canonical location and unique short code under `tenant.naming_standards.region_short_codes` in `scopes/tenant/00-global.yaml` if needed. Choose nonoverlapping CIDRs. Domain resource groups and names use the region code and the tenant naming standards. Per-instance tags take precedence over environment and tenant tags.
+Copy a disabled `northeurope` blueprint in the relevant environment YAML. Add the canonical location and unique short code under `tenant.naming_standards.region_short_codes` in `scopes/global.yaml` if needed. Choose nonoverlapping CIDRs. Domain resource groups and names use the region code and the tenant naming standards. Per-instance tags take precedence over environment and tenant tags.
 
 Use `hub-1` or `pool-finance` for a same-region reference and `northeurope.hub-1` or `northeurope.pool-finance` for an explicit region. For session-host and FSLogix subnets, use `spoke-1.workload` and `spoke-1.storage_pe`, or add the explicit region as in `northeurope.spoke-1.storage_pe`. A deployment resolves the reference against the applied Network state. Azure requires a session-host NIC and its subnet to be in the same region. A private endpoint is created in the subnet's region.
 
@@ -270,7 +270,7 @@ Before enabling the corresponding services, register the required providers in t
 
 ### Pin, publish, and roll back VM images
 
-An image key identifies an existing Azure Compute Gallery image definition. Put the definition ARM ID in `compute_gallery.images.<key>.definition_id` in `platform/shared-images/` and enable the catalog. Existing `avd.gallery_images` entries remain compatible. Set `session_hosts.image_source.type: gallery`, `gallery_image_key: office-worker` and `version: "1.0.2"` on the host pool. With `version: latest`, Terraform selects the latest eligible Gallery version. A Marketplace image uses `type: marketplace`, `publisher`, `offer`, `sku`, and `version`. [AzureRM Gallery version selection](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/shared_image_version).
+An image key identifies an existing Azure Compute Gallery image definition. Put the definition ARM ID in `compute_gallery.images.<key>.definition_id` in `services/shared-images/` and enable the catalog. Existing `avd.gallery_images` entries remain compatible. Set `session_hosts.image_source.type: gallery`, `gallery_image_key: office-worker` and `version: "1.0.2"` on the host pool. With `version: latest`, Terraform selects the latest eligible Gallery version. A Marketplace image uses `type: marketplace`, `publisher`, `offer`, `sku`, and `version`. [AzureRM Gallery version selection](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/shared_image_version).
 
 To publish and control eligibility in YAML, add a version below the definition:
 
@@ -534,7 +534,7 @@ Test West Europe uses `10.10.2.0/24` for `spoke-1` and `10.10.4.0/24` for the ex
 ## Production Gallery ownership
 
 Platform Ops creates the production Gallery in three tiers. The container is in
-`platform/shared-images/00-compute-gallery.yaml`. Windows AVD definitions are in
+`services/shared-images/00-compute-gallery.yaml`. Windows AVD definitions are in
 `definitions/01-win11-avd.yaml`, and the Linux runner definition is in
 `definitions/02-github-runner-ubuntu.yaml`. The image definition keys and
 version keys are stable. Set the Gallery and selected definition to enabled

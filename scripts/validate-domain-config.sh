@@ -39,7 +39,7 @@ python scripts/environment_config.py scopes/global.yaml scopes/tenant/env.yaml |
 ' >/dev/null
 for env in "${scopes[@]}"; do
   python scripts/validate-cloud-pc-steering.py --scope "$env" "${values_args[@]}"
-  document=$(python scripts/environment_config.py --scope "$env" "${scope_args[@]}")
+  document=$(python scripts/environment_config.py --scope "$env" --all-domains "${scope_args[@]}")
   python -X utf8 scripts/validate-environment-templates.py --resolved-stdin <<<"$document"
   if [[ "$env" == tenant ]]; then
     jq -e '

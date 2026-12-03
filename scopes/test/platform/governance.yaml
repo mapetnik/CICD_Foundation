@@ -1,0 +1,20 @@
+# ==============================================================================
+# === TEST - PLATFORM-OPS / GOVERNANCE-GUARDRAILS (STACK: platform)          ===
+# === Purpose: Defines governance guardrails settings.                       ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. Governance Guardrails Settings                                      ---
+# ------------------------------------------------------------------------------
+platform_ops:
+  enabled: false # Resource switch | Options: false, true
+  governance:
+    enforce: false # Policy enforcement | Options: false, true
+    builtin_guardrails:
+      enabled: false # Resource switch | Options: false, true
+      management_group_id: null # Governance scope | Options: null or management group ARM ID
+      allowed_locations: [westeurope, northeurope] # Policy locations | Options: Azure region names such as westeurope, northeurope, germanywestcentral
+      allowed_vm_skus: [] # Policy VM allowlist | Options: approved SKU array such as [Standard_B2s, Standard_D4s_v5]
+    defender_for_cloud:
+      enabled: false # Resource switch | Options: false, true
+      plans: {} # Defender plans | Options: resource-type-to-tier map such as {VirtualMachines: Standard}; tiers Free, Standard

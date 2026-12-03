@@ -12,7 +12,6 @@ from deployment_contract import STACKS
 
 
 ROOT = Path(__file__).resolve().parents[1]
-REGIONS = ("westeurope", "northeurope")
 
 
 @dataclass
@@ -84,13 +83,12 @@ def network_targets(network):
 
 
 def candidates(config, stack):
-    stage = stack[:2]
-    if stage == "00":
-        tenant = config["stacks"]["tenant_identity_sec"]
-        yield Target("identity", "", "conditional-access", tenant.get("enabled") is True,
+    if stack == "security":
+        tenant = config["stacks"]["security"]
+        yield Target("security", "", "conditional-access", tenant.get("enabled") is True,
                      ["module.conditional_access[0]"])
-    elif stage == "01":
-        tenant = config["stacks"]["tenant_intune_mgmt"]
+    elif stack == "endpoint":
+        tenant = config["stacks"]["endpoint"]
         active = tenant.get("enabled") is True
         yield Target("intune", "", "templates", active, ["module.intune[0]"])
         host = tenant.get("host_configuration", {})
@@ -99,21 +97,25 @@ def candidates(config, stack):
             if not (profile.get("existing_profile_id") or profile.get("profile_id")):
                 addresses.append(indexed("msgraph_resource.host_profile", name))
             yield Target("profiles", "", name, active and host.get("enabled") is True and profile.get("enabled") is True, addresses)
-    elif stage == "02":
+    elif stack == "network":
         yield from network_targets(config["network"])
-    elif stage == "03":
+    elif stack == "services":
         for vms in config["compute_vms"].values():
             for name, settings in vms.items():
                 ref = settings.get("spoke_ref") or settings.get("hub_ref", "")
                 yield Target("virtual_machines", ref.split(".")[0], name, settings.get("enabled") is True,
                              [indexed("module.virtual_machines", name)])
         platform = config["platform_ops"]
-        for name, address in (("ai", "ai"), ("logging", "logging"), ("operations", "operations")):
+        enabled = platform.get("enabled") is True and platform.get("ai", {}).get("enabled") is True
+        yield Target("platform_ops", config["global"]["location"], "ai", enabled, ["module.ai[0]"])
+    elif stack == "platform":
+        platform = config["platform_ops"]
+        for name, address in (("logging", "logging"), ("operations", "operations")):
             enabled = platform.get("enabled") is True and platform.get(name, {}).get("enabled") is True
             if name == "operations":
                 enabled = enabled and platform.get("logging", {}).get("enabled") is True
             yield Target("platform_ops", config["global"]["location"], name, enabled, [f"module.{address}[0]"])
-    elif stage == "04":
+    elif stack == "avd":
         for kind in ("hostpools", "appgroups", "workspaces"):
             for target, settings in regional(config["avd"], kind, f"module.{kind}"):
                 if kind == "hostpools":
@@ -123,14 +125,14 @@ def candidates(config, stack):
                     if settings.get("scaling_plan", {}).get("enabled") is True:
                         target.addresses.append(indexed("azurerm_virtual_desktop_scaling_plan.hostpool", key))
                 yield target
-    elif stage == "05":
+    elif stack == "w365":
         for kind, module in (("provisioning_policies", "policies"), ("user_settings_policies", "user_settings")):
             for target, _ in regional(config["w365"], kind, f"module.{module}"):
                 yield target
 
 
 def resolve(root, scope, stack, region, component):
-    tenant_stack = stack in STACKS[:2]
+    tenant_stack = stack in STACKS[:3]
     if tenant_stack != (scope == "tenant"):
         raise ValueError("The scope and stack do not match")
     if tenant_stack and region != "all":
@@ -139,9 +141,11 @@ def resolve(root, scope, stack, region, component):
         return []
     if not re.fullmatch(r"[a-z0-9_.-]+", component):
         raise ValueError("Invalid component selector")
-    config = load_scope(root, scope)
+    config = load_scope(root, scope, domain=stack)
     if config["global"]["environment"] != scope:
         raise ValueError("The selected YAML scope does not match")
+    if region != "all" and region not in config["tenant"]["naming_standards"]["region_short_codes"]:
+        raise ValueError("The selected region is not configured")
     matches = []
     for target in candidates(config, stack):
         if region != "all" and region != target.region:
@@ -165,7 +169,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scope", required=True)
     parser.add_argument("--stack", required=True, choices=STACKS)
-    parser.add_argument("--region", choices=("all", *REGIONS), default="all")
+    parser.add_argument("--region", default="all")
     parser.add_argument("--component", default="all")
     args = parser.parse_args(argv)
     try:

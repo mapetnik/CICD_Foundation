@@ -13,7 +13,7 @@ from plan_manifest import check_backend, strict_json
 from scope_values import load_scope
 from state_security_evidence import ROOT, UUID, inventory
 
-EVIDENCE = Path("security/evidence")
+EVIDENCE = Path("docs/evidence/security")
 ORIGINAL_MANIFEST_DIGEST = "89151375a26c93736b014a2fdce2b669ecc797e70a8348f326f84c1f745eb3f4"
 MANIFEST_34_DIGEST = "1672beb1cfd35d0c79233b98561deddd7cc914aea9e3d65cb0353bba70f121ca"
 MANIFEST_35_DIGEST = "95d9664b9884c07a01904c5cb48a00ab9576488fef963009028642b41709b5e7"
@@ -132,7 +132,7 @@ def prepare(config, root=ROOT):
     require_fields(config["collector"], {"tenant_id", "object_id"}, "collector")
     examples = EXAMPLE_UUIDS | {
         match.lower() for scope in SCOPES
-        for match in re.findall(UUID, (root / "values" / f"{scope}.yaml.example").read_text(encoding="ascii"))
+        for match in re.findall(UUID, (root / "values" / f"{scope}.example.yaml").read_text(encoding="ascii"))
     }
     tenant = uuid(config["collector"]["tenant_id"], "collector.tenant_id", examples)
     group = uuid(config["management_root_group_id"], "management_root_group_id", examples)
@@ -163,7 +163,8 @@ def prepare(config, root=ROOT):
             raise MissingInput(f"values_directory: {scope}.yaml is missing")
         if path.resolve().name != f"{scope}.yaml":
             raise ValueError(f"{scope}: values must resolve to the canonical non-example filename")
-        documents[scope] = load_scope(root, scope, values_file=path, require_values=True)
+        documents[scope] = load_scope(root, scope, values_file=path, require_values=True,
+                                      domain="identity" if scope == "tenant" else "network")
         if uuid(documents[scope]["global"]["tenant_id"], f"{scope}.global.tenant_id", examples) != tenant:
             raise ValueError(f"{scope}: tenant differs from the approved collector tenant")
     configured_subscriptions = {}

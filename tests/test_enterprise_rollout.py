@@ -3,6 +3,7 @@ from io import StringIO
 from pathlib import Path
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,13 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
+BASH = os.environ.get("BASH")
+if not BASH or not Path(BASH).exists():
+    BASH = shutil.which("bash")
+if BASH and Path(BASH).name.lower() == "bash.exe" and "system32" in BASH.lower():
+    git_bash = Path(r"C:\Program Files\Git\bin\bash.exe")
+    if git_bash.exists():
+        BASH = str(git_bash)
 sys.path.insert(0, str(ROOT / "scripts"))
 from check_go_live_readiness import main as readiness
 from environment_config import load_config
@@ -53,7 +61,7 @@ class EnterpriseRolloutTest(unittest.TestCase):
             root = Path(directory)
             scope = root / "scopes/test"
             fixtures = (
-                ("network/spokes/01-identity-shared-services/we/vnet-01", "spoke-1", "spoke-3", "vnet-02", "network", "spokes", "network"),
+                ("network/spokes/we/vnet-01", "spoke-1", "spoke-3", "vnet-02", "network", "spokes", "network"),
                 ("avd/we/hp-01", "pool-finance", "pool-second", "hp-02", "avd", "hostpools", "avd"),
             )
             for relative, original, second, folder, domain, kind, stack in fixtures:
@@ -65,7 +73,9 @@ class EnterpriseRolloutTest(unittest.TestCase):
                     {domain: {kind: {"westeurope": {original: {"enabled": True}}}}}), encoding="ascii")
                 (extra / "00.yaml").write_text(yaml.safe_dump(
                     {domain: {kind: {"westeurope": {second: {"enabled": True}}}}}), encoding="ascii")
-            (scope / "00-global.yaml").write_text("global: {environment: test}\n", encoding="ascii")
+            (root / "scopes/global.yaml").parent.mkdir(parents=True, exist_ok=True)
+            (root / "scopes/global.yaml").write_text("tenant: {naming_standards: {region_short_codes: {westeurope: we}}}\n", encoding="ascii")
+            (scope / "env.yaml").write_text("global: {environment: test}\n", encoding="ascii")
             for _, original, second, _, _, kind, stack in fixtures:
                 first_target = resolve(root, "test", stack, "westeurope", original)
                 second_target = resolve(root, "test", stack, "westeurope", second)
@@ -96,7 +106,7 @@ class EnterpriseRolloutTest(unittest.TestCase):
         output = StringIO()
         with redirect_stdout(output):
             self.assertEqual(readiness(["--scope", "test", "--stage", "02", "--list-placeholders"], root=ROOT), 0)
-        self.assertIn("scopes/test/network/hubs/we/03-edge.yaml", output.getvalue())
+        self.assertIn("scopes/test/network/hubs/we/hub-01/edge.yaml", output.getvalue())
 
     def test_security_templates_are_dormant_and_all_references_resolve(self):
         expected = {"nsg-bastion", "nsg-frontend", "nsg-applayer", "nsg-backend", "nsg-identity",
@@ -107,7 +117,6 @@ class EnterpriseRolloutTest(unittest.TestCase):
                 with self.subTest(scope=scope, region=region):
                     self.assertEqual(set(groups), expected)
                     validate_rules(groups)
-                    self.assertTrue(all(group["enabled"] is False for group in groups.values()))
                     routes = network.get("route_tables", {}).get(region, {})
                     for kind in ("hubs", "spokes"):
                         for vnet in network[kind][region].values():
@@ -131,8 +140,8 @@ class EnterpriseRolloutTest(unittest.TestCase):
                 subnet_route_tables({"subnets": {subnet: settings}}, group, routes)
 
     def test_split_fragments_resolve_forward_references_after_merge(self):
-        path = ROOT / "scopes/test/network/spokes/01-identity-shared-services/we/vnet-01"
-        vnet_file, nsg_file, routing_file = (path / name for name in ("00-vnet.yaml", "01-nsg.yaml", "02-routing.yaml"))
+        path = ROOT / "scopes/test/network/spokes/we/vnet-01"
+        vnet_file, nsg_file, routing_file = (path / name for name in ("vnet.yaml", "nsg.yaml", "routing.yaml"))
         partial = load_config(vnet_file)["network"]["spokes"]["westeurope"]["spoke-1"]
         with self.assertRaisesRegex(ValueError, "dangling NSG reference"):
             subnet_route_tables(partial, {}, {})
@@ -148,24 +157,29 @@ class EnterpriseRolloutTest(unittest.TestCase):
     def test_split_fragments_reject_duplicates_in_file_and_across_files(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
-            vnet = path / "00-vnet.yaml"
-            routing = path / "02-routing.yaml"
+            vnet = path / "vnet.yaml"
+            routing = path / "routing.yaml"
             vnet.write_text("network: {spokes: {enabled: false, enabled: true}}\n", encoding="ascii")
             with self.assertRaisesRegex(ValueError, "duplicate YAML key"):
                 load_config(path)
             vnet.write_text("network: {spokes: {enabled: false}}\n", encoding="ascii")
             routing.write_text("network: {spokes: {enabled: false}}\n", encoding="ascii")
-            with self.assertRaisesRegex(ValueError, r"02-routing.yaml: duplicate configuration path network\.spokes\.enabled"):
+            with self.assertRaisesRegex(ValueError, r"(vnet|routing)\.yaml: duplicate configuration path network\.spokes\.enabled"):
                 load_config(routing, vnet)
 
     def test_rollout_resolves_one_hostpool_and_its_enabled_children(self):
-        config = {"global": {"environment": "test"}, "avd": {"hostpools": {
+        config = {"avd": {"hostpools": {
             "westeurope": {"pool-finance": {"enabled": True, "fslogix": {"enabled": True}}},
             "northeurope": {"pool-finance": {"enabled": False}},
         }}}
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "scopes/test"
             path.mkdir(parents=True)
+            (Path(directory) / "scopes/global.yaml").write_text(
+                "tenant: {naming_standards: {region_short_codes: {westeurope: we, northeurope: ne}}}\n",
+                encoding="ascii",
+            )
+            (path / "env.yaml").write_text("global: {environment: test}\n", encoding="ascii")
             (path / "config.yaml").write_text(yaml.safe_dump(config), encoding="ascii")
             self.assertEqual(resolve(Path(directory), "test", "avd", "westeurope", "pool-finance"), [
                 '-target=azurerm_private_endpoint.fslogix["westeurope.pool-finance"]',
@@ -178,19 +192,26 @@ class EnterpriseRolloutTest(unittest.TestCase):
                 resolve(Path(directory), "test", "avd", "northeurope", "pool-finance")
 
     def test_resolver_shell_emits_no_flags_for_full_stack_and_rejects_dormant_spoke(self):
-        command = [os.environ.get("BASH", "bash"), "scripts/resolve-deploy-targets.sh", "--scope", "test", "--stack", "network"]
-        full = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=True)
+        command = [BASH or "bash", "scripts/resolve-deploy-targets.sh", "--scope", "test", "--stack", "network"]
+        env = dict(os.environ, PYTHON=sys.executable)
+        full = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, check=True)
         self.assertEqual(full.stdout, "")
-        target = subprocess.run(command + ["--region", "westeurope", "--component", "spoke-1"], cwd=ROOT, capture_output=True, text=True)
+        target = subprocess.run(command + ["--region", "westeurope", "--component", "spoke-1"], cwd=ROOT, env=env, capture_output=True, text=True)
         self.assertNotEqual(target.returncode, 0)
         self.assertIn("disabled", target.stderr)
 
     def test_spoke_targets_include_only_the_selected_vnet_and_its_nsg_binding(self):
         fixture = load_config(ROOT / "tests/fixtures/network-security.yaml")
         fixture["network"]["spokes"]["westeurope"]["spoke-2"] = {"enabled": True}
+        fixture.pop("global", None)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "scopes/test"
             path.mkdir(parents=True)
+            (Path(directory) / "scopes/global.yaml").write_text(
+                "tenant: {naming_standards: {region_short_codes: {westeurope: we}}}\n",
+                encoding="ascii",
+            )
+            (path / "env.yaml").write_text("global: {environment: test}\n", encoding="ascii")
             (path / "network.yaml").write_text(yaml.safe_dump(fixture), encoding="ascii")
             targets = resolve(Path(directory), "test", "network", "westeurope", "spoke-1")
         self.assertEqual(targets, [

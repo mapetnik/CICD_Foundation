@@ -1,0 +1,22 @@
+# ==============================================================================
+# === TENANT - DEVICE POLICY TARGETS (STACK: endpoint)                       ===
+# === Purpose: Defines device policy targets settings.                       ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. DEVICE POLICY TARGETS                                               ---
+# ------------------------------------------------------------------------------
+stacks:
+  endpoint:
+    policy_steering:
+      personas:
+        privileged:
+          provisioning_policy: policy-privileged # Provisioning policy | Options: policy-privileged
+          user_settings_policy: usersetting-privileged # User settings policy | Options: usersetting-privileged
+        standard:
+          provisioning_policy: policy-standard # Provisioning policy | Options: policy-standard
+          user_settings_policy: usersetting-standard # User settings policy | Options: usersetting-standard
+      regions: # Regions | Options: YAML list of configured values
+        - westeurope
+        - northeurope
+

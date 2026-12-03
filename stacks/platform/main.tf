@@ -1,7 +1,7 @@
 terraform {
   required_version = ">= 1.9.0"
   backend "azurerm" {
-    key              = "greenfield/platform.tfstate"
+    key              = "greenfield/platform-ops.tfstate"
     use_oidc         = true
     use_azuread_auth = true
   }
@@ -32,7 +32,8 @@ locals {
   fragments = concat([
     for name in sort(concat(
       ["env.yaml"],
-      tolist(fileset(local.environment_dir, "platform/**/*.yaml"))
+      tolist(fileset(local.environment_dir, "platform/**/*.yaml")),
+      tolist(fileset(local.environment_dir, "services/shared-images/**/*.yaml"))
     )) :
     yamldecode(file("${local.environment_dir}/${name}")) if var.resolved_scope_json == null && var.config_path == null
   ], [for path in(var.resolved_scope_json == null ? var.config_path : null)[*] : yamldecode(file(path))], [for document in var.resolved_scope_json[*] : jsondecode(document)])

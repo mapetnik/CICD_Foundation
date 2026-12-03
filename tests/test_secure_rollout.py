@@ -111,13 +111,16 @@ class SecureRolloutTest(unittest.TestCase):
             with self.subTest(body=body, error=error, lease=lease), self.assertRaises(ValueError):
                 read_fingerprint(self.backend, invoke=self.mock_state(body, error=error, lease=lease))
 
-    def test_dependencies_are_activated_by_configuration(self):
+    def test_dependencies_are_declared_by_registry(self):
         base = {"platform_ops": {"enabled": False}, "compute_vms": {}}
         self.assertFalse(dependency_keys("prod", "platform", base))
         base["platform_ops"].update(enabled=True, ai={"enabled": True, "private_endpoint_subnet_ref": "spoke.subnet"})
-        self.assertEqual(dependency_keys("prod", "platform", base), {"network": "greenfield/network.tfstate"})
+        self.assertFalse(dependency_keys("prod", "platform", base))
         avd = {"avd": {"hostpools": {"r": {"a": {"enabled": True, "fslogix": {"enabled": True}}}}}}
         self.assertEqual(dependency_keys("test", "avd", avd), {"network": "greenfield/test/network.tfstate"})
+        self.assertEqual(dependency_keys("prod", "services", {}), {
+            "network": "greenfield/network.tfstate", "platform": "greenfield/platform-ops.tfstate",
+        })
 
         def network_unavailable(backend):
             if backend["key"] == "greenfield/network.tfstate":

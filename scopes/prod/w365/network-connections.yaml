@@ -1,0 +1,20 @@
+# ==============================================================================
+# === PROD - WINDOWS 365 CONNECTIONS (STACK: w365)                           ===
+# === Purpose: Defines windows 365 connections settings.                     ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. WINDOWS 365 CONNECTIONS                                             ---
+# ------------------------------------------------------------------------------
+w365:
+  provisioning_policies:
+    westeurope:
+      policy-privileged:
+        external_network_connection_id: null # External network connection id | Options: null
+      policy-standard:
+        external_network_connection_id: null # External network connection id | Options: null
+    northeurope:
+      policy-privileged:
+        external_network_connection_id: null # External network connection id | Options: null
+      policy-standard:
+        external_network_connection_id: null # External network connection id | Options: null

@@ -13,7 +13,7 @@ import yaml
 from environment_config import load_config
 from gallery_config import validate_managed_gallery
 from network_security import validate_central_private_dns
-from scope_values import ROOT, load_scope
+from scope_values import ROOT, load_scope_domains
 
 
 TOKEN = re.compile(r"__[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*__")
@@ -215,13 +215,13 @@ def main(resolved=None):
             audit_placeholders(load_config(path))
         except ValueError as exc:
             raise ValueError(f"{path}: {exc}") from exc
-    tenant = load_config(root / "tenant")
+    tenant = load_config(root / "global.yaml", root / "tenant")
     selected = resolved["global"]["environment"] if resolved else None
     if selected == "tenant":
         tenant = resolved
     elif selected:
-        tenant = load_scope(ROOT, "tenant", test_preparation=True)
-    identity = tenant["stacks"]["tenant_identity_sec"].get("identity", {}).get("hybrid_identity", {})
+        tenant = load_scope_domains(ROOT, "tenant", test_preparation=True)
+    identity = tenant["stacks"]["identity"].get("identity", {}).get("hybrid_identity", {})
     if identity:
         validate_identity(identity)
     naming = tenant["tenant"]["naming_standards"]

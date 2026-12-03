@@ -21,6 +21,7 @@ class DeploymentContractTest(unittest.TestCase):
     def test_registered_environment_binding_and_disabled_scope(self):
         registry = environment_registry()
         registry["scopes"]["sandbox"] = dict(registry["scopes"]["test"], state_prefix="greenfield/sandbox")
+        registry["bindings"]["sandbox"] = {"network": "greenfield/sandbox/network.tfstate"}
         with patch("deployment_contract.environment_registry", return_value=registry):
             self.assertEqual(binding("sandbox", "network"), ("sandbox", "greenfield/sandbox/network.tfstate"))
             registry["scopes"]["sandbox"]["enabled"] = False
@@ -31,11 +32,12 @@ class DeploymentContractTest(unittest.TestCase):
         roots = ROOT / "stacks"
         self.assertEqual({path.name for path in roots.iterdir() if path.is_dir()}, set(STACKS))
         expected = {
-            ("tenant", "identity"): ("prod", "identity-identity-sec.tfstate"),
+            ("tenant", "identity"): ("prod", "00-tenant-identity-sec.tfstate"),
+            ("tenant", "security"): ("prod", "security.tfstate"),
             ("tenant", "endpoint"): ("prod", "01-tenant-intune-mgmt.tfstate"),
         }
         for stack, key in {
-            "network": "network", "platform": "platform-ops",
+            "network": "network", "platform": "platform-ops", "services": "services",
             "avd": "avd", "w365": "w365",
         }.items():
             expected["prod", stack] = ("prod", f"greenfield/{key}.tfstate")
@@ -50,7 +52,7 @@ class DeploymentContractTest(unittest.TestCase):
         for stack in STACKS:
             config = "\n".join(path.read_text(encoding="ascii") for path in (roots / stack).glob("*.tf"))
             keys = re.findall(r'backend "azurerm"\s*\{[^}]*\bkey\s*=\s*"([^"]+)"', config)
-            self.assertEqual(keys, [expected["tenant" if stack in STACKS[:2] else "prod", stack][1]])
+            self.assertEqual(keys, [expected["tenant" if stack in STACKS[:3] else "prod", stack][1]])
 
     def test_version_guard(self):
         with patch.object(subprocess, "check_output", return_value=b'{"terraform_version":"1.9.5"}'):
@@ -62,11 +64,13 @@ class DeploymentContractTest(unittest.TestCase):
     def test_provider_lockfiles_cover_existing_selections(self):
         expected = {
             STACKS[0]: {"hashicorp/azuread": "3.10.0"},
-            STACKS[1]: {"hashicorp/local": "2.9.1", "hashicorp/null": "3.3.2", "microsoft/msgraph": "0.6.0"},
-            STACKS[2]: {"hashicorp/azurerm": "4.81.0"},
+            STACKS[1]: {"hashicorp/azuread": "3.10.0"},
+            STACKS[2]: {"hashicorp/local": "2.9.1", "hashicorp/null": "3.3.2", "microsoft/msgraph": "0.6.0"},
             STACKS[3]: {"hashicorp/azurerm": "4.81.0"},
-            STACKS[4]: {"hashicorp/azurerm": "4.81.0", "hashicorp/random": "3.9.1"},
-            STACKS[5]: {"hashicorp/azurerm": "4.81.0", "microsoft/msgraph": "0.6.0"},
+            STACKS[4]: {"hashicorp/azurerm": "4.81.0"},
+            STACKS[5]: {"hashicorp/azurerm": "4.81.0"},
+            STACKS[6]: {"hashicorp/azurerm": "4.81.0", "hashicorp/random": "3.9.1"},
+            STACKS[7]: {"hashicorp/azurerm": "4.81.0", "microsoft/msgraph": "0.6.0"},
         }
         for stack, versions in expected.items():
             with self.subTest(stack=stack):

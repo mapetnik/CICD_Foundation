@@ -100,16 +100,25 @@ if __name__ == "__main__":
     parser.add_argument("paths", nargs="*")
     parser.add_argument("--git-ref", choices=["HEAD"], help="Read the committed workflow snapshot.")
     parser.add_argument("--scope")
+    parser.add_argument("--domain")
+    parser.add_argument("--all-domains", action="store_true")
     parser.add_argument("--values-file", type=Path)
     parser.add_argument("--require-values", action="store_true")
     parser.add_argument("--test-preparation", action="store_true")
     args = parser.parse_args()
     try:
         if args.scope:
-            from scope_values import ROOT, load_scope
+            from scope_values import ROOT, load_scope, load_scope_domains
             if args.git_ref:
                 parser.error("--scope requires working-tree templates")
-            config = load_scope(ROOT, args.scope, args.values_file, args.require_values, paths=args.paths, test_preparation=args.test_preparation)
+            if args.all_domains:
+                if args.domain or args.paths:
+                    parser.error("--all-domains cannot be combined with a domain or template paths")
+                config = load_scope_domains(ROOT, args.scope, args.values_file, args.require_values,
+                                           test_preparation=args.test_preparation)
+            else:
+                config = load_scope(ROOT, args.scope, args.values_file, args.require_values,
+                                    domain=args.domain, paths=args.paths, test_preparation=args.test_preparation)
         else:
             if args.values_file or args.require_values:
                 parser.error("--values-file and --require-values require --scope")

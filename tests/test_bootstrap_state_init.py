@@ -127,9 +127,9 @@ bash "$MOCK_MAIN" --scope "$MOCK_SCOPE" ${MOCK_PREPARE---prepare-authorization} 
         self.test = scope("00000000-0000-0000-0000-000000000001", "fixturetest")
         self.prod = scope("00000000-0000-0000-0000-000000000002", "fixtureprod")
 
-    def test_all_ten_bindings_and_create_only(self):
+    def test_all_thirteen_bindings_and_create_only(self):
         targets = bootstrap.bindings(self.test, self.prod)
-        self.assertEqual(len(targets), 10)
+        self.assertEqual(len(targets), 13)
         calls, states = [], []
         def invoke(args, **kwargs):
             calls.append(args)
@@ -141,11 +141,11 @@ bash "$MOCK_MAIN" --scope "$MOCK_SCOPE" ${MOCK_PREPARE---prepare-authorization} 
             self.assertEqual(args[args.index("--auth-mode") + 1], "login")
             states.append(json.loads(Path(args[args.index("--file") + 1]).read_text()))
             return SimpleNamespace(stdout=b"")
-        self.assertEqual(len(bootstrap.initialize(targets, invoke=invoke)), 10)
-        self.assertEqual(len(calls), 20)
-        self.assertEqual(len({state["lineage"] for state in states}), 10)
+        self.assertEqual(len(bootstrap.initialize(targets, invoke=invoke)), 13)
+        self.assertEqual(len(calls), 26)
+        self.assertEqual(len({state["lineage"] for state in states}), 13)
         self.assertTrue(all(state["version"] == 4 and state["resources"] == [] for state in states))
-        self.assertEqual(targets[0][2]["key"], "identity-identity-sec.tfstate")
+        self.assertEqual(targets[0][2]["key"], "00-tenant-identity-sec.tfstate")
         self.assertEqual(targets[-1][2]["key"], "greenfield/w365.tfstate")
 
     def test_invalid_or_duplicate_binding_stops_before_blob_access(self):
@@ -164,7 +164,7 @@ bash "$MOCK_MAIN" --scope "$MOCK_SCOPE" ${MOCK_PREPARE---prepare-authorization} 
             calls.append(args)
             return SimpleNamespace(stdout=b'{"exists":true}')
         self.assertTrue(all(status == "EXISTS" for _, _, status in bootstrap.initialize(targets, invoke=exists)))
-        self.assertEqual(len(calls), 10)
+        self.assertEqual(len(calls), 13)
         def fails(args, **kwargs):
             raise subprocess.CalledProcessError(1, args)
         with self.assertRaises(subprocess.CalledProcessError):
@@ -189,16 +189,17 @@ bash "$MOCK_MAIN" --scope "$MOCK_SCOPE" ${MOCK_PREPARE---prepare-authorization} 
                        "ARM_SUBSCRIPTION_ID": self.test["global"]["subscription_id"]}
         account = {"environmentName": "AzureCloud", "user": {"type": "servicePrincipal", "name": client},
                    "tenantId": tenant, "id": self.test["global"]["subscription_id"]}
-        def load(root, name, require_values):
+        def load(root, name, require_values, *, domain):
+            self.assertEqual(domain, "network")
             calls.append(name)
             if name != "test":
                 raise AssertionError("PROD values must not be loaded")
             return self.test
         def initialize(targets):
-            self.assertEqual(len(targets), 4)
+            self.assertEqual(len(targets), 5)
             self.assertEqual({row[2]["key"] for row in targets}, {
                 "greenfield/test/network.tfstate", "greenfield/test/platform-ops.tfstate",
-                "greenfield/test/avd.tfstate", "greenfield/test/w365.tfstate"})
+                "greenfield/test/services.tfstate", "greenfield/test/avd.tfstate", "greenfield/test/w365.tfstate"})
             return []
         with patch.dict(os.environ, environment), patch.object(bootstrap.subprocess, "run", return_value=SimpleNamespace(stdout=json.dumps(account).encode())), patch.object(bootstrap, "load_scope", side_effect=load), patch.object(bootstrap, "initialize", side_effect=initialize), patch.object(sys, "argv", ["bootstrap_state_init.py", "--scope", "test"]):
             self.assertEqual(bootstrap.main(), 0)
@@ -226,8 +227,8 @@ bash bootstrap/03-setup-github-repo.sh --test-only --role-identities-only -o org
         result = subprocess.run([os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe"), "-c", shell],
                                 cwd=root, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("scopes/test-rg-provisioner", result.stderr)
-        self.assertNotIn("scopes/prod", result.stderr)
+        self.assertIn("environments/test-rg-provisioner", result.stderr)
+        self.assertNotIn("environments/prod", result.stderr)
         self.assertNotIn("AZURE_PROD", result.stderr)
         self.assertNotIn("branches/main/protection", result.stderr)
 
@@ -257,8 +258,8 @@ bash bootstrap/03-setup-github-repo.sh --scope qa --role-identities-only -o org 
         env["REVIEWER_ARGS"] = "-u reviewer"
         result = subprocess.run([bash, "-c", shell], cwd=root, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("scopes/qa-rg-provisioner", result.stderr)
-        self.assertNotIn("scopes/prod", result.stderr)
+        self.assertIn("environments/qa-rg-provisioner", result.stderr)
+        self.assertNotIn("environments/prod", result.stderr)
 
     def test_terraform_195_reads_all_generated_states(self):
         executable = os.environ.get("TERRAFORM_195", "terraform")
@@ -279,7 +280,7 @@ bash bootstrap/03-setup-github-repo.sh --scope qa --role-identities-only -o org 
             states.append(parsed)
             return SimpleNamespace(stdout=b"")
         bootstrap.initialize(targets, invoke=invoke)
-        self.assertEqual(len(states), 10)
+        self.assertEqual(len(states), 13)
         self.assertTrue(all(state.get("format_version", "").startswith("1.") for state in states))
         self.assertTrue(all(not state.get("values", {}).get("root_module", {}).get("resources") for state in states))
 

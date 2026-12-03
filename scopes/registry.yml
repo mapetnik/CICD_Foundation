@@ -9,20 +9,37 @@ domains:
   - services
   - avd
   - w365
+dependencies:
+  identity: []
+  security: [identity]
+  endpoint: [identity]
+  network: []
+  platform: []
+  services: [network, platform]
+  avd: [network]
+  w365: []
+permitted_empty_branches:
+  tenant: {}
+  test:
+    network: [spokes/app-workloads-avd, spokes/identity-shared-services]
+    services: [compute-vms/domain-controllers, compute-vms/management-hosts]
+  prod:
+    network: [spokes/app-workloads-avd, spokes/identity-shared-services]
+    services: [compute-vms/domain-controllers, compute-vms/management-hosts]
 bindings:
   tenant:
-    identity: identity.tfstate
+    identity: 00-tenant-identity-sec.tfstate
     security: security.tfstate
-    endpoint: endpoint.tfstate
+    endpoint: 01-tenant-intune-mgmt.tfstate
   test:
     network: greenfield/test/network.tfstate
-    platform: greenfield/test/platform.tfstate
+    platform: greenfield/test/platform-ops.tfstate
     services: greenfield/test/services.tfstate
     avd: greenfield/test/avd.tfstate
     w365: greenfield/test/w365.tfstate
   prod:
     network: greenfield/network.tfstate
-    platform: greenfield/platform.tfstate
+    platform: greenfield/platform-ops.tfstate
     services: greenfield/services.tfstate
     avd: greenfield/avd.tfstate
     w365: greenfield/w365.tfstate

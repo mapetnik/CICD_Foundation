@@ -5,7 +5,9 @@ from hashlib import sha256
 import json
 import re
 
-from deployment_contract import TERRAFORM_VERSION, binding, workflow_environment
+from deployment_contract import TERRAFORM_VERSION, binding, environment_registry, workflow_environment
+from environment_config import load_config
+from pathlib import Path
 
 
 SCHEMA_VERSION = 1
@@ -86,7 +88,8 @@ def validate_manifest(manifest, *, now=None):
     if (manifest["environment"] != workflow_environment(scope, "plan")
             or manifest["terraform_version"] != TERRAFORM_VERSION):
         raise ValueError("Unexpected plan environment or Terraform version")
-    if manifest["region"] not in ({"all"} if scope == "tenant" else {"all", "westeurope", "northeurope"}):
+    regions = load_config(Path(__file__).resolve().parents[1] / "scopes" / "global.yaml")["tenant"]["naming_standards"]["region_short_codes"]
+    if manifest["region"] != "all" and (scope == "tenant" or manifest["region"] not in regions):
         raise ValueError("Unsupported plan region")
     providers = manifest["providers"]
     if not isinstance(providers, dict) or not providers or not all(
@@ -103,11 +106,10 @@ def validate_manifest(manifest, *, now=None):
     check_backend(backend, key)
     check_state(manifest["state"], backend, created)
     dependencies = manifest["dependencies"]
-    if not isinstance(dependencies, dict) or dependencies.keys() - {"network"}:
+    expected_dependencies = set(environment_registry()["dependencies"][stack])
+    if not isinstance(dependencies, dict) or set(dependencies) != expected_dependencies:
         raise ValueError("Unknown plan manifest state dependency")
-    if dependencies:
-        if stack not in {"platform", "avd"}:
-            raise ValueError("Unsupported plan manifest state dependency")
-        _, network_key = binding(scope, "network")
-        check_state(dependencies["network"], dict(backend, key=network_key), created)
+    for dependency in expected_dependencies:
+        _, dependency_key = binding(scope, dependency)
+        check_state(dependencies[dependency], dict(backend, key=dependency_key), created)
     return manifest

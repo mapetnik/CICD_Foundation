@@ -12,7 +12,7 @@ locals {
 
   environment_dir = "${path.module}/../../scopes/${var.environment}"
   fragments = concat([
-    for name in sort(concat(["env.yaml"], tolist(fileset(local.environment_dir, "platform/shared-images/**/*.yaml")), tolist(fileset(local.environment_dir, "avd/**/*.yaml")))) :
+    for name in sort(concat(["env.yaml"], tolist(fileset(local.environment_dir, "services/shared-images/**/*.yaml")), tolist(fileset(local.environment_dir, "avd/**/*.yaml")))) :
     yamldecode(file("${local.environment_dir}/${name}")) if var.resolved_scope_json == null && var.config_path == null
   ], [for path in(var.resolved_scope_json == null ? var.config_path : null)[*] : yamldecode(file(path))], [for document in var.resolved_scope_json[*] : jsondecode(document)])
   config = merge(merge(local.fragments...), {

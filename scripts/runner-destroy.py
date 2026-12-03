@@ -11,7 +11,7 @@ import sys
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "modules/platform/github-vmss-runners/runtime"))
+sys.path.insert(0, str(ROOT / "modules/services/github-runners/runtime"))
 
 from administration import authorize_destroy, execute_destroy, plan_digest
 from runner_lifecycle import DrainObservation, drain_confirmed
@@ -102,7 +102,7 @@ def main(plan):
     scope = os.environ["RUNNER_SCOPE"]
     if scope not in {"test", "prod"}:
         raise ValueError("Invalid runner environment")
-    config = ROOT / f"scopes/{scope}/platform/runners/we/runner-01/00-runner.yaml"
+    config = ROOT / f"scopes/{scope}/services/runners/we/runner-01/runner.yaml"
     checked(["yq", "-e", ".platform_ops.github_vmss_runners.enabled == false", str(config)])
     signed_in = az("account", "show")
     if signed_in["user"]["name"].lower() != os.environ["ARM_CLIENT_ID"].lower():

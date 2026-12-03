@@ -10,9 +10,10 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 resolve = runpy.run_path(str(Path(__file__).resolve().parents[1] / "resolve-matrices.py"))["resolve"]
-GLOBAL = "scopes/tenant/00-global.yaml"
-IDENTITY = "scopes/tenant/identity/01-rbac-groups.yaml"
-INTUNE = "scopes/tenant/endpoint/01-security-baselines-26h2.yaml"
+GLOBAL = "scopes/global.yaml"
+TENANT_ENV = "scopes/tenant/env.yaml"
+IDENTITY = "scopes/tenant/identity/rbac-groups.yaml"
+INTUNE = "scopes/tenant/endpoint/security-baselines-26h2.yaml"
 
 
 class ResolveMatricesTest(unittest.TestCase):
@@ -25,7 +26,8 @@ class ResolveMatricesTest(unittest.TestCase):
         self.write("modules/core/wrapper/network.tf.json", '{"module":{"network":{"source":"../../network/network"}}}')
         self.write("modules/network/network/main.tf", "")
         self.write("modules/core/unused/main.tf", "")
-        self.write(GLOBAL, "global: {environment: tenant}\n")
+        self.write(GLOBAL, "tenant: {naming_standards: {region_short_codes: {westeurope: we}}}\n")
+        self.write(TENANT_ENV, "global: {environment: tenant}\n")
         self.stack(IDENTITY, "tenant_identity_sec", "identity", True)
         self.stack(INTUNE, "tenant_intune_mgmt", "endpoint", True)
 
@@ -73,5 +75,5 @@ class ResolveMatricesTest(unittest.TestCase):
             self.select({INTUNE})
 
     def test_subscription_domains_are_owned_by_domain_matrix(self):
-        self.write("scopes/prod/00-global.yaml", "global: {environment: prod}\n")
+        self.write("scopes/prod/env.yaml", "global: {environment: prod}\n")
         self.assertEqual(resolve(self.root, None, ["prod"])["plans"], [])

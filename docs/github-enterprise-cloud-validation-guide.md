@@ -16,6 +16,13 @@ Production operations are forbidden until every mandatory test is `LIVE
 VALIDATED`. A `FAILED` case, an unknown result, a changed target, or evidence
 from the wrong revision keeps the release blocked.
 
+Registry scope selection is the single source of truth: eight canonical roots
+(`identity`, `security`, `endpoint`, `network`, `platform`, `services`, `avd`,
+`w365`) and 13 immutable backend bindings. Scope resolution and validation load
+configuration deterministically in this order:
+`scopes/global.yaml` -> `scopes/<environment>/env.yaml` -> domain fragments ->
+operator values.
+
 Use these status values only:
 
 | Status | Meaning |
@@ -199,7 +206,7 @@ trusted-branch restrictions; disposable TEST workflow.
 ```bash
 for env in test-plan test-apply prod-plan prod-apply \
   test-runner-initialize test-runner-destroy; do
-  gh api "repos/$VALIDATION_REPO/scopes/$env"
+  gh api "repos/$VALIDATION_REPO/environments/$env"
 done
 
 gh workflow run deploy.yml --repo "$VALIDATION_REPO" --ref "$VALIDATION_COMMIT" \
@@ -315,7 +322,7 @@ disabled.
 
 ```bash
 python scripts/runtime_validation_fixture.py --mode offline
-gh api "repos/$VALIDATION_REPO/scopes/test-apply" \
+gh api "repos/$VALIDATION_REPO/environments/test-apply" \
   --jq '{name,protection_rules,deployment_branch_policy}'
 ```
 

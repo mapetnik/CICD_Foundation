@@ -111,16 +111,17 @@ def context(scope, stack, region, component):
     security_gate(ROOT)
     require_coordinated_writers(ROOT)
     scope_json = strict_json(env["TF_VAR_resolved_scope_json"])
-    if scope_json != load_scope(ROOT, scope, require_values=True):
+    if scope_json != load_scope(ROOT, scope, require_values=True, domain=stack):
         raise ValueError("Resolved scope input changed")
     tenant_json = strict_json(env["TF_VAR_resolved_tenant_json"]) if scope != "tenant" else None
     if scope != "tenant":
-        tenant = load_scope(ROOT, "tenant", require_values=True, test_preparation=True)
-        expected_tenant = {"tenant": tenant["tenant"], "stacks": {"tenant_identity_sec": {
-            "identity": tenant["stacks"]["tenant_identity_sec"]["identity"]}}}
+        tenant = load_scope(ROOT, "tenant", require_values=True, domain="identity", test_preparation=True)
+        expected_tenant = {"tenant": tenant["tenant"], "stacks": {"identity": {
+            "identity": tenant["stacks"]["identity"]["identity"]}}}
         if tenant_json != expected_tenant:
             raise ValueError("Resolved tenant input changed")
-    storage = scope_json if scope == storage_scope else load_scope(ROOT, storage_scope, require_values=True)
+    storage = scope_json if scope == storage_scope else load_scope(
+        ROOT, storage_scope, require_values=True, domain="network")
     storage_global = storage["global"]
     backend = {field: storage_global["state_backend"][field] for field in
                ("resource_group_name", "storage_account_name", "container_name")}
@@ -134,7 +135,7 @@ def context(scope, stack, region, component):
         providers = {address: settings["version"] for block in hcl2.load(stream)["provider"]
                      for address, settings in block.items()}
     targets = resolve(ROOT, scope, stack, region, component)
-    if scope_json != load_scope(ROOT, scope, require_values=True):
+    if scope_json != load_scope(ROOT, scope, require_values=True, domain=stack):
         raise ValueError("Scope values changed while resolving targets")
     config = json.dumps({"scope": scope_json, "tenant": tenant_json, "targets": targets},
                         sort_keys=True, separators=(",", ":")).encode("ascii")

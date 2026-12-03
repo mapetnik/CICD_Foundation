@@ -3,11 +3,13 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
-for tool in git python jq; do
+python_bin="${PYTHON:-python}"
+for tool in git jq; do
   command -v "$tool" >/dev/null || { echo "ERROR: $tool is required." >&2; exit 1; }
 done
-registered=$(python scripts/deployment_contract.py scopes)
-registry=$(python scripts/deployment_contract.py registry)
+command -v "$python_bin" >/dev/null || { echo "ERROR: $python_bin is required." >&2; exit 1; }
+registered=$("$python_bin" scripts/deployment_contract.py scopes)
+registry=$("$python_bin" scripts/deployment_contract.py registry)
 mapfile -t scopes < <(jq -er '.[]' <<<"$registered")
 for index in "${!scopes[@]}"; do scopes[$index]="${scopes[$index]%$'\r'}"; done
 [[ ${#scopes[@]} -gt 0 ]] || { echo 'ERROR: no enabled scopes.' >&2; exit 1; }
@@ -18,16 +20,17 @@ select_domain() {
 }
 head_config() {
   local configuration_scope
-  configuration_scope=$(python scripts/deployment_contract.py environment "$1" | jq -r '.configuration_scope')
-  python scripts/environment_config.py --git-ref HEAD "scopes/$configuration_scope"
+  configuration_scope=$("$python_bin" scripts/deployment_contract.py environment "$1" | jq -r '.configuration_scope')
+  "$python_bin" scripts/environment_config.py --git-ref HEAD \
+    "scopes/global.yaml" "scopes/$configuration_scope/env.yaml" "scopes/$configuration_scope"
 }
 select_runner_network() {
   local env="$1" config
   config=$(head_config "$env")
   if jq -e '
-    (.platform_ops.github_vmss_runners | .enabled == true and .network.private_dns_zone_ref != null) or
-    (.platform_ops | .enabled == true and .ai.enabled == true and .ai.private_endpoint_subnet_ref != null) or
-    any(.compute_vms[]?[]?; .enabled == true)
+    (.platform_ops.github_vmss_runners.enabled? == true and .platform_ops.github_vmss_runners.network.private_dns_zone_ref? != null) or
+    (.platform_ops.enabled? == true and .platform_ops.ai.enabled? == true and .platform_ops.ai.private_endpoint_subnet_ref? != null) or
+    any(.compute_vms[]?[]?; .enabled? == true)
   ' <<<"$config" >/dev/null; then
     select_domain "$env" network
   fi
@@ -59,7 +62,7 @@ select_enabled() {
   if jq -e '.global.platform_management.budgets.enabled == true or .compute_gallery.enabled == true' <<<"$config" >/dev/null; then
     select_domain "$env" platform
   fi
-  if jq -e '(.platform_ops.github_vmss_runners.enabled == true) or (.platform_ops.ai.enabled == true) or any(.compute_vms[]?[]?; .enabled == true)' <<<"$config" >/dev/null; then
+  if jq -e '(.platform_ops.github_vmss_runners.enabled? == true) or (.platform_ops.ai.enabled? == true) or any(.compute_vms[]?[]?; .enabled? == true)' <<<"$config" >/dev/null; then
     select_domain "$env" services
   fi
 }
@@ -121,6 +124,12 @@ case "${1:-}" in
             config_scope=${path#scopes/}; config_scope=${config_scope%%/*}
             domain=platform
             ;;
+          scopes/*/services/shared-images/*)
+            config_scope=${path#scopes/}; config_scope=${config_scope%%/*}
+            mapfile -t aliases < <(configuration_scopes "$config_scope")
+            for env in "${aliases[@]}"; do select_domain "$env" platform; select_domain "$env" avd; select_domain "$env" services; done
+            continue
+            ;;
           scopes/*/services/*|scopes/*/services.yaml)
             config_scope=${path#scopes/}; config_scope=${config_scope%%/*}
             domain=services
@@ -156,9 +165,9 @@ case "${1:-}" in
             if [[ "$domain" == platform ]]; then select_runner_network "$env"; fi
             if [[ "$domain" == network ]]; then
               config=$(head_config "$env")
-              if jq -e '.platform_ops.github_vmss_runners.enabled == true or
-                (.platform_ops.enabled == true and .platform_ops.ai.enabled == true) or
-                any(.compute_vms[]?[]?; .enabled == true)' <<<"$config" >/dev/null; then
+              if jq -e '.platform_ops.github_vmss_runners.enabled? == true or
+                (.platform_ops.enabled? == true and .platform_ops.ai.enabled? == true) or
+                any(.compute_vms[]?[]?; .enabled? == true)' <<<"$config" >/dev/null; then
                 select_domain "$env" services
               fi
             fi
@@ -191,20 +200,25 @@ for env in "${scopes[@]}"; do
   for domain in network platform services avd w365; do
     if [[ "${selected[$env/$domain]:-}" == true ]]; then
       case "$domain" in
-        network|platform|services|avd|w365) stack=$(python scripts/deployment_contract.py stack-for-domain "$domain") ;;
+        network|platform|services|avd|w365) stack=$("$python_bin" scripts/deployment_contract.py stack-for-domain "$domain") ;;
       esac
-      plan_environment=$(python scripts/deployment_contract.py workflow-environment "$env" plan)
-      apply_environment=$(python scripts/deployment_contract.py workflow-environment "$env" apply)
-      queue=$(python scripts/deployment_contract.py environment "$env" | jq -er '.state_writer_queue')
+      plan_environment=$("$python_bin" scripts/deployment_contract.py workflow-environment "$env" plan)
+      apply_environment=$("$python_bin" scripts/deployment_contract.py workflow-environment "$env" apply)
+      queue=$("$python_bin" scripts/deployment_contract.py environment "$env" | jq -er '.state_writer_queue')
       entries+=("$(jq -cn --arg env "$env" --arg domain "$domain" --arg stack "$stack" --arg github_plan_environment "$plan_environment" --arg github_apply_environment "$apply_environment" --arg queue "$queue" '
         {env:$env,domain:$domain,path:("stacks/"+$stack),stack:$stack,stack_name:$stack,github_plan_environment:$github_plan_environment,github_apply_environment:$github_apply_environment,state_writer_queue:$queue}
       ')")
     fi
   done
 done
+tiers=$("$python_bin" scripts/deployment_contract.py deployment-tiers)
 if [[ ${#entries[@]} -eq 0 ]]; then
-  echo '{"tier1":[],"tier2":[]}'
+  jq -cn --argjson tiers "$tiers" 'reduce range(0; $tiers|length) as $i ({}; .["tier" + (($i + 1)|tostring)] = [])'
 else
-  printf '%s\n' "${entries[@]}" | jq -sc '{tier1: [ .[] | select(.domain == "network") ], tier2: [ .[] | select(.domain != "network") ]}'
+  printf '%s\n' "${entries[@]}" | jq -sc --argjson tiers "$tiers" '
+    . as $entries | reduce range(0; $tiers|length) as $i ({};
+      .["tier" + (($i + 1)|tostring)] = [
+        $entries[] | select(.domain as $domain | $tiers[$i] | index($domain) != null)
+      ])'
 fi
 

@@ -191,7 +191,7 @@ def main(live_scope, scope=None, values_file=None):
     from deployment_contract import environment_registry
 
     tenant_config = load_scope(ROOT, "tenant", values_file if scope == "tenant" else None,
-                               test_preparation=scope != "tenant")["stacks"]["tenant_intune_mgmt"]
+                               domain="endpoint", test_preparation=scope != "tenant")["stacks"]["tenant_intune_mgmt"]
     tenant = tenant_config.get("host_configuration", {})
     contract = tenant_config.get("policy_steering")
     if tenant:
@@ -201,7 +201,7 @@ def main(live_scope, scope=None, values_file=None):
     selected = live_scope or scope
     enabled = tuple(name for name, entry in environment_registry()["scopes"].items() if entry["enabled"])
     for scope in (enabled if selected is None else (selected,) if selected != "tenant" else ()):
-        config = load_scope(ROOT, scope, values_file)["w365"] or {}
+        config = load_scope(ROOT, scope, values_file, domain="w365")["w365"] or {}
         if contract and "policy_steering" in config:
             for region in contract["regions"]:
                 for persona, names in contract["personas"].items():

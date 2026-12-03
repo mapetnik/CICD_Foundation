@@ -24,7 +24,7 @@ def validate_fixture(path):
     configuration = strict_json(path.read_bytes())
     regular_keys = {
         binding(scope, stack)[1]
-        for scope, stacks in (("tenant", STACKS[:2]), ("test", STACKS[2:]), ("prod", STACKS[2:]))
+        for scope, stacks in (("tenant", STACKS[:3]), ("test", STACKS[3:]), ("prod", STACKS[3:]))
         for stack in stacks
     }
     if configuration != EXPECTED or configuration["key"] in regular_keys:

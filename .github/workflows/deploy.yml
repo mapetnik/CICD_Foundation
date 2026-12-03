@@ -32,9 +32,8 @@ on:
         options: [initialize-state, provision-resource-groups, plan, apply]
       region:
         description: Optional rollout region
-        type: choice
+        type: string
         default: all
-        options: [all, westeurope, northeurope]
       component:
         description: Optional component selector
         type: string
@@ -120,7 +119,7 @@ jobs:
             exit 1
           fi
           tenant='[]'
-          workload='{"tier1":[],"tier2":[]}'
+          workload='{"tier1":[],"tier2":[],"tier3":[]}'
           if [[ "$EVENT" == push ]]; then
             tenant=$(python scripts/resolve-matrices.py --base "$BASE" --scopes tenant | jq -c '.tenant')
             workload=$(bash scripts/domain-matrix.sh --base "$BASE")
@@ -139,7 +138,7 @@ jobs:
           fi
           all="$(
             jq -cn --argjson tenant "$tenant" --argjson workload "$workload" '
-              $tenant + $workload.tier1 + $workload.tier2'
+              $tenant + $workload.tier1 + $workload.tier2 + $workload.tier3'
           )"
           select_stack() {
             local stack="$1"
@@ -314,7 +313,7 @@ jobs:
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   plan-platform:
-    needs: [discover, apply-network]
+    needs: [discover, apply-identity, apply-endpoint]
     if: ${{ !cancelled() && needs.discover.outputs.platform != '[]' && (needs.apply-network.result == 'success' || needs.apply-network.result == 'skipped') }}
     strategy:
       matrix:
@@ -398,7 +397,7 @@ jobs:
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   plan-avd:
-    needs: [discover, apply-network, apply-platform, apply-services]
+    needs: [discover, apply-network]
     if: ${{ !cancelled() && needs.discover.outputs.avd != '[]' && (needs.apply-network.result == 'success' || needs.apply-network.result == 'skipped') && (needs.apply-platform.result == 'success' || needs.apply-platform.result == 'skipped') }}
     strategy:
       matrix:
@@ -440,7 +439,7 @@ jobs:
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   plan-w365:
-    needs: [discover, apply-network, apply-platform, apply-services, apply-avd]
+    needs: [discover]
     if: ${{ !cancelled() && needs.discover.outputs.w365 != '[]' && (needs.apply-network.result == 'success' || needs.apply-network.result == 'skipped') && (needs.apply-platform.result == 'success' || needs.apply-platform.result == 'skipped') && (needs.apply-avd.result == 'success' || needs.apply-avd.result == 'skipped') }}
     strategy:
       matrix:

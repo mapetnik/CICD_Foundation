@@ -50,7 +50,7 @@ source "./scripts/verify-live-readiness.sh" test
         result = self.run_check()
         self.assertEqual(result.returncode, 1)
         self.assertIn("scopes/test: w365.policy.image_id = __TEST_IMAGE_ID__", result.stderr)
-        self.assertIn("scopes/test/00-global.yaml: global.subscription_id = __TEST_SUBSCRIPTION_ID__", result.stderr)
+        self.assertIn("scopes/test/env.yaml: global.subscription_id = __TEST_SUBSCRIPTION_ID__", result.stderr)
 
     def test_rejects_unsupported_terraform_version(self):
         result = self.run_check("1.9.4")
@@ -86,7 +86,7 @@ class BackendBootstrapTest(unittest.TestCase):
             target = self.root / name
             target.parent.mkdir(exist_ok=True)
             shutil.copy(ROOT / name, target)
-        config = self.root / "scopes/test/00-global.yaml"
+        config = self.root / "scopes/test/env.yaml"
         config.parent.mkdir(parents=True)
         self.tenant = "00000000-0000-0000-0000-000000000001"
         config.write_text(yaml.safe_dump({"global": {

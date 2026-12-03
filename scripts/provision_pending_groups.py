@@ -95,7 +95,7 @@ def execute_configured(scope, config, tenant, identities, approvals, context, *,
 
 def run_live(scope, *, env=None, root=None, invoke=subprocess.run):
     """Run from the protected resource-group provisioning workflow."""
-    from scope_values import ROOT, load_scope, security_gate
+    from scope_values import ROOT, load_scope_domains, security_gate
     values = os.environ if env is None else env
     root = Path(root or ROOT).resolve()
     expected_environment = rg_provisioner_environment(scope)
@@ -117,8 +117,8 @@ def run_live(scope, *, env=None, root=None, invoke=subprocess.run):
         raise ValueError("Unexpected provisioning identity")
     approvals = ""
     security_gate(root)
-    config = load_scope(root, scope, require_values=True)
-    tenant = load_scope(root, "tenant", require_values=True, test_preparation=True)
+    config = load_scope_domains(root, scope, require_values=True)
+    tenant = load_scope_domains(root, "tenant", require_values=True, test_preparation=True)
     if (values.get("ARM_TENANT_ID", "").lower() != config["global"]["tenant_id"].lower() or
             values.get("ARM_SUBSCRIPTION_ID", "").lower() != config["global"]["subscription_id"].lower()):
         raise ValueError("Provisioning tenant or subscription does not match configuration")

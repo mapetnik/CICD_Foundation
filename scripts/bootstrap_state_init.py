@@ -15,12 +15,12 @@ from scope_values import ROOT, load_scope
 
 
 def scope_bindings(scope, document):
-    """Resolve an enabled workload environment's four State keys."""
+    """Resolve an enabled workload environment's five State keys."""
     if scope not in environment_registry()["scopes"]:
         raise ValueError("Unknown environment")
     settings = document["global"]
     result = []
-    for stack in STACKS[2:]:
+    for stack in STACKS[3:]:
         storage_scope, key = binding(scope, stack)
         if storage_scope != scope:
             raise ValueError("Unexpected workload storage scope")
@@ -29,8 +29,8 @@ def scope_bindings(scope, document):
         backend.update(subscription_id=settings["subscription_id"], key=key)
         check_backend(backend, key)
         result.append((scope, stack, backend))
-    if len(result) != 4 or len({row[2]["key"] for row in result}) != 4:
-        raise ValueError("Expected four distinct backend bindings")
+    if len(result) != 5 or len({row[2]["key"] for row in result}) != 5:
+        raise ValueError("Expected five distinct backend bindings")
     return result
 
 
@@ -40,7 +40,7 @@ def test_bindings(test):
 
 def bindings(test, prod):
     result = []
-    for scope, stacks in (("tenant", STACKS[:2]), ("test", STACKS[2:]), ("prod", STACKS[2:])):
+    for scope, stacks in (("tenant", STACKS[:3]), ("test", STACKS[3:]), ("prod", STACKS[3:])):
         for stack in stacks:
             storage_scope, key = binding(scope, stack)
             document = test if storage_scope == "test" else prod
@@ -50,8 +50,8 @@ def bindings(test, prod):
             backend.update(subscription_id=settings["subscription_id"], key=key)
             check_backend(backend, key)
             result.append((scope, stack, backend))
-    if len(result) != 10 or len({(row[2]["storage_account_name"], row[2]["key"]) for row in result}) != 10:
-        raise ValueError("Expected ten distinct backend bindings")
+    if len(result) != 13 or len({(row[2]["storage_account_name"], row[2]["key"]) for row in result}) != 13:
+        raise ValueError("Expected thirteen distinct backend bindings")
     if test["global"]["subscription_id"].lower() == prod["global"]["subscription_id"].lower():
         raise ValueError("TEST and PROD must use distinct subscriptions")
     if test["global"]["state_backend"]["storage_account_name"] == prod["global"]["state_backend"]["storage_account_name"]:
@@ -107,7 +107,7 @@ def main():
                 or not os.environ.get("ARM_CLIENT_ID_RG_PROVISIONER")
                 or os.environ.get("ARM_CLIENT_ID", "").lower() != os.environ["ARM_CLIENT_ID_RG_PROVISIONER"].lower()):
             raise ValueError("State initialization requires the protected provisioner workflow")
-        document = load_scope(ROOT, args.scope, require_values=True)
+        document = load_scope(ROOT, args.scope, require_values=True, domain="network")
         if (os.environ.get("ARM_TENANT_ID", "").lower() != document["global"]["tenant_id"].lower()
                 or os.environ.get("ARM_SUBSCRIPTION_ID", "").lower() != document["global"]["subscription_id"].lower()):
             raise ValueError("State initialization identity does not match the selected environment")

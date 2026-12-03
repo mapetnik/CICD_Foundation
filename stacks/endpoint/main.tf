@@ -39,7 +39,7 @@ locals {
 
 module "intune" {
   count  = local.is_enabled ? 1 : 0
-  source = "../../modules/endpoint/ep-intune-policies"
+  source = "../../modules/endpoint/intune-policies"
 
   feature_updates_deferral_days = local.config.stacks.endpoint.w365_update_ring_deferral_days
   enabled_templates             = local.config.stacks.endpoint.enabled_templates

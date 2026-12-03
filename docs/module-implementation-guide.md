@@ -1,12 +1,12 @@
 # Module implementation guide
 
-Use the numbered root paths for CI discovery and preserve the established backend keys. Platform Ops loads `platform/`, `platform/shared-images/`, `platform/compute-vms/`, and `platform/ai-services/`. [Foundation root and state mapping](deployment-guide.md#foundation-deployment-order)
+Use the numbered root paths for CI discovery and preserve the established backend keys. Platform Ops loads `platform/`, `services/shared-images/`, `platform/compute-vms/`, and `platform/ai-services/`. [Foundation root and state mapping](deployment-guide.md#foundation-deployment-order)
 
 ## Shared domain stacks
 
 Network, AVD, and Windows 365 each have one Terraform root. Reusable child modules live under modules/ and accept normalized inputs from their domain root. Keep references, region mappings, operational defaults, and instance declarations in the environment YAML.
 
-Maintain shared tenant metadata in `scopes/tenant/00-global.yaml`.
+Maintain shared tenant metadata in `scopes/global.yaml`.
 Each workload root reads its environment's `00-global.yaml` for subscription,
 tenant, naming prefix, primary location, tags, contacts and backend names.
 The other YAML files describe domain resources and references. Regional map

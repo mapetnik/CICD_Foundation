@@ -100,7 +100,7 @@ The NVA templates list Marketplace publisher, offer, and SKU examples. Keep the 
 
 ## Role-based network configuration
 
-In test and prod, `network/network.yaml` defines shared defaults and external references. `egress-profiles.yaml` carries destination allowlists and private DNS suffixes. Each `we/` and `ne/` folder under `hubs/`, `spokes/01-identity-shared-services/`, and `spokes/02-app-workloads-avd/` contains `00-vnet.yaml`, `01-nsg.yaml`, and `02-routing.yaml`. Spoke fragments are under the `vnet-01/` instance folder. Hub folders also contain `03-edge.yaml` for optional infrastructure services. The application and AVD spoke holds frontend, application, backend, AVD, and FSLogix networks.
+In test and prod, `network/network.yaml` defines shared defaults and external references. `egress-profiles.yaml` carries destination allowlists and private DNS suffixes. Network fragments follow `component/region/instance`: `hubs/<region>/hub-01/{vnet,nsg,routing,edge}.yaml` and `spokes/<region>/vnet-0x/{vnet,nsg,routing}.yaml`.
 
 The Network stack loads fragments in lexical order. Preflight merges the complete environment before resolving subnet NSG and route table references, so a VNet fragment can refer to definitions in a later file or another folder in the same region.
 

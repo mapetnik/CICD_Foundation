@@ -46,8 +46,11 @@ def verified_targets(directory, config):
         if len(found) != 1 or found[0].get("resource_id", "").lower() != container_id.lower():
             raise DiscoveryError("Container scope does not match verified evidence")
         targets.append(dict(account, container_name=expected, container_id=container_id))
-    if len(targets) != 6 or sum(t["subscription_id"] == config["subscriptions"]["test"] for t in targets) != 1:
-        raise DiscoveryError("Expected six verified container scopes")
+    if not targets:
+        raise DiscoveryError("No verified container scopes were discovered")
+    expected_subscriptions = {subscription for subscription in config["subscriptions"].values()}
+    if {target["subscription_id"] for target in targets} - expected_subscriptions:
+        raise DiscoveryError("Container scope includes an unexpected subscription")
     return targets
 
 

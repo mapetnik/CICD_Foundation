@@ -2,7 +2,7 @@
 set -euo pipefail
 
 for scope in test prod; do
-  yq -o=json 'explode(.)' "scopes/$scope/platform/runners/we/runner-01/00-runner.yaml" |
+  yq -o=json 'explode(.)' "scopes/$scope/services/runners/we/runner-01/runner.yaml" |
     jq -c --arg scope "$scope" '
       .platform_ops.github_vmss_runners as $runner |
       {key: $scope, value:

@@ -26,7 +26,7 @@ class ProvisionCliTest(unittest.TestCase):
             self.assertEqual(test_preparation, scope == "tenant")
             loaded.append(scope)
             return config if scope == "test" else tenant
-        module.load_scope = load_scope
+        module.load_scope_domains = load_scope
         env = {"GITHUB_REF": "refs/heads/main", "GITHUB_REF_PROTECTED": "true", "GITHUB_RUN_ATTEMPT": "1",
                "GITHUB_ENVIRONMENT": "test-rg-provisioner", "GITHUB_REPOSITORY_ID": "42", "GITHUB_SHA": "a" * 40,
                "ARM_CLIENT_ID": uid(3), "ARM_CLIENT_ID_RG_PROVISIONER": uid(3), "RG_PROVISIONER_OBJECT_ID": uid(4),

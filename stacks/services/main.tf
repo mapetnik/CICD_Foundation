@@ -32,7 +32,8 @@ locals {
   fragments = concat([
     for name in sort(concat(
       ["env.yaml"],
-      tolist(fileset(local.environment_dir, "platform/**/*.yaml"))
+      tolist(fileset(local.environment_dir, "platform/**/*.yaml")),
+      tolist(fileset(local.environment_dir, "services/**/*.yaml"))
     )) :
     yamldecode(file("${local.environment_dir}/${name}")) if var.resolved_scope_json == null && var.config_path == null
   ], [for path in(var.resolved_scope_json == null ? var.config_path : null)[*] : yamldecode(file(path))], [for document in var.resolved_scope_json[*] : jsondecode(document)])
@@ -119,7 +120,7 @@ data "terraform_remote_state" "platform" {
     resource_group_name  = local.config.global.state_backend.resource_group_name
     storage_account_name = local.config.global.state_backend.storage_account_name
     container_name       = local.config.global.state_backend.container_name
-    key                  = "${yamldecode(file("${path.module}/../../scopes/registry.yml")).scopes[var.environment].state_prefix}/platform.tfstate"
+    key                  = "${yamldecode(file("${path.module}/../../scopes/registry.yml")).scopes[var.environment].state_prefix}/platform-ops.tfstate"
     use_oidc             = true
     use_azuread_auth     = true
   }

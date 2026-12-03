@@ -1,0 +1,16 @@
+# ==============================================================================
+# === TENANT - CONDITIONAL ACCESS (STACK: identity)                          ===
+# === Purpose: Defines conditional access settings.                          ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. CONDITIONAL ACCESS                                                  ---
+# ------------------------------------------------------------------------------
+stacks:
+  security:
+    enable_require_compliant_device: true # Enable require compliant device | Options: false, true
+    enable_require_mfa: true # Enable require mfa | Options: false, true
+    included_applications: # Included applications | Options: YAML list of configured values
+      - All
+    policy_state: enabledForReportingButNotEnforced # Policy state | Options: enabledForReportingButNotEnforced
+

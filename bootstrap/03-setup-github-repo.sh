@@ -156,7 +156,7 @@ create_environment() {
     branch_policy="null"
   fi
 
-  gh api --method PUT "repos/${REPO}/scopes/${env_name}" --input - <<EOF
+  gh api --method PUT "repos/${REPO}/environments/${env_name}" --input - <<EOF
 {
   "wait_timer": 0,
   "prevent_self_review": ${prevent_self_review},
