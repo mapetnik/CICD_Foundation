@@ -66,7 +66,7 @@ class DomainMatrixTest(unittest.TestCase):
             "network": "network/hubs/we/hub-01/vnet.yaml",
             "platform-ops": "platform/governance-guardrails.yaml",
             "avd": "avd/we/hp-01/hostpools.yaml",
-            "w365": "w365/policies/policy-standard-01.yaml",
+            "w365": "w365/provisioning/we/policy-01.yaml",
             "compute_gallery": "services/shared-images/definitions/compute-gallery.yaml",
         }.items():
             target = folder / location
@@ -133,7 +133,7 @@ class DomainMatrixTest(unittest.TestCase):
         })
 
     def test_test_environment_change_is_isolated(self):
-        test_config = self.root / "scopes" / "test" / "w365/policies/policy-standard-01.yaml"
+        test_config = self.root / "scopes" / "test" / "w365/provisioning/we/policy-01.yaml"
         data = yaml.safe_load(test_config.read_text(encoding="utf-8"))
         data["w365"] = {"provisioning_policies": {"eastus": {"policy": {"enabled": True}}}}
         test_config.write_text(yaml.safe_dump(data), encoding="utf-8")

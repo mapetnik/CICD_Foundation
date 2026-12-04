@@ -129,3 +129,39 @@ class RunnerPoolStateTest(unittest.TestCase):
         self.assertEqual((method, path), ("POST", "/orgs/organization/actions/runners/generate-jitconfig"))
         self.assertEqual(body["runner_group_id"], 7)
         self.assertIn("azure-private", body["labels"])
+
+    def test_runner_count_filters_other_pools(self):
+        github = GithubRunnerAPI("organization", "repository", 7, Mock(), pool_label="pool-we-runner-01")
+        github._request = Mock(return_value={"runners": [
+            {"labels": [{"name": "pool-we-runner-01"}]},
+            {"labels": [{"name": "pool-ne-runner-02"}]},
+        ]})
+        self.assertEqual(github.group_runner_count(), 1)
+        github._request.return_value["runners"].append({"labels": [{"name": "self-hosted"}]})
+        self.assertEqual(github.group_runner_count(), 2)
+
+    def test_destroying_one_pool_keeps_other_pool_active(self):
+        pools = {"we/runner-01": PoolState(), "ne/runner-02": PoolState()}
+        stores = {}
+        for key in pools:
+            store = Mock()
+            def transition(change, key=key):
+                pools[key] = change(pools[key])
+                return pools[key]
+            store.transition.side_effect = transition
+            stores[key] = store
+        pools["we/runner-01"] = finish_drain(
+            begin_drain(pools["we/runner-01"], self.now, 10, suspend=False), self.empty, self.now, Mock())
+        saved = BytesIO(b"we pool plan")
+        authorize_destroy(stores["we/runner-01"], lambda: self.empty, saved)
+        delete = Mock()
+        execute_destroy(stores["we/runner-01"], lambda: self.empty, saved, delete, lambda: True)
+        self.assertEqual(pools["we/runner-01"].state, "destroyed")
+        self.assertTrue(pools["ne/runner-02"].accepts_jobs)
+        stores["ne/runner-02"].transition.assert_not_called()
+        delete.assert_called_once()
+        for key in pools:
+            github = GithubRunnerAPI("organization", "repository", 7, Mock(), pool_label="pool-" + key.replace("/", "-"))
+            github._request = Mock(return_value={})
+            github.generate_jit_config("runner")
+            self.assertIn("pool-" + key.replace("/", "-"), github._request.call_args.args[2]["labels"])

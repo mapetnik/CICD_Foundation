@@ -123,8 +123,12 @@ def check_egress(network, runner, subscription):
 
 def main(scope):
     config = load_scope_domains(ROOT, scope, require_values=True)
+    for runner in config["platform_ops"].get("github_vmss_runners", {}).values():
+        if runner.get("enabled"):
+            check_runner(config, runner)
 
-    runner = config["platform_ops"]["github_vmss_runners"]
+
+def check_runner(config, runner):
     global_config = config["global"]
     defaults = global_config["runner_defaults"]
     operations = defaults | runner

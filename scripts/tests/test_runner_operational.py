@@ -73,12 +73,13 @@ class RunnerOperationalTest(unittest.TestCase):
         token._exchange.assert_called_once_with("old")
 
     def test_audit_events_have_stable_ids_and_capture_saved_plan_hash(self):
-        env = {"RUNNER_ACTION": "destroy", "RUNNER_SCOPE": "test", "RUNNER_AUDIT_ENVIRONMENT": "test-runner-destroy",
+        env = {"RUNNER_ACTION": "destroy", "RUNNER_SCOPE": "test", "RUNNER_INSTANCE": "we/runner-01", "RUNNER_AUDIT_ENVIRONMENT": "test-runner-destroy",
                "GITHUB_REPOSITORY": "org/repo", "GITHUB_RUN_ID": "5", "GITHUB_RUN_ATTEMPT": "1",
                "GITHUB_ACTOR": "operator"}
         event = audit["event"](env, "plan", "validated", "a" * 64)
         self.assertEqual(event["TargetState"], "destroyed")
         self.assertEqual(event["Actor"], "operator")
+        self.assertEqual(event["Instance"], "we/runner-01")
         self.assertEqual(event["PlanHash"], "a" * 64)
         self.assertEqual(event["EventId"], audit["event"](env, "plan", "validated", "a" * 64)["EventId"])
         self.assertNotEqual(event["EventId"], audit["event"](env, "end", "0", "a" * 64)["EventId"])

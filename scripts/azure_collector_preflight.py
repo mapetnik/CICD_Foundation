@@ -18,6 +18,9 @@ ORIGINAL_MANIFEST_DIGEST = "89151375a26c93736b014a2fdce2b669ecc797e70a8348f326f8
 MANIFEST_34_DIGEST = "1672beb1cfd35d0c79233b98561deddd7cc914aea9e3d65cb0353bba70f121ca"
 MANIFEST_35_DIGEST = "95d9664b9884c07a01904c5cb48a00ab9576488fef963009028642b41709b5e7"
 MANIFEST_DIGEST = "182d67ef6a4ed0172d5f43d3974c8418d0294665ff67904df5023ca379443012"
+CANDIDATE_MANIFEST_DIGEST = "c68227ecf9a102de2ee6d5065cf723adc58099893478f8d592fa67e26522ff78"
+CANDIDATE_INVENTORY_DIGEST = "e1972926709b96489305bdd037c5236525fc25811d955bd43fabaadc96619edb"
+HISTORICAL_OPERATIONS_DIGEST = "7cc83135037a901f76309d97bd5f0524aaf5c929218d8dc07441dcb6ffc554dc"
 SCOPES = ("tenant", "test", "prod")
 SUBSCRIPTION_SCOPES = {"test", "prod"}
 ROUTINE_ROLES = {"PLAN", "APPLY"}
@@ -40,6 +43,27 @@ def json_file(path):
 
 def catalog_digest(document):
     return sha256(json.dumps(document, sort_keys=True, separators=(",", ":")).encode("ascii")).hexdigest()
+
+
+def inspect_candidate(root=ROOT):
+    """Validate the repository candidate without authorizing live collection."""
+    manifest = json_file(root / EVIDENCE / "azure-collection-manifest.json")
+    baseline = json_file(root / EVIDENCE / "state-target-inventory.json")
+    operations = manifest.get("operations")
+    if (catalog_digest(manifest) != CANDIDATE_MANIFEST_DIGEST
+            or catalog_digest(baseline) != CANDIDATE_INVENTORY_DIGEST
+            or not isinstance(operations, list) or len(operations) != 36
+            or catalog_digest(operations) != HISTORICAL_OPERATIONS_DIGEST
+            or any(not isinstance(op, dict) or op.get("method") != "GET" for op in operations)
+            or manifest.get("execution_authorized") is not False
+            or manifest.get("live_collection_status") != "NOT_EXECUTED"):
+        raise ValueError("Invalid or modified local candidate evidence")
+    targets = baseline.get("targets")
+    if (not isinstance(targets, list) or len(targets) != 13
+            or len({target["id"] for target in targets}) != 13
+            or baseline != inventory(root) or manifest.get("targets") != targets):
+        raise ValueError("Candidate inventory differs from repository bindings")
+    return targets
 
 
 def approved_manifest(root=ROOT):

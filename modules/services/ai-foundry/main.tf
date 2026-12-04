@@ -86,7 +86,7 @@ resource "azurerm_private_dns_zone_virtual_network_link" "openai" {
   name                  = "${var.name_prefix}-openai-link"
   resource_group_name   = var.resource_group_name
   private_dns_zone_name = azurerm_private_dns_zone.openai[0].name
-  virtual_network_id    = var.virtual_network_id
+  virtual_network_id    = var.openai_virtual_network_id
   registration_enabled  = false
 
   tags = var.tags
@@ -97,7 +97,7 @@ resource "azurerm_private_dns_zone_virtual_network_link" "search" {
   name                  = "${var.name_prefix}-search-link"
   resource_group_name   = var.resource_group_name
   private_dns_zone_name = azurerm_private_dns_zone.search[0].name
-  virtual_network_id    = var.virtual_network_id
+  virtual_network_id    = var.search_virtual_network_id
   registration_enabled  = false
 
   tags = var.tags
@@ -107,7 +107,7 @@ resource "azurerm_private_endpoint" "openai" {
   name                = "${var.name_prefix}-openai-pe"
   resource_group_name = var.resource_group_name
   location            = var.location
-  subnet_id           = var.private_endpoint_subnet_id
+  subnet_id           = var.openai_private_endpoint_subnet_id
 
   private_service_connection {
     name                           = "${var.name_prefix}-openai-psc"
@@ -129,7 +129,7 @@ resource "azurerm_private_endpoint" "search" {
   name                = "${var.name_prefix}-search-pe"
   resource_group_name = var.resource_group_name
   location            = var.location
-  subnet_id           = var.private_endpoint_subnet_id
+  subnet_id           = var.search_private_endpoint_subnet_id
 
   private_service_connection {
     name                           = "${var.name_prefix}-search-psc"

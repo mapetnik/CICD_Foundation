@@ -84,8 +84,11 @@ def resolve(scope, config, tenant):
     raw_prefix = naming["prefixes"]["resource_group"]
     if platform.get("enabled") is True and any((platform.get(k) or {}).get("enabled") is True for k in ("logging", "ai")):
         add(f"{raw_prefix}-{suffix}-platform-ops", location, "platform", "azurerm_resource_group.platform[0]")
-    if (platform.get("github_vmss_runners") or {}).get("enabled") is True:
-        add(f"{raw_prefix}-{suffix}-github-runners", location, "platform", "azurerm_resource_group.github_runners[0]")
+    for key, runner in (platform.get("github_vmss_runners") or {}).items():
+        if runner.get("enabled") is True:
+            runner_suffix = suffix if key == "we/runner-01" else f"{company}-{scope}-{key.replace('/', '-')}"
+            runner_location = runner["network"]["runner_subnet_ref"].split(".")[1]
+            add(f"{raw_prefix}-{runner_suffix}-github-runners", runner_location, "services", f'azurerm_resource_group.github_runners["{key}"]')
     gallery = config.get("compute_gallery") or {}
     if gallery.get("enabled") is True and gallery.get("name"):
         add(gallery["resource_group"], gallery["location"], "platform", "azurerm_resource_group.gallery[0]")

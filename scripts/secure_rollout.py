@@ -366,7 +366,7 @@ def main():
         require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
         script = ROOT / "scripts"
         validation_env = dict(os.environ, ENVIRONMENT=args.scope)
-        if args.stack == "platform" and (config["platform_ops"].get("github_vmss_runners") or {}).get("enabled"):
+        if args.stack == "services" and any(runner.get("enabled") for runner in (config["platform_ops"].get("github_vmss_runners") or {}).values()):
             command(["bash", str(script / "verify-live-readiness.sh"), args.scope], env=validation_env)
         if not manifest and args.stack in {"network", "avd", "w365"}:
             raw = terraform(execution, ["state", "pull"]).stdout
@@ -376,7 +376,7 @@ def main():
             if args.stack == "w365":
                 command([sys.executable, str(script / "validate-cloud-pc-steering.py"), "--live-scope", args.scope],
                         env=validation_env)
-            if args.stack == "platform":
+            if args.stack == "services":
                 model = terraform(execution, ["show", "-json", str(plan)]).stdout
                 command([sys.executable, str(script / "guard-runner-plan.py")], data=model)
             require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)

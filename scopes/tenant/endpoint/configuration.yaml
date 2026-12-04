@@ -1,0 +1,53 @@
+stacks:
+  endpoint:
+    w365_update_ring_deferral_days: 14
+    host_configuration:
+      autopatch:
+        ring: broad
+        profile_ref: autopatch-broad
+      profiles:
+        autopatch-broad:
+          enabled: false
+          profile_name: Cloud PC 26H2 - Autopatch Broad
+          existing_profile_id: null
+          baseline_version: 26H2
+          feature_update_target_version: 26H2
+          tamper_protection_enabled: true
+          default_rule_action: audit
+          idle_session_timeout_minutes: 30
+          bitlocker_encryption_method: XtsAes256
+          credential_guard_enabled: true
+          secure_boot_required: true
+          graph_settings: []
+          assignment_group_ids: []
+          exclusion_group_ids: []
+        autopatch-fast:
+          enabled: false
+          profile_name: Cloud PC 26H2 - Autopatch Fast
+          existing_profile_id: null
+          baseline_version: 26H2
+          feature_update_target_version: 26H2
+          tamper_protection_enabled: true
+          default_rule_action: audit
+          idle_session_timeout_minutes: 30
+          bitlocker_encryption_method: XtsAes256
+          credential_guard_enabled: true
+          secure_boot_required: true
+          graph_settings: []
+          assignment_group_ids: []
+          exclusion_group_ids: []
+        defender-onboarding:
+          assignment_group_ids: []
+          baseline_version: 26H2
+          bitlocker_encryption_method: XtsAes256
+          credential_guard_enabled: true
+          default_rule_action: audit
+          enabled: false
+          exclusion_group_ids: []
+          existing_profile_id: null
+          feature_update_target_version: 26H2
+          graph_settings: []
+          idle_session_timeout_minutes: 30
+          profile_name: Cloud PC 26H2 - Defender Onboarding
+          secure_boot_required: true
+          tamper_protection_enabled: true

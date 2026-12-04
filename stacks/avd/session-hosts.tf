@@ -1,5 +1,5 @@
 locals {
-  hybrid_identity = try(yamldecode(var.resolved_tenant_json != null ? var.resolved_tenant_json : file("${path.module}/../../scopes/tenant/identity/hybrid-identity.yaml")).stacks.identity.identity.hybrid_identity, {})
+  hybrid_identity = try(yamldecode(var.resolved_tenant_json != null ? var.resolved_tenant_json : file("${path.module}/../../scopes/tenant/identity/identity.yaml")).stacks.identity.identity.hybrid_identity, {})
   session_host_counts = {
     for key, pool in local.hostpools : key => try(pool.settings.session_hosts.enabled, true) ? try(pool.settings.session_hosts.count, 0) : 0
   }

@@ -49,7 +49,7 @@ load_document() {
   if [[ -n "${!variable:-}" || -f "values/$scope.yaml" ]]; then
     python scripts/environment_config.py --scope "$scope" --all-domains --require-values
   else
-    python scripts/environment_config.py "scopes/$scope"
+    python scripts/environment_config.py --scope "$scope" --all-domains
   fi
 }
 
@@ -61,7 +61,7 @@ scan() {
     [range(1; $p | length) as $n |
       ($doc | getpath($p[:$n]) | objects | .enabled?)] as $flags |
     select(if $p[:2] == ["platform_ops", "github_vmss_runners"] then
-      $doc.platform_ops.github_vmss_runners.enabled == true
+      ($doc.platform_ops.github_vmss_runners[$p[2]].enabled == true)
     else ($flags | index(false)) == null end) |
     select((($context == "global" or $context == "backend") and ($p[0] == "global" or $p[0] == "tenant") and
       ($context != "backend" or $p[1] == "state_backend")) or ($flags | index(true)) != null) |
@@ -92,12 +92,12 @@ for scope in "${scopes[@]}"; do
         else .enabled? == true or any(.[]; enabled) end
       elif type == "array" then any(.[]; enabled)
       else false end;
-    .platform_ops.github_vmss_runners.enabled == true or enabled
+    enabled
   ' <<<"$document" >/dev/null; then
     active=true
     scan "$directory" enabled "$document"
   fi
-  if jq -e '.platform_ops.github_vmss_runners.enabled == true' <<<"$document" >/dev/null; then
+  if jq -e 'any((.platform_ops.github_vmss_runners // {})[]; .enabled == true)' <<<"$document" >/dev/null; then
     if [[ ${RUNNER_READINESS_CONFIG_ONLY:-false} != true && -d "$directory/network" &&
       -d "$directory/services/shared-images" ]] && ! python scripts/runner-operational-readiness.py "$scope"; then
       errors=1
@@ -112,7 +112,7 @@ for scope in "${scopes[@]}"; do
         errors=1
       fi
     elif ! jq -e '
-      .global as $global | .platform_ops.github_vmss_runners.network as $network |
+      .global as $global | all((.platform_ops.github_vmss_runners // {})[] | select(.enabled == true); .network as $network |
       ($global.platform_management.budgets.enabled == true) and
       ($global.contacts.budget_alert_emails | type == "array" and length > 0 and all(.[]; test("^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$"))) and
       ($global.tags | all(.cost_center, .owner; type == "string" and length > 0 and (test("^__") | not))) and
@@ -127,7 +127,7 @@ for scope in "${scopes[@]}"; do
         (($id.subscription | ascii_downcase) == ($global.subscription_id | ascii_downcase) or
           any($network.cross_subscription_dns_roles[]?;
             (.subscription_id | ascii_downcase) == ($id.subscription | ascii_downcase) and
-            (.roles | index("Private DNS Zone Contributor") != null and index("Reader") != null))))
+            (.roles | index("Private DNS Zone Contributor") != null and index("Reader") != null)))))
     ' <<<"$document" >/dev/null; then
       echo "$scope runner readiness requires an enabled subscription budget, alert mailboxes, cost_center/owner tags and exact private DNS zone IDs. Cross-subscription DNS requires declared Private DNS Zone Contributor and Reader roles." >&2
       errors=1

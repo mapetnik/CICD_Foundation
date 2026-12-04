@@ -112,14 +112,21 @@ def validate_enterprise_ai(platform, network, region):
             "public_network_access_enabled", "local_auth_enabled",
             "search_public_network_access_enabled", "search_local_auth_enabled")):
         raise ValueError("Enterprise AI requires private access and Microsoft Entra authentication")
-    spoke, subnet = ai["private_endpoint_subnet_ref"].split(".")
-    managed = network["spokes"][region][spoke]
-    if subnet not in managed["subnets"]:
-        raise ValueError("AI endpoint subnet must exist in the configured spoke")
-    external = network.get("external_runner_spokes", {}).get(f"spokes.{region}.{spoke}", {})
-    if ai["enabled"] and (not platform["enabled"] or not (
-            managed["enabled"] or subnet in external.get("subnets", []))):
-        raise ValueError("Active AI requires active Platform Ops and an available Network state subnet")
+    references = [
+        ai.get("openai_private_endpoint_subnet_ref", ai.get("private_endpoint_subnet_ref")),
+        ai.get("search_private_endpoint_subnet_ref", ai.get("private_endpoint_subnet_ref")),
+    ]
+    for reference in references:
+        if not isinstance(reference, str) or reference.count(".") != 1:
+            raise ValueError("Each AI endpoint subnet reference must be spoke.subnet")
+        spoke, subnet = reference.split(".")
+        managed = network["spokes"][region][spoke]
+        if subnet not in managed["subnets"]:
+            raise ValueError("AI endpoint subnet must exist in the configured spoke")
+        external = network.get("external_runner_spokes", {}).get(f"spokes.{region}.{spoke}", {})
+        if ai["enabled"] and (not platform["enabled"] or not (
+                managed["enabled"] or subnet in external.get("subnets", []))):
+            raise ValueError("Active AI requires active Platform Ops and an available Network state subnet")
     if ai["openai_sku_name"] != "S0" or ai["search_sku"] not in {
             "basic", "standard", "standard2", "standard3", "storage_optimized_l1", "storage_optimized_l2"}:
         raise ValueError("Select a supported OpenAI tier and a Search tier with Private Link")
@@ -226,10 +233,9 @@ def main(resolved=None):
         validate_identity(identity)
     naming = tenant["tenant"]["naming_standards"]
     codes = naming["region_short_codes"]
-    if not {"westeurope", "northeurope", "germanywestcentral"} <= codes.keys():
-        raise ValueError("Missing required regional naming shortcodes")
-    if naming.get("subnet_region_short_codes") != {"westeurope": "we", "northeurope": "ne", "germanywestcentral": "gwc"}:
-        raise ValueError("CAF subnet shortcodes must be we, ne and gwc")
+    subnet_codes = naming.get("subnet_region_short_codes")
+    if not isinstance(codes, dict) or not codes or not isinstance(subnet_codes, dict) or not subnet_codes:
+        raise ValueError("Regional naming shortcodes must be configured")
     documents = {scope: load_config(root / scope) for scope in ("test", "prod")}
     if selected in documents:
         documents[selected] = resolved

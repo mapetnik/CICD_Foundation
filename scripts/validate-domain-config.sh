@@ -125,12 +125,12 @@ for env in "${scopes[@]}"; do
             (.value.definition_id | type == "string" and test("^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft[.]Compute/galleries/[^/]+/images/[^/]+$"; "i"))))))) and
     (.platform_ops | .enabled | type == "boolean") and
     (.global.runner_defaults as $defaults | .network.runner_egress_profiles as $profiles |
-      .platform_ops.github_vmss_runners | valid_runner($defaults; $profiles)) and
-    (if .platform_ops.github_vmss_runners.enabled == true then
-      .platform_ops.enabled == true and .platform_ops.logging.enabled == true and
-      .compute_gallery.enabled == true and
-      (.platform_ops.github_vmss_runners.image_key as $key | ((.image_definitions[$key] // .compute_gallery.images[$key]).enabled == true))
-    else true end) and
+      .platform_ops.github_vmss_runners | object_or_empty | type == "object" and all(to_entries[];
+        (.key | test("^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$")) and (.value | valid_runner($defaults; $profiles)))) and
+    (. as $document | all((.platform_ops.github_vmss_runners // {})[];
+      .enabled != true or ($document.platform_ops.enabled == true and $document.platform_ops.logging.enabled == true and
+      $document.compute_gallery.enabled == true and
+      (.image_key as $key | (($document.image_definitions[$key] // $document.compute_gallery.images[$key]).enabled == true))))) and
     (.network | object_or_empty | type == "object" and (.hubs | regions) and (.spokes | regions)) and
     (.avd | object_or_empty | type == "object" and (.hostpools | regions) and (.appgroups | regions) and (.workspaces | regions)) and
     (.w365 | object_or_empty | type == "object" and (.provisioning_policies | regions)) and

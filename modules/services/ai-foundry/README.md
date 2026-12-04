@@ -29,8 +29,10 @@ module "ai_platform" {
   resource_group_name = azurerm_resource_group.ai.name
   location            = azurerm_resource_group.ai.location
 
-  private_endpoint_subnet_id = data.terraform_remote_state.network.outputs.subnet_ids["snet-shared-services"]
-  virtual_network_id         = data.terraform_remote_state.network.outputs.virtual_network_id
+  openai_private_endpoint_subnet_id = data.terraform_remote_state.network.outputs.subnet_ids["snet-shared-services"]
+  search_private_endpoint_subnet_id = data.terraform_remote_state.network.outputs.subnet_ids["snet-shared-services"]
+  openai_virtual_network_id         = data.terraform_remote_state.network.outputs.virtual_network_id
+  search_virtual_network_id         = data.terraform_remote_state.network.outputs.virtual_network_id
 
   tags = local.tags
 }
@@ -40,7 +42,8 @@ module "ai_platform" {
 
 See [variables.tf](./variables.tf): `name_prefix`, `resource_group_name`,
 `location`, `openai_sku_name`, `search_sku`,
-`private_endpoint_subnet_id`, `virtual_network_id`, `tags`.
+`openai_private_endpoint_subnet_id`, `search_private_endpoint_subnet_id`,
+`openai_virtual_network_id`, `search_virtual_network_id`, `tags`.
 
 ## Outputs
 

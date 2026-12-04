@@ -5,12 +5,13 @@ def subscription_id:
 def cost_tag: type == "string" and test("[^[:space:]]") and (contains("__") | not);
 def resource_name: type == "string" and test("^[a-zA-Z0-9_.()-]+$");
 
-add | . as $config | .platform_ops.github_vmss_runners as $runner |
+def topology($runner):
+. as $config |
 if $runner.enabled != true then {enabled:false}
 else
   require(.global.subscription_id | subscription_id; "Set the Platform Ops subscription ID") |
   require(.global.tags | all(.cost_center, .owner; cost_tag); "Set non-placeholder cost_center and owner tags") |
-  require(.platform_ops.subscription_budget.enabled == true and
+  require((if .platform_ops.subscription_budget != null then .platform_ops.subscription_budget.enabled else .global.platform_management.budgets.enabled end) == true and
     (.global.contacts.budget_alert_emails | type == "array" and length > 0 and
        all(.[]; type == "string" and test("^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$")));
     "Enable the Platform Ops subscription_budget with valid alert mailboxes") |
@@ -28,7 +29,7 @@ else
     (split(".")) as $p |
     (($config.network.spokes[$p[1]][$p[2]]) // {}) as $managed |
     (($config.network.external_runner_spokes[($p[:3] | join("."))]) // {}) as $external |
-    ($p[0] == "spokes" and $p[1] == $config.global.location and ($p | length) == 4) and
+    ($p[0] == "spokes" and ($p | length) == 4) and
     (if $external == {} then $managed.enabled == true and ($managed.subnets | has($p[3]))
     else $managed.enabled != true
       and ($external.resource_group_name | resource_name) and ($external.name | resource_name)
@@ -57,4 +58,8 @@ else
         then {resource:"Compute Gallery", target:$image, role:"Reader"} else empty end)
     ]
   }
-end
+end;
+add | . as $config |
+[(.platform_ops.github_vmss_runners // {} | to_entries[]) as $item |
+  $config | topology($item.value) | . + {instance: $item.key}] |
+{enabled: any(.[]; .enabled), pools: ., rbac_requirements: [.[].rbac_requirements[]?]}

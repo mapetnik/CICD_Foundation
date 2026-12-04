@@ -11,9 +11,12 @@ import sys
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "modules/services/github-runners/runtime"))
 
 from administration import authorize_destroy, execute_destroy, plan_digest
+from deployment_contract import runner_config_path
+from scope_values import load_scope
 from runner_lifecycle import DrainObservation, drain_confirmed
 
 SETTINGS = {
@@ -102,8 +105,14 @@ def main(plan):
     scope = os.environ["RUNNER_SCOPE"]
     if scope not in {"test", "prod"}:
         raise ValueError("Invalid runner environment")
-    config = ROOT / f"scopes/{scope}/services/runners/we/runner-01/runner.yaml"
+    config = runner_config_path(scope, root=ROOT, instance=os.environ.get("RUNNER_INSTANCE"))
     checked(["yq", "-e", ".platform_ops.github_vmss_runners.enabled == false", str(config)])
+    runners = load_scope(ROOT, scope, require_values=True, domain="services")["platform_ops"]["github_vmss_runners"]
+    for instance, runner in runners.items():
+        if instance != os.environ["RUNNER_INSTANCE"] and runner.get("enabled"):
+            app_id = runner.get("runtime_app_settings", {}).get("RUNNER_GITHUB_APP_ID")
+            if not app_id or str(app_id) == os.environ["RUNNER_GITHUB_APP_ID"]:
+                raise ValueError("Cannot park a webhook used by another enabled runner pool")
     signed_in = az("account", "show")
     if signed_in["user"]["name"].lower() != os.environ["ARM_CLIENT_ID"].lower():
         raise RuntimeError("Current Azure identity does not match the destroy OIDC client")
@@ -138,8 +147,9 @@ def main(plan):
     key = az("keyvault", "secret", "show", "--id", os.environ["RUNNER_DESTROY_APP_KEY_SECRET_ID"])["value"]
     installation = InstallationToken(os.environ["RUNNER_GITHUB_APP_ID"], os.environ["RUNNER_INSTALLATION_ID"], key)
     github = GithubRunnerAPI(os.environ["RUNNER_GITHUB_ORG"], os.environ["RUNNER_GITHUB_REPOSITORY"],
-                             os.environ["RUNNER_GROUP_ID"], installation)
-    terraform = ["terraform", f"-chdir={ROOT / 'stacks/platform'}"]
+                             os.environ["RUNNER_GROUP_ID"], installation,
+                             pool_label="pool-" + os.environ["RUNNER_INSTANCE"].replace("/", "-"))
+    terraform = ["terraform", f"-chdir={ROOT / 'stacks/services'}"]
 
     def group_absent():
         return checked(["az", "group", "exists", "--name", group.rsplit("/", 1)[1],

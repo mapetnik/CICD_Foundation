@@ -33,13 +33,18 @@ locals {
     for name in sort(concat(
       ["env.yaml"],
       tolist(fileset(local.environment_dir, "platform/**/*.yaml")),
-      tolist(fileset(local.environment_dir, "services/**/*.yaml"))
+      [for name in fileset(local.environment_dir, "services/**/*.yaml") : name if !startswith(name, "services/runners/")]
     )) :
     yamldecode(file("${local.environment_dir}/${name}")) if var.resolved_scope_json == null && var.config_path == null
   ], [for path in(var.resolved_scope_json == null ? var.config_path : null)[*] : yamldecode(file(path))], [for document in var.resolved_scope_json[*] : jsondecode(document)])
   config = merge(merge(local.fragments...), {
+    global = merge([for fragment in local.fragments : try(fragment.global, {})]...)
     platform_ops = merge(merge([for fragment in local.fragments : try(fragment.platform_ops, {})]...), {
       ai = merge([for fragment in local.fragments : try(fragment.platform_ops.ai, {})]...)
+      github_vmss_runners = merge({
+        for name in fileset(local.environment_dir, "services/runners/*/*/runner.yaml") :
+        join("/", slice(split("/", name), 2, 4)) => yamldecode(file("${local.environment_dir}/${name}")).platform_ops.github_vmss_runners if var.resolved_scope_json == null && var.config_path == null
+      }, merge([for fragment in local.fragments : try(fragment.platform_ops.github_vmss_runners, {})]...))
     })
     compute_gallery   = merge([for fragment in local.fragments : try(fragment.compute_gallery, {})]...)
     image_definitions = merge([for fragment in local.fragments : try(fragment.image_definitions, {})]...)
@@ -75,8 +80,8 @@ resource "terraform_data" "validate" {
       error_message = "The platform operations location must have a tenant region short code."
     }
     precondition {
-      condition     = !local.ai || (local.ai_subnet_id != null && local.ai_vnet_id != null)
-      error_message = "AI requires existing private endpoint subnet and virtual network IDs."
+      condition     = !local.ai || (local.ai_openai_subnet_id != null && local.ai_openai_vnet_id != null && local.ai_search_subnet_id != null && local.ai_search_vnet_id != null)
+      error_message = "AI requires existing private endpoint subnet and virtual network IDs for each service."
     }
   }
 }
@@ -98,8 +103,10 @@ module "ai" {
   location                          = local.location
   openai_sku_name                   = try(local.settings.ai.openai_sku_name, "S0")
   search_sku                        = try(local.settings.ai.search_sku, "basic")
-  private_endpoint_subnet_id        = local.ai_subnet_id
-  virtual_network_id                = local.ai_vnet_id
+  openai_private_endpoint_subnet_id = local.ai_openai_subnet_id
+  search_private_endpoint_subnet_id = local.ai_search_subnet_id
+  openai_virtual_network_id         = local.ai_openai_vnet_id
+  search_virtual_network_id         = local.ai_search_vnet_id
   central_dns_zone_ids              = local.ai_central_dns
   custom_subdomain_name             = try(local.settings.ai.custom_subdomain_name, null)
   search_enabled                    = try(local.settings.ai.search_enabled, true)

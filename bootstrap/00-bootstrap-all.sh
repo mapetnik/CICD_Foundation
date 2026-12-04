@@ -375,6 +375,19 @@ for target in "${identity_targets[@]}"; do
       echo "Ambiguous State role assignment." >&2; exit 1
     fi
   done
+  admin_client=$(gh variable get RUNNER_ADMIN_CLIENT_ID --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "${target}-runner-admin" 2>/dev/null || true)
+  if [[ -n "$admin_client" ]]; then
+    [[ "$admin_client" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] || { echo "Invalid runner administration client ID." >&2; exit 1; }
+    admin_principal=$(az ad sp show --id "$admin_client" --query id -o tsv --only-show-errors)
+    [[ "$admin_principal" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] || { echo "Invalid runner administration principal ID." >&2; exit 1; }
+    assignments=$(az role assignment list --subscription "$subscription" --assignee "$admin_principal" --role "Storage Blob Data Reader" --scope "$container_scope" --output json --only-show-errors)
+    count=$(jq -er --arg scope "$container_scope" --arg principal "$admin_principal" '[.[] | select((.scope | ascii_downcase) == ($scope | ascii_downcase) and (.principalId | ascii_downcase) == ($principal | ascii_downcase) and .roleDefinitionName == "Storage Blob Data Reader" and (.condition == null or .condition == ""))] | length' <<<"$assignments")
+    if [[ "$count" == 0 ]]; then
+      az role assignment create --subscription "$subscription" --assignee-object-id "$admin_principal" --assignee-principal-type ServicePrincipal --role "Storage Blob Data Reader" --scope "$container_scope" --only-show-errors --output none
+    elif [[ "$count" != 1 ]]; then
+      echo "Ambiguous runner administration State reader assignment." >&2; exit 1
+    fi
+  fi
 done
 
 REVIEWER_ARGS=()

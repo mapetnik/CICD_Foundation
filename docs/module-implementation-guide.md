@@ -1,6 +1,6 @@
 # Module implementation guide
 
-Use the numbered root paths for CI discovery and preserve the established backend keys. Platform Ops loads `platform/`, `services/shared-images/`, `platform/compute-vms/`, and `platform/ai-services/`. [Foundation root and state mapping](deployment-guide.md#foundation-deployment-order)
+Use the numbered root paths for CI discovery and preserve the established backend keys. Platform Ops loads `platform/`, `services/shared-images/`, `services/compute/`, and `services/ai-services/`. [Foundation root and state mapping](deployment-guide.md#foundation-deployment-order)
 
 ## Shared domain stacks
 

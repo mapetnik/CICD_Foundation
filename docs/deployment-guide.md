@@ -15,7 +15,7 @@ Engineers configure the platform through pull requests to `scopes/tenant/**/*.ya
 | `scopes/<env>/network/` | Hubs, spokes, egress profiles, route tables, appliances, and gateways |
 | `scopes/<env>/platform/` | GitHub runners, logging, monitoring, policy, Defender, and Sentinel |
 | `scopes/<env>/services/shared-images/` | Shared Compute Gallery image catalog |
-| `scopes/<env>/platform/compute-vms/` | Domain controllers and management hosts |
+| `scopes/<env>/services/compute/` | Domain controllers and management hosts |
 | `scopes/<env>/platform/ai-services/` | Private OpenAI, model deployments, and Search |
 | `scopes/<env>/avd/` | Host pools, application groups, workspaces, and registration-token expiration |
 | `scopes/<env>/w365/` | Cloud PC provisioning policies |
@@ -33,7 +33,7 @@ Run bootstrap in order. The bootstrap scripts prepare shared prerequisites for t
 | `01-setup-azure-backend.sh` | `stacks/identity` | `tenant/identity/` | `identity` |
 | `02-setup-github-oidc.sh` | `stacks/endpoint` | `tenant/endpoint/` | `endpoint` |
 | `03-setup-github-repo.sh` | `stacks/network` | `{test,prod}/network/` | `network` |
-| `04-setup-runner-rbac.sh` for the optional runner pool | `stacks/platform` | `platform/`, `services/shared-images/`, `platform/compute-vms/`, and `platform/ai-services/` | `platform-ops` |
+| `04-setup-runner-rbac.sh` for the optional runner pool | `stacks/platform` | `platform/`, `services/shared-images/`, `services/compute/`, and `services/ai-services/` | `platform-ops` |
 | Shared bootstrap prerequisites | `stacks/avd` | `{test,prod}/avd/` | `avd` |
 | Shared bootstrap prerequisites | `stacks/w365` | `{test,prod}/w365/` | `w365` |
 
@@ -244,7 +244,7 @@ Resolve the emergency account UPN placeholders and review the enabled tenant sta
 
 ## C. Roll out in three waves
 
-For cost alerts before workload testing, set the budget alert mailbox in the scope values file and set `global.platform_management.budgets.enabled: true` in the environment's `00-global.yaml`. Plan and apply **platform-ops** before enabling AVD or W365. The budget can run independently of the optional platform add-ons. An existing deployment identity needs the updated budget permissions from the custom role.
+For cost alerts before workload testing, set the budget alert mailbox in the scope values file and set `global.platform_management.budgets.enabled: true` in the environment's `platform/budgets.yaml`. Plan and apply **platform-ops** before enabling AVD or W365. The budget can run independently of the optional platform add-ons. An existing deployment identity needs the updated budget permissions from the custom role.
 
 The default subscription budget is 500 monthly with actual-spend email alerts at 80% and 100%. Azure uses the subscription billing currency, so the default is EUR 500 on a euro-billed subscription. Budgets send notifications and Azure continues running resources after thresholds are reached. Review eligibility and cost visibility for the subscription before rollout. [Microsoft Cost Management budgets](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets).
 
@@ -534,9 +534,9 @@ Test West Europe uses `10.10.2.0/24` for `spoke-1` and `10.10.4.0/24` for the ex
 ## Production Gallery ownership
 
 Platform Ops creates the production Gallery in three tiers. The container is in
-`services/shared-images/00-compute-gallery.yaml`. Windows AVD definitions are in
-`definitions/01-win11-avd.yaml`, and the Linux runner definition is in
-`definitions/02-github-runner-ubuntu.yaml`. The image definition keys and
+`services/shared-images/compute-gallery.yaml`. Windows AVD definitions are in
+`definitions/win11-avd.yaml`, and the Linux runner definition is in
+`definitions/github-runner-ubuntu.yaml`. The image definition keys and
 version keys are stable. Set the Gallery and selected definition to enabled
 before publishing a version with a captured managed image ID and replica
 regions. The runner stays dormant until its pinned version has been published.

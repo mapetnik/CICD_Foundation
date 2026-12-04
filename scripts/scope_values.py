@@ -10,7 +10,7 @@ import subprocess
 
 import yaml
 
-from environment_config import DuplicateYamlKey, EnvironmentLoader, merge_document, record_sources
+from environment_config import DuplicateYamlKey, EnvironmentLoader, merge, merge_document, record_sources
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -124,7 +124,7 @@ def interpolate(document, values, scope, values_path, sources, *, test_preparati
         if test_preparation and path == ("stacks", "tenant_identity_sec", "break_glass_accounts"):
             active = False
         if isinstance(node, dict):
-            if path == ("platform_ops", "github_vmss_runners"):
+            if len(path) == 3 and path[:2] == ("platform_ops", "github_vmss_runners"):
                 active, disabled = False, False
             enabled = visit(node.get("enabled"), (*path, "enabled"), active, disabled)
             if "enabled" in node and type(enabled) is not bool:
@@ -216,14 +216,20 @@ def _load_scope_files(paths, sources):
     document = {}
     for path in paths:
         with path.open(encoding="ascii") as stream:
-            fragment = merge_document(document, stream, path)
+            if len(path.parts) >= 4 and path.name == "runner.yaml" and path.parts[-4] == "runners":
+                original = yaml.load(stream, Loader=EnvironmentLoader)
+                runner = original["platform_ops"]["github_vmss_runners"]
+                fragment = {"platform_ops": {"github_vmss_runners": {f"{path.parts[-3]}/{path.parts[-2]}": runner}}}
+                merge(document, fragment, path)
+            else:
+                fragment = merge_document(document, stream, path)
         record_sources(fragment, path, sources)
     return document
 
 
 def load_scope(root, scope, values_file=None, require_values=False, *, domain=None, paths=(), test_preparation=False):
     from deployment_contract import environment_registry
-    registry = environment_registry()
+    registry = environment_registry(root / "scopes" / "registry.yml")
     environment = None
     if scope != "tenant":
         environment = registry["scopes"].get(scope)
@@ -245,7 +251,14 @@ def load_scope(root, scope, values_file=None, require_values=False, *, domain=No
         raise ValueError("Workload scope requires a workload target domain")
     else:
         permitted = registry["permitted_empty_branches"].get(scope, {}).get(domain, ())
-        configured_paths = (root / "scopes" / "global.yaml", scope_path / "env.yaml", *_domain_files(scope_path, domain, permitted))
+        shared_paths = []
+        if scope != "tenant" and domain == "services":
+            shared_paths.extend((scope_path / "platform" / "platform.yaml", scope_path / "platform" / "budgets.yaml"))
+        if scope != "tenant" and domain in {"platform", "avd"}:
+            shared_images = scope_path / "services" / "shared-images"
+            if shared_images.is_dir():
+                shared_paths.extend(_domain_files(scope_path / "services", "shared-images"))
+        configured_paths = (root / "scopes" / "global.yaml", scope_path / "env.yaml", *shared_paths, *_domain_files(scope_path, domain, permitted))
         document = _load_scope_files(configured_paths, sources)
     settings = document.get("global")
     if not isinstance(settings, dict) or settings.get("environment") != configuration_scope:

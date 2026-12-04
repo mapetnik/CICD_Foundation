@@ -49,13 +49,23 @@ variable "search_log_analytics_workspace_id" {
   default = null
 }
 
-variable "private_endpoint_subnet_id" {
-  description = "Subnet ID the private endpoints are placed in (typically the hub's shared-services subnet)."
+variable "openai_private_endpoint_subnet_id" {
+  description = "Subnet ID for the Azure OpenAI private endpoint."
   type        = string
 }
 
-variable "virtual_network_id" {
-  description = "VNet ID the private DNS zones are linked to, so private endpoint names resolve correctly from within that network."
+variable "search_private_endpoint_subnet_id" {
+  description = "Subnet ID for the Azure AI Search private endpoint."
+  type        = string
+}
+
+variable "openai_virtual_network_id" {
+  description = "VNet ID for the Azure OpenAI private DNS link."
+  type        = string
+}
+
+variable "search_virtual_network_id" {
+  description = "VNet ID for the Azure AI Search private DNS link."
   type        = string
 }
 

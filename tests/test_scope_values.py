@@ -18,6 +18,22 @@ from scope_values import SCOPES, inventory, load_scope, load_values, security_ga
 
 
 class ScopeValuesTest(unittest.TestCase):
+    def test_runner_files_resolve_as_independent_instances(self):
+        from scope_values import _load_scope_files
+        with TemporaryDirectory() as folder:
+            base = Path(folder) / "runners"
+            paths = [base / region / instance / "runner.yaml" for region, instance in
+                     (("we", "runner-01"), ("ne", "runner-02"))]
+            for path, enabled in zip(paths, (True, False), strict=True):
+                path.parent.mkdir(parents=True)
+                path.write_text(yaml.safe_dump({"platform_ops": {"github_vmss_runners": {
+                    "enabled": enabled, "max_instances": 3 if enabled else 7}}}), encoding="ascii")
+            config = _load_scope_files(paths, {})
+            runners = config["platform_ops"]["github_vmss_runners"]
+            self.assertEqual(set(runners), {"we/runner-01", "ne/runner-02"})
+            self.assertEqual(runners["we/runner-01"]["max_instances"], 3)
+            self.assertEqual(runners["ne/runner-02"]["max_instances"], 7)
+
     def test_dependency_order_rejects_cycles_and_unknown_domains(self):
         from deployment_contract import deployment_order, environment_registry
         graph = environment_registry()["dependencies"]

@@ -17,14 +17,15 @@ class RunnerRoutingTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         (self.root / "scripts").mkdir()
-        shutil.copy(ROOT / "scripts/environment_config.py", self.root / "scripts")
-        shutil.copy(ROOT / "scripts/verify-live-readiness.sh", self.root / "scripts")
+        for name in ("environment_config.py", "scope_values.py", "deployment_contract.py", "resolve-domain-runners.sh", "verify-live-readiness.sh"):
+            shutil.copy(ROOT / "scripts" / name, self.root / "scripts")
+        shutil.copytree(ROOT / "scopes", self.root / "scopes")
         for scope in ("test", "prod"):
-            (self.root / "scopes" / scope / "services/runners/we/runner-01").mkdir(parents=True)
+            (self.root / "scopes" / scope / "services/runners/we/runner-01").mkdir(parents=True, exist_ok=True)
 
     def config(self, scope, enabled, suspended):
         (self.root / "scopes" / scope / "services/runners/we/runner-01/runner.yaml").write_text(
-            "platform_ops:\n  enabled: false\n  github_vmss_runners:\n"
+            "platform_ops:\n  github_vmss_runners:\n"
             f"    enabled: {str(enabled).lower()}\n"
             f"    suspend_compute: {str(suspended).lower()}\n"
             f"    image_version: __{scope.upper()}_RUNNER_IMAGE_VERSION__\n",
@@ -36,20 +37,37 @@ class RunnerRoutingTest(unittest.TestCase):
         self.config("prod", True, True)
         result = subprocess.run(
             [BASH, "-c", 'yq() { python scripts/environment_config.py "$3"; }; export -f yq; bash "$1"',
-             "runner-test", str(ROOT / "scripts/resolve-domain-runners.sh")],
+             "runner-test", str(self.root / "scripts/resolve-domain-runners.sh")],
             cwd=self.root, text=True, capture_output=True, check=True,
         )
         self.assertEqual(json.loads(result.stdout), {
             "tenant": "ubuntu-latest",
-            "prod": "ubuntu-latest",
-            "test": {"group": "cicd-foundation-test", "labels": ["self-hosted", "linux", "azure-private"]},
+            "prod": {"we/runner-01": "ubuntu-latest"},
+            "test": {"we/runner-01": {"group": "cicd-foundation-test", "labels": ["self-hosted", "linux", "azure-private", "pool-we-runner-01"]}},
         })
 
+    def test_resolver_discovers_multiple_regions_and_runners(self):
+        self.config("test", True, False)
+        self.config("prod", False, False)
+        old = self.root / "scopes/test/services/runners/we/runner-01/runner.yaml"
+        new = self.root / "scopes/test/services/runners/ne/runner-02/runner.yaml"
+        new.parent.mkdir(parents=True)
+        old.rename(new)
+        old.parent.rmdir()
+        old.parent.parent.rmdir()
+        command = [BASH, "-c", 'yq() { python scripts/environment_config.py "$3"; }; export -f yq; bash "$1"',
+                   "runner-test", str(self.root / "scripts/resolve-domain-runners.sh")]
+        result = subprocess.run(command, cwd=self.root, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["test"]["ne/runner-02"]["labels"][-1], "pool-ne-runner-02")
+        old.parent.mkdir(parents=True)
+        shutil.copyfile(new, old)
+        result = subprocess.run(command, cwd=self.root, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(set(json.loads(result.stdout)["test"]), {"ne/runner-02", "we/runner-01"})
+
     def test_readiness_checks_runner_placeholders_only_when_enabled(self):
-        (self.root / "scopes/tenant").mkdir()
-        (self.root / "scopes/tenant/env.yaml").write_text("tenant: {}\n", encoding="ascii")
-        (self.root / "scopes/global.yaml").write_text("global: {}\n")
-        (self.root / "scopes/test/env.yaml").write_text("global: {}\n")
+        (self.root / "scopes/tenant").mkdir(exist_ok=True)
         command = """
 az() { echo '{"azure-cli":"2.30.0"}'; }
 terraform() { echo '{"terraform_version":"1.9.5"}'; }
@@ -63,7 +81,7 @@ source ./scripts/verify-live-readiness.sh test
                 self.assertEqual("__TEST_RUNNER_IMAGE_VERSION__" in result.stderr, enabled)
 
     def test_enabled_runner_requires_budget_cost_tags_and_cross_subscription_dns_roles(self):
-        (self.root / "scopes/tenant").mkdir()
+        (self.root / "scopes/tenant").mkdir(exist_ok=True)
         (self.root / "scopes/tenant/env.yaml").write_text("tenant: {}\n", encoding="ascii")
         (self.root / "scopes/global.yaml").write_text("global: {}\n")
         subscription = "11111111-1111-1111-1111-111111111111"

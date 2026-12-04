@@ -1,0 +1,40 @@
+w365:
+  user_settings_policies:
+    westeurope:
+      usersetting-privileged:
+        assignment_group_ids: []
+        display_name: Prod westeurope Privileged User Settings
+        enabled: false
+        exclusion_group_ids: []
+        local_admin_enabled: true
+        persona: privileged
+        restore_point_frequency_hours: 6
+        self_service_enabled: true
+      usersetting-standard:
+        assignment_group_ids: []
+        display_name: Prod westeurope Standard User Settings
+        enabled: false
+        exclusion_group_ids: []
+        local_admin_enabled: false
+        persona: standard
+        restore_point_frequency_hours: 12
+        self_service_enabled: true
+    northeurope:
+      usersetting-privileged:
+        assignment_group_ids: []
+        display_name: Prod northeurope Privileged User Settings
+        enabled: false
+        exclusion_group_ids: []
+        local_admin_enabled: true
+        persona: privileged
+        restore_point_frequency_hours: 6
+        self_service_enabled: true
+      usersetting-standard:
+        assignment_group_ids: []
+        display_name: Prod northeurope Standard User Settings
+        enabled: false
+        exclusion_group_ids: []
+        local_admin_enabled: false
+        persona: standard
+        restore_point_frequency_hours: 12
+        self_service_enabled: true

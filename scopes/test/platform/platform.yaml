@@ -1,0 +1,2 @@
+platform_ops:
+  enabled: false # Resource switch | Options: false, true

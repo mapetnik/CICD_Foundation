@@ -185,6 +185,41 @@ def stack_for_domain(domain):
         raise ValueError("Unknown workload domain") from None
 
 
+def runner_config_paths(scope, *, root=None):
+    """Discover runner files by their region and instance directory names."""
+    entry = environment_registry()["scopes"].get(scope)
+    if not entry or not entry["enabled"]:
+        raise ValueError("Unknown or disabled environment")
+    base = Path(root) if root is not None else Path.cwd()
+    directory = base / "scopes" / entry["configuration_scope"] / "services" / "runners"
+    if directory.is_symlink() or not directory.is_dir():
+        raise ValueError("Missing runner configuration directory")
+    paths = sorted(directory.rglob("*"))
+    if any(path.is_symlink() for path in paths):
+        raise ValueError("Runner configuration cannot contain symbolic links")
+    candidates = {}
+    for path in paths:
+        if not path.is_file() or path.name != "runner.yaml":
+            continue
+        parts = path.relative_to(directory).parts
+        if len(parts) != 3 or not all(re.fullmatch(r"[a-z0-9][a-z0-9-]*", part) for part in parts[:2]):
+            raise ValueError("Invalid runner configuration path")
+        candidates[f"{parts[0]}/{parts[1]}"] = path
+    return candidates
+
+
+def runner_config_path(scope, *, root=None, instance=None):
+    """Select a runner explicitly when more than one exists."""
+    candidates = runner_config_paths(scope, root=root)
+    if instance is not None:
+        if instance not in candidates:
+            raise ValueError("Unknown runner instance")
+        return candidates[instance]
+    if len(candidates) != 1:
+        raise ValueError("Select a runner instance")
+    return next(iter(candidates.values()))
+
+
 def storage_scope(scope):
     if scope == "tenant":
         return environment_registry()["tenant_backend"]
@@ -221,6 +256,9 @@ def main():
     domain_stack.add_argument("domain", choices=DOMAIN_STACKS)
     backend_scope = commands.add_parser("storage-scope")
     backend_scope.add_argument("scope")
+    runner_config = commands.add_parser("runner-config")
+    runner_config.add_argument("scope")
+    runner_config.add_argument("instance", nargs="?")
     execute = commands.add_parser("terraform")
     execute.add_argument("args", nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -251,6 +289,9 @@ def main():
             return 0
         if args.command == "storage-scope":
             print(storage_scope(args.scope))
+            return 0
+        if args.command == "runner-config":
+            print(runner_config_path(args.scope, instance=args.instance).relative_to(Path.cwd()).as_posix())
             return 0
         if args.command == "binding":
             storage_scope, key = binding(args.scope, args.stack)

@@ -15,13 +15,16 @@ TARGETS = {"initialize": "configured-initial", "drain": "draining", "suspend": "
 
 def event(env, phase, outcome, plan_hash):
     action, scope = env["RUNNER_ACTION"], env["RUNNER_SCOPE"]
+    instance = env.get("RUNNER_INSTANCE", "")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*", instance):
+        raise ValueError("Invalid runner instance")
     if scope not in {"test", "prod"} or (plan_hash and not re.fullmatch("[a-f0-9]{64}", plan_hash)):
         raise ValueError("Invalid audit scope or saved-plan hash")
-    run = f"{env['GITHUB_REPOSITORY']}:{env['GITHUB_RUN_ID']}:{env['GITHUB_RUN_ATTEMPT']}:{action}:{scope}:{phase}"
+    run = f"{env['GITHUB_REPOSITORY']}:{env['GITHUB_RUN_ID']}:{env['GITHUB_RUN_ATTEMPT']}:{action}:{scope}:{instance}:{phase}"
     return {
         "EventId": sha256(run.encode()).hexdigest(), "TimeGenerated": datetime.now(timezone.utc).isoformat(),
         "Actor": env["GITHUB_ACTOR"], "TriggeringActor": env.get("GITHUB_TRIGGERING_ACTOR", env["GITHUB_ACTOR"]),
-        "Environment": env["RUNNER_AUDIT_ENVIRONMENT"], "Scope": scope,
+        "Environment": env["RUNNER_AUDIT_ENVIRONMENT"], "Scope": scope, "Instance": instance,
         "Action": action, "TargetState": env.get("RUNNER_AUDIT_TARGET", TARGETS[action]),
         "PlanHash": plan_hash, "Phase": phase, "Outcome": outcome, "WorkflowRun": run,
     }

@@ -22,10 +22,10 @@ permitted_empty_branches:
   tenant: {}
   test:
     network: [spokes/app-workloads-avd, spokes/identity-shared-services]
-    services: [compute-vms/domain-controllers, compute-vms/management-hosts]
+    services: [compute/domain-controllers, compute/management-hosts]
   prod:
     network: [spokes/app-workloads-avd, spokes/identity-shared-services]
-    services: [compute-vms/domain-controllers, compute-vms/management-hosts]
+    services: [compute/domain-controllers, compute/management-hosts]
 bindings:
   tenant:
     identity: 00-tenant-identity-sec.tfstate

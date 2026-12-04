@@ -22,7 +22,7 @@ RUNNER_TYPES = ROOT_RUNNER_TYPES | {
 
 def runner_address(address):
     return (
-        address.startswith(("module.github_vmss_runners[0].", "module.github_vmss_runners."))
+        address.startswith(("module.github_vmss_runners[", "module.github_vmss_runners."))
         or any(address.startswith(f"{kind}.github_runners[") for kind in ROOT_RUNNER_TYPES)
     )
 
@@ -71,7 +71,7 @@ def dedicated_destroy(plan, group_id):
         raise ValueError("Plan must contain the dedicated group, lock and VMSS deletes")
     for key, change in plan.get("output_changes", {}).items():
         if change["actions"] != ["no-op"] and key not in {
-            "github_runner_function_principal_ids", "github_runner_deployment_targets",
+            "github_runner_function_principal_ids", "github_runner_deployment_targets", "github_runner_control_pools",
         }:
             raise ValueError(f"Unrelated Terraform output change: {key}")
     return identifiers

@@ -89,7 +89,7 @@ class RunnerInitializeTest(unittest.TestCase):
             with self.subTest(blocked=blocked):
                 run = subprocess.run(
                     [os.environ.get("BASH", "bash"), "-c", command], cwd=ROOT,
-                    env={**os.environ, "RUNNER_SCOPE": "test", "BLOCK_STEP": f"scripts/{blocked}.sh"},
+                    env={**os.environ, "RUNNER_SCOPE": "test", "RUNNER_INSTANCE": "we/runner-01", "BLOCK_STEP": f"scripts/{blocked}.sh"},
                     text=True, capture_output=True, check=False,
                 )
                 self.assertEqual(run.returncode, 1, run.stderr)

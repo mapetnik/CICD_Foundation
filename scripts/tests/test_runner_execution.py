@@ -17,6 +17,28 @@ from runner_lifecycle import Instance, Registration, delete_instance, receive_we
 
 
 class RunnerExecutionTest(unittest.TestCase):
+    def test_pool_label_isolates_scaling_and_suspension(self):
+        stores = [Mock(), Mock()]
+        azures = [Mock(), Mock()]
+        for store, azure in zip(stores, azures, strict=True):
+            store.get_pool.return_value = PoolState(generation=1)
+            store.pool_lease.return_value = nullcontext(Mock())
+            store.jobs.return_value = [{"job_id": 3, "status": "queued", "runner_id": 0}]
+            store.list_registrations.return_value = []
+            azure.snapshot.return_value = (0, set())
+        clients = [Mock(), Mock()]
+        for client, label in zip(clients, ("pool-we-runner-01", "pool-ne-runner-02"), strict=True):
+            client.pool_label = label
+            client.get_job.return_value = {"id": 3, "status": "queued", "labels": ["self-hosted", "linux", "azure-private", "pool-we-runner-01"]}
+        scale_from_jobs(stores[0], azures[0], clients[0], 5)
+        scale_from_jobs(stores[1], azures[1], clients[1], 5)
+        azures[0].scale_out.assert_called_once_with(1)
+        azures[1].scale_out.assert_not_called()
+        stores[0].get_pool.return_value = PoolState(state="drained", generation=2, suspension_requested=True)
+        azures[0].reset_mock()
+        scale_from_jobs(stores[0], azures[0], clients[0], 5)
+        azures[0].scale_out.assert_not_called()
+
     def test_webhook_to_scale_jit_and_log_gated_cleanup(self):
         store, github, azure, queue = Mock(), Mock(), Mock(), Mock()
         store.get_pool.return_value = PoolState(generation=1)

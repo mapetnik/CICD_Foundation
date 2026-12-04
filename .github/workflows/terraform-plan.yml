@@ -38,12 +38,35 @@ concurrency:
   queue: ${{ inputs.state_writer_queue }}
 
 jobs:
+  runner:
+    runs-on: ubuntu-latest
+    outputs:
+      target: ${{ steps.select.outputs.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/ci-requirements.txt
+      - id: select
+        env:
+          SCOPE: ${{ inputs.scope }}
+          STACK: ${{ inputs.stack }}
+        run: |
+          if [[ "$STACK" != avd && "$STACK" != w365 ]]; then
+            echo 'target="ubuntu-latest"' >> "$GITHUB_OUTPUT"
+          else
+            pools=$(bash scripts/resolve-domain-runners.sh)
+            target=$(jq -cer --arg scope "$SCOPE" '.[$scope] | to_entries | sort_by(.key) | map(select(.value != "ubuntu-latest")) | .[0].value // error("No active private runner pool")' <<<"$pools")
+            echo "target=$target" >> "$GITHUB_OUTPUT"
+          fi
   execute:
+    needs: runner
     if: >-
       github.run_attempt == 1 && github.event_name != 'pull_request' &&
       github.event_name != 'pull_request_target' && github.ref_protected && github.ref == 'refs/heads/main'
     environment: ${{ inputs.github_environment }}
-    runs-on: ${{ contains(fromJSON('["avd","w365"]'), inputs.stack) && fromJSON(format('{{"group":"cicd-foundation-{0}","labels":["self-hosted","linux","github_vmss_runners"]}}', inputs.scope)) || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runner.outputs.target) }}
     permissions:
       contents: read
       actions: read

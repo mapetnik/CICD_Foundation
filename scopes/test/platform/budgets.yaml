@@ -1,0 +1,6 @@
+global:
+  platform_management:
+    budgets:
+      enabled: false # Resource switch | Options: false, true
+      amount: 500 # Budget amount | Options: positive amount in billing currency
+      thresholds: [80, 100] # Budget alert thresholds | Options: unique percentages

@@ -13,7 +13,8 @@ trap 'rm -f -- "$RUNNER_AUDIT_PLAN_FILE"; rmdir -- "$directory"' EXIT
 python -m pip install -r modules/services/github-runners/runtime/requirements.txt >/dev/null
 if [[ "$RUNNER_ACTION" == initialize ]]; then
   export RUNNER_AUDIT_TARGET
-  suspend=$(yq -r '.platform_ops.github_vmss_runners.suspend_compute' "scopes/$RUNNER_SCOPE/services/runners/we/runner-01/runner.yaml")
+  runner_config=$(python scripts/deployment_contract.py runner-config "$RUNNER_SCOPE" "${RUNNER_INSTANCE:?Select a runner instance}")
+  suspend=$(yq -r '.platform_ops.github_vmss_runners.suspend_compute' "$runner_config")
   RUNNER_AUDIT_TARGET=active
   if [[ $suspend == true ]]; then RUNNER_AUDIT_TARGET=suspended; fi
 fi

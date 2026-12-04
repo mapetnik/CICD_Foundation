@@ -39,6 +39,26 @@ mock_provider "azurerm" {
   }
 }
 
+run "discovers_independent_runner_instances" {
+  command = plan
+  variables {
+    environment = "test"
+    resolved_scope_json = jsonencode(merge(yamldecode(file("../../tests/fixtures/platform-runners-disabled.yaml")), {
+      platform_ops = merge(yamldecode(file("../../tests/fixtures/platform-runners-disabled.yaml")).platform_ops, {
+        enabled = false
+        github_vmss_runners = {
+          "we/runner-01" = { enabled = false, max_instances = 2 }
+          "ne/runner-02" = { enabled = false, max_instances = 4 }
+        }
+      })
+    }))
+  }
+  assert {
+    condition = local.settings.github_vmss_runners["we/runner-01"].max_instances == 2 && local.settings.github_vmss_runners["ne/runner-02"].max_instances == 4 && length(module.github_vmss_runners) == 0
+    error_message = "Runner configurations must remain independent by region and instance."
+  }
+}
+
 run "disabled_runner_has_no_resources" {
   command = plan
   variables {

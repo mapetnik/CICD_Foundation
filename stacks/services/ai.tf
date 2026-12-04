@@ -1,21 +1,30 @@
 locals {
-  ai_settings           = try(local.settings.ai, {})
-  ai_subnet_reference   = try(local.ai_settings.private_endpoint_subnet_ref, null)
-  ai_uses_network_state = local.ai_subnet_reference != null
-  ai_parts              = split(".", coalesce(local.ai_subnet_reference, "unset"))
-  ai_network_key        = try("spokes.${local.location}.${local.ai_parts[0]}", null)
+  ai_settings = try(local.settings.ai, {})
+  # Endpoint placement belongs to the service instance configuration.  The
+  # legacy common reference remains a compatible fallback for resolved input.
+  ai_openai_subnet_reference = try(local.ai_settings.openai_private_endpoint_subnet_ref, local.ai_settings.private_endpoint_subnet_ref, null)
+  ai_search_subnet_reference = try(local.ai_settings.search_private_endpoint_subnet_ref, local.ai_settings.private_endpoint_subnet_ref, null)
+  ai_openai_uses_network_state = local.ai_openai_subnet_reference != null
+  ai_search_uses_network_state = local.ai_search_subnet_reference != null
+  ai_openai_parts = split(".", coalesce(local.ai_openai_subnet_reference, "unset"))
+  ai_search_parts = split(".", coalesce(local.ai_search_subnet_reference, "unset"))
+  ai_openai_network_key = try("spokes.${local.location}.${local.ai_openai_parts[0]}", null)
+  ai_search_network_key = try("spokes.${local.location}.${local.ai_search_parts[0]}", null)
   ai_networks = try(merge(
     try(data.terraform_remote_state.runner_network[0].outputs.external_runner_spokes, {}),
     data.terraform_remote_state.runner_network[0].outputs.networks
   ), {})
-  ai_network   = try(local.ai_networks[local.ai_network_key], null)
-  ai_subnet_id = local.ai_uses_network_state ? try(local.ai_network.subnet_ids[local.ai_parts[1]], null) : try(local.ai_settings.private_endpoint_subnet_id, null)
+  ai_openai_network = try(local.ai_networks[local.ai_openai_network_key], null)
+  ai_search_network = try(local.ai_networks[local.ai_search_network_key], null)
+  ai_openai_subnet_id = local.ai_openai_uses_network_state ? try(local.ai_openai_network.subnet_ids[local.ai_openai_parts[1]], null) : try(local.ai_settings.openai_private_endpoint_subnet_id, local.ai_settings.private_endpoint_subnet_id, null)
+  ai_search_subnet_id = local.ai_search_uses_network_state ? try(local.ai_search_network.subnet_ids[local.ai_search_parts[1]], null) : try(local.ai_settings.search_private_endpoint_subnet_id, local.ai_settings.private_endpoint_subnet_id, null)
   ai_dns       = try(data.terraform_remote_state.runner_network[0].outputs.central_private_dns_zone_ids, {})
   ai_central_dns = contains(keys(local.ai_dns), "privatelink.openai.azure.com") ? {
     openai = local.ai_dns["privatelink.openai.azure.com"]
     search = try(local.ai_dns["privatelink.search.windows.net"], null)
   } : null
-  ai_vnet_id = local.ai_uses_network_state ? try(local.ai_network.virtual_network_id, null) : try(local.ai_settings.virtual_network_id, null)
+  ai_openai_vnet_id = local.ai_openai_uses_network_state ? try(local.ai_openai_network.virtual_network_id, null) : try(local.ai_settings.virtual_network_id, null)
+  ai_search_vnet_id = local.ai_search_uses_network_state ? try(local.ai_search_network.virtual_network_id, null) : try(local.ai_settings.virtual_network_id, null)
 }
 
 resource "terraform_data" "ai_guard" {
@@ -36,8 +45,8 @@ resource "terraform_data" "ai_guard" {
       error_message = "Enterprise AI requires private network access and Microsoft Entra authentication."
     }
     precondition {
-      condition     = !local.ai_uses_network_state || length(local.ai_parts) == 2
-      error_message = "Set the AI endpoint subnet reference to spoke.subnet in the primary region."
+      condition     = (!local.ai_openai_uses_network_state || length(local.ai_openai_parts) == 2) && (!local.ai_search_uses_network_state || length(local.ai_search_parts) == 2)
+      error_message = "Set each AI endpoint subnet reference to spoke.subnet in the primary region."
     }
     precondition {
       condition = try(local.ai_settings.rbac_assignments.role, "Cognitive Services OpenAI User") == "Cognitive Services OpenAI User" && alltrue([

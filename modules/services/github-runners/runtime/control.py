@@ -63,7 +63,10 @@ def scale_from_jobs(store, azure, github, limit, queue_timeout=None):
             if row["status"] in {"queued", "in_progress"}:
                 job = github.get_job(row["job_id"])
                 store.apply_job(job)
-                if job["status"] == "queued" and {"self-hosted", "linux", "azure-private"} <= set(job.get("labels", [])):
+                required = {"self-hosted", "linux", "azure-private"}
+                if isinstance(github.pool_label, str) and github.pool_label:
+                    required.add(github.pool_label)
+                if job["status"] == "queued" and required <= set(job.get("labels", [])):
                     queued += 1
                     if queue_timeout is not None and queued_minutes(job, now, row.get("queued_at")) >= queue_timeout:
                         overdue += 1

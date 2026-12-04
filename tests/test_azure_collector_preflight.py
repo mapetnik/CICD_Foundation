@@ -20,6 +20,24 @@ class CollectorPreflightTest(unittest.TestCase):
     def setUpClass(cls):
         cls.approved = preflight.inventory()["targets"]
 
+    def test_candidate_is_consistent_but_not_approved(self):
+        self.assertEqual(preflight.inspect_candidate(), self.approved)
+        with self.assertRaisesRegex(ValueError, "manifest differs"):
+            preflight.approved_manifest()
+
+    def test_candidate_tampering_is_rejected(self):
+        manifest_path = preflight.ROOT / preflight.EVIDENCE / "azure-collection-manifest.json"
+        inventory_path = preflight.ROOT / preflight.EVIDENCE / "state-target-inventory.json"
+        manifest = preflight.json_file(manifest_path)
+        baseline = preflight.json_file(inventory_path)
+        for field in ("manifest", "inventory"):
+            altered_manifest = json.loads(json.dumps(manifest))
+            altered_baseline = json.loads(json.dumps(baseline))
+            (altered_manifest if field == "manifest" else altered_baseline)["targets"][0]["backend"]["key"] = "tampered"
+            with self.subTest(field=field), patch.object(preflight, "json_file", side_effect=[altered_manifest, altered_baseline]):
+                with self.assertRaisesRegex(ValueError, "Invalid or modified"):
+                    preflight.inspect_candidate()
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)

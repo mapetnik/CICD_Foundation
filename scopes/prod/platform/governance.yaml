@@ -7,7 +7,6 @@
 # --- 1. Governance Guardrails Settings                                      ---
 # ------------------------------------------------------------------------------
 platform_ops:
-  enabled: false # Resource switch | Options: false, true
   governance:
     enforce: false # Policy enforcement | Options: false, true
     builtin_guardrails:

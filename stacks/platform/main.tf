@@ -38,6 +38,7 @@ locals {
     yamldecode(file("${local.environment_dir}/${name}")) if var.resolved_scope_json == null && var.config_path == null
   ], [for path in(var.resolved_scope_json == null ? var.config_path : null)[*] : yamldecode(file(path))], [for document in var.resolved_scope_json[*] : jsondecode(document)])
   config = merge(merge(local.fragments...), {
+    global = merge([for fragment in local.fragments : try(fragment.global, {})]...)
     platform_ops = merge(merge([for fragment in local.fragments : try(fragment.platform_ops, {})]...), {
       ai = merge([for fragment in local.fragments : try(fragment.platform_ops.ai, {})]...)
     })

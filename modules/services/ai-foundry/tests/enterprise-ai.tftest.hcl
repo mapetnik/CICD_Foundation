@@ -5,8 +5,10 @@ variables {
   resource_group_name               = "test"
   location                          = "westeurope"
   search_sku                        = "basic"
-  private_endpoint_subnet_id        = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.Network/virtualNetworks/spoke/subnets/endpoints"
-  virtual_network_id                = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.Network/virtualNetworks/spoke"
+  openai_private_endpoint_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.Network/virtualNetworks/spoke/subnets/endpoints"
+  search_private_endpoint_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.Network/virtualNetworks/spoke/subnets/endpoints"
+  openai_virtual_network_id         = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.Network/virtualNetworks/spoke"
+  search_virtual_network_id         = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/test/providers/Microsoft.Network/virtualNetworks/spoke"
   openai_user_principal_ids         = ["00000000-0000-0000-0000-000000000001"]
   search_index_reader_principal_ids = ["00000000-0000-0000-0000-000000000001"]
   search_semantic_sku               = "free"

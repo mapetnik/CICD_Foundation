@@ -62,7 +62,7 @@ def validate_plan(plan, group):
         raise ValueError("Incomplete dedicated runner graph")
     for key, change in plan.get("output_changes", {}).items():
         if change["actions"] != ["no-op"] and key not in {
-            "github_runner_function_principal_ids", "github_runner_deployment_targets",
+            "github_runner_function_principal_ids", "github_runner_deployment_targets", "github_runner_control_pools",
         }:
             raise ValueError(f"Unrelated Terraform output: {key}")
 
@@ -127,7 +127,8 @@ def main(plan, bundle):
     operator = str(UUID(settings["operator_object_id"]))
     os.environ["RUNNER_OPERATOR_OBJECT_ID"] = operator
     document = json.loads(os.environ["TF_VAR_resolved_scope_json"])
-    config = document["platform_ops"]["github_vmss_runners"]
+    instance = os.environ["RUNNER_INSTANCE"]
+    config = document["platform_ops"]["github_vmss_runners"][instance]
     global_config = document["global"]
     if (config["enabled"] is not True or str(UUID(global_config["subscription_id"])) != subscription
             or str(UUID(global_config["tenant_id"])) != account["tenantId"].lower()):
@@ -188,14 +189,15 @@ def main(plan, bundle):
     key = az("keyvault", "secret", "show", "--id", secrets["app_key_uri"])["value"]
     github = GithubRunnerAPI(runtime["RUNNER_GITHUB_ORG"], runtime["RUNNER_GITHUB_REPOSITORY"],
                              runtime["RUNNER_GROUP_ID"], InstallationToken(
-                                 runtime["RUNNER_GITHUB_APP_ID"], config["github"]["installation_id"], key))
+                                 runtime["RUNNER_GITHUB_APP_ID"], config["github"]["installation_id"], key),
+                             pool_label="pool-" + instance.replace("/", "-"))
     table = TableClient.from_table_url(runtime["RUNNER_ADMIN_STATE_TABLE_URL"], credential=credential)
     lease = BlobClient.from_blob_url(runtime["RUNNER_POOL_LEASE_URL"], credential=credential)
     next(iter(table.list_entities(results_per_page=1)), None)
     lease.get_blob_properties()
     if github.group_runner_count():
         raise RuntimeError("The GitHub runner group must be empty before provisioning")
-    terraform = ["terraform", "-chdir=stacks/platform"]
+    terraform = ["terraform", "-chdir=stacks/services"]
     targets = {}
     roles = settings["compute_role_ids"]
     plan_digest = None
@@ -237,8 +239,8 @@ def main(plan, bundle):
         if sha256(saved.read_bytes()).hexdigest() != plan_digest:
             raise RuntimeError("Terraform saved-plan integrity check failed")
         checked([*terraform, "apply", "-input=false", "-lock-timeout=120s", str(saved)])
-        targets.update(json.loads(checked([*terraform, "output", "-json", "github_runner_deployment_targets"])))
-        targets["principals"] = json.loads(checked([*terraform, "output", "-json", "github_runner_function_principal_ids"]))
+        targets.update(json.loads(checked([*terraform, "output", "-json", "github_runner_deployment_targets"]))[instance])
+        targets["principals"] = json.loads(checked([*terraform, "output", "-json", "github_runner_function_principal_ids"]))[instance]
         if (set(targets["apps"]) != APP_ROLES or set(targets["principals"]) != APP_ROLES
                 or len(set(targets["principals"].values())) != len(APP_ROLES)
                 or any(not targets[name].lower().startswith(group_id + "/providers/")

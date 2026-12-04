@@ -90,7 +90,7 @@ class RunnerPlanGuardTest(unittest.TestCase):
 
     def test_domain_execution_blocks_fork_prs_before_oidc(self):
         workflow = APPLY_WORKFLOW.read_text(encoding="utf-8")
-        guard, execution = workflow.split("    runs-on:", 1)
+        guard, execution = workflow.split("  execute:", 1)[1].split("    runs-on:", 1)
         self.assertIn("github.event_name != 'pull_request_target'", guard)
         self.assertIn("github.event_name != 'pull_request'", guard)
         self.assertIn("github.ref_protected", guard)

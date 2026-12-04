@@ -109,7 +109,7 @@ def clients():
         os.environ["RUNNER_GROUP_ID"], InstallationToken(
             os.environ["RUNNER_GITHUB_APP_ID"], os.environ["RUNNER_INSTALLATION_ID"],
             os.environ["RUNNER_GITHUB_APP_KEY"], os.environ.get("RUNNER_GITHUB_APP_SECONDARY_KEY"),
-        ),
+        ), pool_label=os.environ["RUNNER_POOL_LABEL"],
     )
     settings = SimpleNamespace(
         tenant_id=os.environ["RUNNER_TENANT_ID"],

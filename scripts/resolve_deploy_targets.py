@@ -106,6 +106,12 @@ def candidates(config, stack):
                 yield Target("virtual_machines", ref.split(".")[0], name, settings.get("enabled") is True,
                              [indexed("module.virtual_machines", name)])
         platform = config["platform_ops"]
+        for key, runner in (platform.get("github_vmss_runners") or {}).items():
+            if not re.fullmatch(r"[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*", key):
+                raise ValueError(f"Invalid runner instance key: {key}")
+            region, name = key.split("/", 1)
+            yield Target("runners", region, name, runner.get("enabled") is True,
+                         [f'module.github_vmss_runners["{key}"]'])
         enabled = platform.get("enabled") is True and platform.get("ai", {}).get("enabled") is True
         yield Target("platform_ops", config["global"]["location"], "ai", enabled, ["module.ai[0]"])
     elif stack == "platform":

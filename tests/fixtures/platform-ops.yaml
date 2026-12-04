@@ -5,6 +5,10 @@ global:
   subscription_id: "00000000-0000-0000-0000-000000000000"
   tags: {}
   location: westeurope
+  state_backend:
+    resource_group_name: rg-fixture-state
+    storage_account_name: stfixturestate
+    container_name: tfstate
 platform_ops:
   enabled: true
   logging:

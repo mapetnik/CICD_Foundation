@@ -73,7 +73,7 @@ def provider_names(config, stages):
             providers.add("Microsoft.Security")
         if platform.get("operations", {}).get("sentinel", {}).get("enabled"):
             providers.add("Microsoft.SecurityInsights")
-        if platform.get("github_vmss_runners", {}).get("enabled"):
+        if any(runner.get("enabled") for runner in platform.get("github_vmss_runners", {}).values()):
             providers.update(("Microsoft.Web", "Microsoft.ManagedIdentity"))
     if "05" in stages and any(
         policy.get("enabled") and (policy.get("storage") or {}).get("enabled")
@@ -282,9 +282,9 @@ def main(argv=None, root=ROOT):
                 # Runners have their own activation switch in Terraform.
                 platform = domain["platform_ops"]
                 if platform.get("enabled") is False:
-                    runner = platform.get("github_vmss_runners", {})
-                    for path, token in placeholders(runner, ("platform_ops", "github_vmss_runners")):
-                        report.emit("FAIL", f"Stage {stage} {'.'.join(path)} contains {token}.")
+                    for key, runner in platform.get("github_vmss_runners", {}).items():
+                        for path, token in placeholders(runner, ("platform_ops", "github_vmss_runners", key)):
+                            report.emit("FAIL", f"Stage {stage} {'.'.join(path)} contains {token}.")
                 for path, token in placeholders(
                     config["global"].get("platform_management", {}), ("global", "platform_management"),
                 ):

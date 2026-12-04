@@ -13,11 +13,12 @@ class NoRedirects(HTTPRedirectHandler):
 
 
 class GithubRunnerAPI:
-    def __init__(self, org, repository, runner_group_id, token):
+    def __init__(self, org, repository, runner_group_id, token, pool_label=None):
         self.org = quote(org, safe="")
         self.repository = quote(repository, safe="")
         self.runner_group_id = int(runner_group_id)
         self.token = token
+        self.pool_label = pool_label
         self.http = build_opener(NoRedirects())
 
     def _request(self, method, path, payload=None):
@@ -41,7 +42,7 @@ class GithubRunnerAPI:
         return self._request("POST", f"/orgs/{self.org}/actions/runners/generate-jitconfig", {
             "name": name,
             "runner_group_id": self.runner_group_id,
-            "labels": ["self-hosted", "linux", "azure-private"],
+            "labels": ["self-hosted", "linux", "azure-private"] + ([self.pool_label] if self.pool_label else []),
             "work_folder": "_work",
         })
 
@@ -56,8 +57,20 @@ class GithubRunnerAPI:
                 raise
 
     def group_runner_count(self):
-        path = f"/orgs/{self.org}/actions/runner-groups/{self.runner_group_id}/runners?per_page=1"
-        return int(self._request("GET", path)["total_count"])
+        path = f"/orgs/{self.org}/actions/runner-groups/{self.runner_group_id}/runners"
+        if not self.pool_label:
+            return int(self._request("GET", path + "?per_page=1")["total_count"])
+        count, page = 0, 1
+        while True:
+            result = self._request("GET", path + f"?per_page=100&page={page}")
+            runners = result["runners"]
+            for runner in runners:
+                labels = {label.get("name", "") for label in runner.get("labels", [])}
+                if self.pool_label in labels or not any(name.startswith("pool-") for name in labels):
+                    count += 1
+            if len(runners) < 100:
+                return count
+            page += 1
 
 
 class InstallationToken:

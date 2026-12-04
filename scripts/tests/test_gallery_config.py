@@ -28,8 +28,8 @@ class ManagedGalleryTest(unittest.TestCase):
         directory = ROOT / "scopes/prod/services/shared-images"
         config = load_config(directory)
         validate_managed_gallery(config)
-        windows = load_config(directory / "definitions/01-win11-avd.yaml")["image_definitions"]
-        linux = load_config(directory / "definitions/02-github-runner-ubuntu.yaml")["image_definitions"]
+        windows = load_config(directory / "definitions/win11-avd.yaml")["image_definitions"]
+        linux = load_config(directory / "definitions/github-runner-ubuntu.yaml")["image_definitions"]
         self.assertEqual(set(windows), {"office-worker", "heavy-dev"})
         self.assertEqual(set(linux), {"github-runner-ubuntu"})
         self.assertTrue(all(image["os_type"] == "Windows" for image in windows.values()))

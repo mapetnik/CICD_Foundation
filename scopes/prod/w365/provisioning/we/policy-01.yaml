@@ -1,0 +1,19 @@
+w365:
+  provisioning_policies:
+    westeurope:
+      policy-standard:
+        external_network_connection_id: null
+        assignment_group_ids: []
+        autopatch_enabled: true
+        autopatch_group_id: __PROD_STANDARD_AUTOPATCH_GROUP_ID__
+        display_name: Prod westeurope Standard Cloud PC
+        enabled: false
+        exclusion_group_ids: []
+        image_id: __PROD_CLOUD_PC_IMAGE_ID__
+        image_published_at: null
+        image_type: gallery
+        join_type: entra_id
+        license_group_id: __PROD_W365_STANDARD_LICENSE_GROUP_ID__
+        local_admin_enabled: false
+        persona: standard
+        sso_enabled: true

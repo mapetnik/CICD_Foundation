@@ -1,5 +1,5 @@
 locals {
-  hybrid_identity     = try(yamldecode(var.resolved_tenant_json != null ? var.resolved_tenant_json : file("${path.module}/../../scopes/tenant/identity/hybrid-identity.yaml")).stacks.identity.identity.hybrid_identity, {})
+  hybrid_identity     = try(yamldecode(var.resolved_tenant_json != null ? var.resolved_tenant_json : file("${path.module}/../../scopes/tenant/identity/identity.yaml")).stacks.identity.identity.hybrid_identity, {})
   tenant              = yamldecode(var.resolved_tenant_json != null ? var.resolved_tenant_json : file("${path.module}/../../scopes/global.yaml")).tenant
   naming              = local.tenant.naming_standards
   region_codes        = local.naming.region_short_codes

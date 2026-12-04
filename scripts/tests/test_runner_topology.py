@@ -45,10 +45,26 @@ class RunnerTopologyTest(unittest.TestCase):
         }
 
     def resolve(self, config):
+        config = copy.deepcopy(config)
+        runners = config["platform_ops"]["github_vmss_runners"]
+        if "enabled" in runners:
+            config["platform_ops"]["github_vmss_runners"] = {"we/runner-01": runners}
         return subprocess.run(
             ["jq", "-se", "-f", str(ROOT / "scripts/runner-topology.jq")],
             input=json.dumps(config), capture_output=True, text=True, check=False,
         )
+
+    def test_two_enabled_pools_are_validated_independently(self):
+        runner = self.config["platform_ops"]["github_vmss_runners"]
+        self.config["platform_ops"]["github_vmss_runners"] = {
+            "we/runner-01": copy.deepcopy(runner), "ne/runner-02": copy.deepcopy(runner),
+        }
+        result = self.resolve(self.config)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual({pool["instance"] for pool in report["pools"]}, {"we/runner-01", "ne/runner-02"})
+        self.config["platform_ops"]["github_vmss_runners"]["ne/runner-02"]["monitoring"]["vm_sku_hourly_eur"] = 0
+        self.assertNotEqual(self.resolve(self.config).returncode, 0)
 
     def test_same_and_cross_subscription_references(self):
         for subscription_ref, expected in (("platform", PLATFORM), ("connectivity", CONNECTIVITY)):
@@ -59,7 +75,7 @@ class RunnerTopologyTest(unittest.TestCase):
                 )
                 result = self.resolve(self.config)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                report = json.loads(result.stdout)
+                report = json.loads(result.stdout)["pools"][0]
                 self.assertEqual(report["platform_subscription"], PLATFORM)
                 self.assertEqual(report["dns_subscription"], expected)
                 self.assertEqual(report["gallery_subscription"], expected)
