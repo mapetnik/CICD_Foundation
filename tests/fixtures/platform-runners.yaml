@@ -17,22 +17,25 @@ platform_ops:
   subscription_budget:
     enabled: true
   github_vmss_runners:
-    enabled: true
-    suspend_compute: true
-    vm_size: Standard_D4ds_v5
-    image_key: github-runner-ubuntu
-    image_version: "1.0.0"
-    monitoring:
-      vm_sku_hourly_eur: 0.2442
-    network:
-      runner_subnet_ref: spokes.westeurope.spoke.runner
-      functions_subnet_ref: spokes.westeurope.spoke.functions
-      private_endpoint_subnet_ref: spokes.westeurope.spoke.endpoints
-      private_dns_zone_ref: runner
-    github:
-      webhook_secret_uri: https://example.vault.azure.net/secrets/runner-webhook
-      repository_id: 1
-      installation_id: 2
+    we/runner-01:
+      enabled: true
+      suspend_compute: true
+      vm_size: Standard_D4ds_v5
+      image_key: github-runner-ubuntu
+      image_version: "1.0.0"
+      runtime_app_settings:
+        RUNNER_CONTROL_AUDIENCE: api://runner-control
+      monitoring:
+        vm_sku_hourly_eur: 0.2442
+      network:
+        runner_subnet_ref: spokes.westeurope.spoke.runner
+        functions_subnet_ref: spokes.westeurope.spoke.functions
+        private_endpoint_subnet_ref: spokes.westeurope.spoke.endpoints
+        private_dns_zone_ref: runner
+      github:
+        webhook_secret_uri: https://example.vault.azure.net/secrets/runner-webhook
+        repository_id: 1
+        installation_id: 2
 compute_gallery:
   enabled: true
   images:

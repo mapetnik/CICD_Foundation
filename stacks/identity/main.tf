@@ -10,23 +10,20 @@ locals {
     yamldecode(file("${local.scope_dir}/${name}")) if var.resolved_scope_json == null
   ], [for document in var.resolved_scope_json[*] : jsondecode(document)])
   config = merge(merge(local.fragments...), {
-    identity = merge(merge([
-      for fragment in local.fragments : try(fragment.identity, {})
-    ]...), {
-      identity = merge([for fragment in local.fragments : try(fragment.identity.identity, {})]...)
+    stacks = merge(merge([for fragment in local.fragments : try(fragment.stacks, {})]...), {
+      identity = merge([for fragment in local.fragments : try(fragment.stacks.identity, {})]...)
     })
   })
-  hybrid_identity = try(local.config.identity.identity.hybrid_identity, {})
+  hybrid_identity = try(local.config.stacks.identity.identity.hybrid_identity, {})
 }
 
 resource "terraform_data" "hybrid_identity_contract" {
   lifecycle {
     precondition {
-      condition = try(
-        local.hybrid_identity.enabled == false ||
-        (contains(["entra_connect_sync", "cloud_sync"], local.hybrid_identity.mode) &&
-        can(regex("^[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+$", local.hybrid_identity.ad_domain_name)) &&
-        startswith(local.hybrid_identity.default_ou_path, "OU=") &&
+      condition = try(local.hybrid_identity.enabled == false, false) ? true : try(
+        (local.hybrid_identity.enabled == true && contains(["entra_connect_sync", "cloud_sync"], local.hybrid_identity.mode) &&
+          can(regex("^[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+$", local.hybrid_identity.ad_domain_name)) &&
+          startswith(local.hybrid_identity.default_ou_path, "OU=") &&
         can(regex("^https://[a-zA-Z0-9-]+[.]vault[.]azure[.]net/secrets/[a-zA-Z0-9-]+/[a-fA-F0-9]{32}$", local.hybrid_identity.domain_join_secret_uri))), false
       )
       error_message = "Hybrid identity requires an explicit synchronization mode, AD domain, OU and versioned Key Vault reference."

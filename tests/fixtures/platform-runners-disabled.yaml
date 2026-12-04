@@ -4,6 +4,10 @@ global:
   subscription_id: "00000000-0000-0000-0000-000000000001"
   tags: { cost_center: ci, owner: platform }
   location: westeurope
+  state_backend:
+    resource_group_name: rg-state
+    storage_account_name: strepostate
+    container_name: tfstate
   contacts:
     budget_alert_emails: [costs@example.org]
 platform_ops:
@@ -13,5 +17,6 @@ platform_ops:
   subscription_budget:
     enabled: true
   github_vmss_runners:
-    enabled: false
-    suspend_compute: false
+    we/runner-01:
+      enabled: false
+      suspend_compute: false

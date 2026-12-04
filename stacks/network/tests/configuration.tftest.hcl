@@ -39,6 +39,29 @@ run "enabled_instances_across_regions_and_kinds" {
   }
 }
 
+run "additional_region_and_spoke" {
+  command = plan
+  variables {
+    resolved_scope_json = jsonencode(merge(yamldecode(file("../../tests/fixtures/domains.yaml")), {
+      network = merge(yamldecode(file("../../tests/fixtures/domains.yaml")).network, {
+        hubs = merge(yamldecode(file("../../tests/fixtures/domains.yaml")).network.hubs, {
+          eastus  = { hub-1 = { enabled = true, address_space = ["10.41.0.0/23"], subnets = {} } }
+          uksouth = { hub-extra = { enabled = true, address_space = ["10.80.0.0/23"], subnets = {} } }
+        })
+        spokes = merge(yamldecode(file("../../tests/fixtures/domains.yaml")).network.spokes, {
+          uksouth = { spoke-extra = { enabled = true, hub_ref = "hub-extra", address_space = ["10.81.0.0/24"], subnets = {} } }
+        })
+      })
+    }))
+  }
+  assert {
+    condition = (contains(keys(module.hubs), "uksouth.hub-extra") && contains(keys(module.spokes), "uksouth.spoke-extra") &&
+      contains(keys(azurerm_virtual_network_peering.spoke_to_hub), "uksouth.spoke-extra") &&
+    local.spoke_hubs["uksouth.spoke-extra"] == "uksouth.hub-extra")
+    error_message = "An additional configured region, hub and spoke must be discovered and peered."
+  }
+}
+
 run "disabling_other_networks_keeps_the_hub" {
   command = plan
   variables {

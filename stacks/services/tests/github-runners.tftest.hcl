@@ -83,8 +83,12 @@ run "absent_runner_preserves_shared_logging" {
     environment = "test"
     config_path = "../../tests/fixtures/platform-ops.yaml"
   }
+  override_data {
+    target = data.terraform_remote_state.platform
+    values = { outputs = { log_analytics_workspace_id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-platform/providers/Microsoft.OperationalInsights/workspaces/log-test" } }
+  }
   assert {
-    condition     = length(module.github_vmss_runners) == 0 && length(module.logging) == 1
+    condition     = length(module.github_vmss_runners) == 0 && local.logging
     error_message = "Existing platform logging must remain independent of the runner pool."
   }
 }
@@ -94,6 +98,13 @@ run "suspended_runner_retains_monitoring" {
   variables {
     environment = "test"
     config_path = "../../tests/fixtures/platform-runners.yaml"
+  }
+  override_data {
+    target = data.terraform_remote_state.platform
+    values = { outputs = {
+      log_analytics_workspace_id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-platform/providers/Microsoft.OperationalInsights/workspaces/log-test"
+      managed_image_definition_ids = { github-runner-ubuntu = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-images/providers/Microsoft.Compute/galleries/gallery/images/ubuntu" }
+    } }
   }
   override_data {
     target = data.terraform_remote_state.runner_network
@@ -123,13 +134,13 @@ run "suspended_runner_retains_monitoring" {
     condition = (
       length(azurerm_application_insights_workbook.github_runners) == 1 &&
       length(azurerm_monitor_scheduled_query_rules_alert_v2.github_runners) == 3 &&
-      local.runner_operations.max_instances == 5 &&
-      local.runner_operations.max_image_age_days == 30 &&
-      contains(keys(azurerm_monitor_scheduled_query_rules_alert_v2.github_runners), "queue-timeout") &&
-      azurerm_application_insights_workbook.github_runners[0].tags.workload == "github-vmss-runners" &&
-      azurerm_resource_group.github_runners[0].location == "westeurope" &&
-      azurerm_resource_group.github_runners[0].tags.cost_center == "ci" &&
-      azurerm_consumption_budget_subscription.monthly[0].subscription_id == "/subscriptions/00000000-0000-0000-0000-000000000001" &&
+      local.runner_operations["we/runner-01"].max_instances == 5 &&
+      local.runner_operations["we/runner-01"].max_image_age_days == 30 &&
+      contains(keys(azurerm_monitor_scheduled_query_rules_alert_v2.github_runners), "we/runner-01/queue-timeout") &&
+      azurerm_application_insights_workbook.github_runners["we/runner-01"].tags.workload == "github-vmss-runners" &&
+      azurerm_resource_group.github_runners["we/runner-01"].location == "westeurope" &&
+      azurerm_resource_group.github_runners["we/runner-01"].tags.cost_center == "ci" &&
+      local.logging &&
       data.terraform_remote_state.runner_network[0].config["storage_account_name"] == "strepostate" &&
       length(azurerm_management_lock.github_runners) == 1
     )
@@ -143,13 +154,16 @@ run "disable_existing_pool_plans_removal_without_shared_logging" {
     environment = "test"
     config_path = "../../tests/fixtures/platform-runners-disabled.yaml"
   }
+  override_data {
+    target = data.terraform_remote_state.platform
+    values = { outputs = { log_analytics_workspace_id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-platform/providers/Microsoft.OperationalInsights/workspaces/log-test" } }
+  }
   assert {
     condition = (
       length(module.github_vmss_runners) == 0 &&
       length(azurerm_management_lock.github_runners) == 0 &&
       length(azurerm_resource_group.github_runners) == 0 &&
-      length(azurerm_consumption_budget_subscription.monthly) == 1 &&
-      length(module.logging) == 1
+      local.logging
     )
     error_message = "The disabled plan must remove the existing dedicated lock and pool while retaining shared logging."
   }

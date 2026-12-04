@@ -1,5 +1,5 @@
 stacks:
-  tenant_intune_mgmt:
+  endpoint:
     enabled: true
     enabled_templates: []
     w365_update_ring_deferral_days: 14

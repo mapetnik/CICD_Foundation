@@ -9,13 +9,15 @@ locals {
     yamldecode(file("${local.scope_dir}/${name}")) if var.resolved_scope_json == null
   ], [for document in var.resolved_scope_json[*] : jsondecode(document)])
   config = merge(merge(local.fragments...), {
-    security = merge([for fragment in local.fragments : try(fragment.security, {})]...)
+    stacks = merge(merge([for fragment in local.fragments : try(fragment.stacks, {})]...), {
+      security = merge([for fragment in local.fragments : try(fragment.stacks.security, {})]...)
+    })
   })
-  is_enabled = try(local.config.security.enabled, true)
+  is_enabled = try(local.config.stacks.security.enabled, true)
 }
 
 data "azuread_group" "break_glass" {
-  display_name     = local.config.security.break_glass_group_display_name
+  display_name     = local.config.stacks.security.break_glass_group_display_name
   security_enabled = true
 }
 
@@ -24,8 +26,8 @@ module "conditional_access" {
   source = "../../modules/security/conditional-access"
 
   break_glass_group_object_ids    = [data.azuread_group.break_glass.object_id]
-  policy_state                    = local.config.security.policy_state
-  included_applications           = local.config.security.included_applications
-  enable_require_mfa              = local.config.security.enable_require_mfa
-  enable_require_compliant_device = local.config.security.enable_require_compliant_device
+  policy_state                    = try(local.config.stacks.security.policy_state, null)
+  included_applications           = try(local.config.stacks.security.included_applications, null)
+  enable_require_mfa              = try(local.config.stacks.security.enable_require_mfa, null)
+  enable_require_compliant_device = try(local.config.stacks.security.enable_require_compliant_device, null)
 }

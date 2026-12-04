@@ -91,7 +91,14 @@ def load_git_config(ref, *paths):
         if path.endswith(".yaml"):
             source = f"{ref}:{path}"
             stream = subprocess.check_output(["git", "show", source]).decode("ascii")
-            merge_document(config, stream, source)
+            parts = Path(path).parts
+            if len(parts) >= 4 and parts[-4] == "runners" and parts[-1] == "runner.yaml":
+                original = yaml.load(stream, Loader=EnvironmentLoader)
+                fragment = {"platform_ops": {"github_vmss_runners": {
+                    f"{parts[-3]}/{parts[-2]}": original["platform_ops"]["github_vmss_runners"]}}}
+                merge(config, fragment, source)
+            else:
+                merge_document(config, stream, source)
     return config
 
 

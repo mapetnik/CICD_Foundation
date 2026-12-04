@@ -28,7 +28,7 @@ select_runner_network() {
   local env="$1" config
   config=$(head_config "$env")
   if jq -e '
-    (.platform_ops.github_vmss_runners.enabled? == true and .platform_ops.github_vmss_runners.network.private_dns_zone_ref? != null) or
+    any((.platform_ops.github_vmss_runners // {})[]; .enabled? == true) or
     (.platform_ops.enabled? == true and .platform_ops.ai.enabled? == true and .platform_ops.ai.private_endpoint_subnet_ref? != null) or
     any(.compute_vms[]?[]?; .enabled? == true)
   ' <<<"$config" >/dev/null; then
@@ -62,7 +62,7 @@ select_enabled() {
   if jq -e '.global.platform_management.budgets.enabled == true or .compute_gallery.enabled == true' <<<"$config" >/dev/null; then
     select_domain "$env" platform
   fi
-  if jq -e '(.platform_ops.github_vmss_runners.enabled? == true) or (.platform_ops.ai.enabled? == true) or any(.compute_vms[]?[]?; .enabled? == true)' <<<"$config" >/dev/null; then
+  if jq -e 'any((.platform_ops.github_vmss_runners // {})[]; .enabled? == true) or (.platform_ops.ai.enabled? == true) or any(.compute_vms[]?[]?; .enabled? == true)' <<<"$config" >/dev/null; then
     select_domain "$env" services
   fi
 }
@@ -165,7 +165,7 @@ case "${1:-}" in
             if [[ "$domain" == platform ]]; then select_runner_network "$env"; fi
             if [[ "$domain" == network ]]; then
               config=$(head_config "$env")
-              if jq -e '.platform_ops.github_vmss_runners.enabled? == true or
+              if jq -e 'any((.platform_ops.github_vmss_runners // {})[]; .enabled? == true) or
                 (.platform_ops.enabled? == true and .platform_ops.ai.enabled? == true) or
                 any(.compute_vms[]?[]?; .enabled? == true)' <<<"$config" >/dev/null; then
                 select_domain "$env" services

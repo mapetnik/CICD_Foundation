@@ -88,7 +88,3 @@ resource "azurerm_shared_image_version" "published" {
     }
   }
 }
-
-output "published_image_version_ids" {
-  value = { for key, version in azurerm_shared_image_version.published : key => version.id }
-}

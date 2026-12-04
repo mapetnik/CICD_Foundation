@@ -68,19 +68,27 @@ class RunnerRoutingTest(unittest.TestCase):
 
     def test_readiness_checks_runner_placeholders_only_when_enabled(self):
         (self.root / "scopes/tenant").mkdir(exist_ok=True)
+        shutil.rmtree(self.root / "scopes/test/network")
+        shutil.rmtree(self.root / "scopes/test/services/shared-images")
         command = """
 az() { echo '{"azure-cli":"2.30.0"}'; }
 terraform() { echo '{"terraform_version":"1.9.5"}'; }
+python() { printf '%s\\n' "$READINESS_DOCUMENT"; }
 source ./scripts/verify-live-readiness.sh test
 """
         for enabled in (False, True):
             with self.subTest(enabled=enabled):
                 self.config("test", enabled, False)
-                result = subprocess.run([BASH, "-c", command], cwd=self.root, text=True, capture_output=True)
+                document = {"platform_ops": {"github_vmss_runners": {"we/runner-01": {
+                    "enabled": enabled, "image_version": "__TEST_RUNNER_IMAGE_VERSION__"}}}}
+                result = subprocess.run([BASH, "-c", command], cwd=self.root, text=True, capture_output=True,
+                                        env={**os.environ, "READINESS_DOCUMENT": json.dumps(document)})
                 self.assertEqual(result.returncode, int(enabled), result.stderr)
                 self.assertEqual("__TEST_RUNNER_IMAGE_VERSION__" in result.stderr, enabled)
 
     def test_enabled_runner_requires_budget_cost_tags_and_cross_subscription_dns_roles(self):
+        shutil.rmtree(self.root / "scopes/test/network")
+        shutil.rmtree(self.root / "scopes/test/services/shared-images")
         (self.root / "scopes/tenant").mkdir(exist_ok=True)
         (self.root / "scopes/tenant/env.yaml").write_text("tenant: {}\n", encoding="ascii")
         (self.root / "scopes/global.yaml").write_text("global: {}\n")
@@ -89,6 +97,7 @@ source ./scripts/verify-live-readiness.sh test
         global_path = self.root / "scopes/test/env.yaml"
         settings_path = self.root / "scopes/test/services/runners/we/runner-01/runner.yaml"
         global_config = {"global": {
+            "environment": "test",
             "subscription_id": subscription,
             "tags": {"cost_center": "ci", "owner": "platform"},
             "platform_management": {"budgets": {"enabled": True}},
@@ -106,6 +115,7 @@ source ./scripts/verify-live-readiness.sh test
         command = """
 az() { echo '{"azure-cli":"2.30.0"}'; }
 terraform() { echo '{"terraform_version":"1.9.5"}'; }
+python() { printf '%s\\n' "$READINESS_DOCUMENT"; }
 source ./scripts/verify-live-readiness.sh test
 """
         global_path.write_text(json.dumps(global_config), encoding="utf-8")
@@ -114,5 +124,8 @@ source ./scripts/verify-live-readiness.sh test
                 {"subscription_id": dns_subscription, "roles": ["Private DNS Zone Contributor", "Reader"]}
             ] if authorized else []
             settings_path.write_text(json.dumps(config), encoding="utf-8")
-            result = subprocess.run([BASH, "-c", command], cwd=self.root, text=True, capture_output=True)
+            document = {**global_config, "platform_ops": {"github_vmss_runners": {
+                "we/runner-01": config["platform_ops"]["github_vmss_runners"]}}}
+            result = subprocess.run([BASH, "-c", command], cwd=self.root, text=True, capture_output=True,
+                                    env={**os.environ, "READINESS_DOCUMENT": json.dumps(document)})
             self.assertEqual(result.returncode, int(not authorized), result.stderr)

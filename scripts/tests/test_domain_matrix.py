@@ -112,10 +112,10 @@ class DomainMatrixTest(unittest.TestCase):
 
     def test_manual_domain_selection(self):
         self.assertEqual(self.matrix("--domain", "w365", "--environment", "test"), {
-            "tier1": [("test", "network")], "tier2": [("test", "w365")]
+            "tier1": [("test", "network"), ("test", "w365")], "tier2": []
         })
         self.assertEqual(self.matrix("--domain", "all", "--environment", "prod"), {
-            "tier1": [("prod", "network")], "tier2": [("prod", "platform"), ("prod", "services"), ("prod", "avd"), ("prod", "w365")]
+            "tier1": [("prod", "network"), ("prod", "platform"), ("prod", "w365")], "tier2": [("prod", "services"), ("prod", "avd")]
         })
 
     def test_removed_instance_and_w365_change_select_only_their_domains(self):
@@ -129,7 +129,7 @@ class DomainMatrixTest(unittest.TestCase):
         self.write_config()
         self.commit("enable policy")
         self.assertEqual(self.matrix("--base", self.base), {
-            "tier1": [], "tier2": [("prod", "avd"), ("prod", "w365")]
+            "tier1": [("prod", "w365")], "tier2": [("prod", "avd")]
         })
 
     def test_test_environment_change_is_isolated(self):
@@ -139,7 +139,7 @@ class DomainMatrixTest(unittest.TestCase):
         test_config.write_text(yaml.safe_dump(data), encoding="utf-8")
         self.commit("enable test policy")
         self.assertEqual(self.matrix("--base", self.base), {
-            "tier1": [], "tier2": [("test", "w365")]
+            "tier1": [("test", "w365")], "tier2": []
         })
 
     def test_network_file_selects_only_network(self):
@@ -150,12 +150,65 @@ class DomainMatrixTest(unittest.TestCase):
             "tier1": [("prod", "network")], "tier2": []
         })
 
+    def test_new_region_hub_and_spoke_are_discovered(self):
+        for kind, name, value in (
+            ("hubs", "hub-extra", {"enabled": True, "address_space": ["10.80.0.0/23"], "subnets": {}}),
+            ("spokes", "spoke-extra", {"enabled": True, "hub_ref": "hub-extra", "address_space": ["10.81.0.0/24"], "subnets": {}}),
+        ):
+            path = self.root / "scopes" / "prod" / "network" / kind / "uks" / name / "vnet.yaml"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(yaml.safe_dump({"network": {kind: {"uksouth": {name: value}}}}), encoding="utf-8")
+        self.commit("add region")
+        output = subprocess.check_output(
+            [sys.executable, str(self.root / "scripts/environment_config.py"), "--git-ref", "HEAD", "scopes/prod/network"],
+            cwd=self.root, text=True,
+        )
+        network = json.loads(output)["network"]
+        self.assertTrue(network["hubs"]["uksouth"]["hub-extra"]["enabled"])
+        self.assertEqual(network["spokes"]["uksouth"]["spoke-extra"]["hub_ref"], "hub-extra")
+        self.assertEqual(self.matrix("--base", self.base), {"tier1": [("prod", "network")], "tier2": []})
+        terraform = os.environ.get("NETWORK_INTEGRATION_TERRAFORM")
+        if not terraform:
+            return
+        document = yaml.safe_load((ROOT / "tests/fixtures/domains.yaml").read_text(encoding="utf-8"))
+        document["network"] = network
+        stack = ROOT / "stacks/network"
+        with tempfile.TemporaryDirectory(dir=stack, prefix="network-test-") as temporary:
+            test_dir = Path(temporary)
+            (test_dir / "discovery.tftest.hcl").write_text(
+                'mock_provider "azurerm" {}\n'
+                'mock_provider "azurerm" { alias = "central_dns" }\n'
+                'run "discovery" {\n  command = plan\n  variables {\n    environment = "prod"\n'
+                f'    resolved_scope_json = {json.dumps(json.dumps(document))}\n'
+                '  }\n  assert {\n'
+                '    condition = contains(keys(module.hubs), "uksouth.hub-extra") && '
+                'contains(keys(module.spokes), "uksouth.spoke-extra") && '
+                'contains(keys(azurerm_virtual_network_peering.spoke_to_hub), "uksouth.spoke-extra")\n'
+                '    error_message = "Resolved YAML must create the hub, spoke and peering."\n'
+                '  }\n}\n', encoding="utf-8",
+            )
+            result = subprocess.run(
+                [terraform, "test", f"-test-directory={test_dir.name}"],
+                cwd=stack, text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_multiple_runner_files_select_network_and_services(self):
+        for region, name in (("we", "runner-01"), ("ne", "runner-02")):
+            path = self.root / "scopes" / "test" / "services" / "runners" / region / name / "runner.yaml"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("platform_ops:\n  github_vmss_runners:\n    enabled: true\n", encoding="utf-8")
+        self.commit("enable runners")
+        matrix = self.matrix("--enabled")
+        self.assertIn(("test", "network"), matrix["tier1"])
+        self.assertIn(("test", "services"), matrix["tier2"])
+
     def test_platform_file_is_isolated(self):
         self.config["platform-ops"] = {"enabled": True}
         self.write_config()
         self.commit("enable platform operations")
         self.assertEqual(self.matrix("--base", self.base), {
-            "tier1": [], "tier2": [("prod", "platform")]
+            "tier1": [("prod", "platform")], "tier2": []
         })
 
 
@@ -173,10 +226,10 @@ class DomainMatrixTest(unittest.TestCase):
         test.write_text("compute_gallery: {enabled: true}\n", encoding="utf-8")
         self.commit("enable shared gallery")
         self.assertEqual(self.matrix("--base", self.base), {
-            "tier1": [], "tier2": [("test", "platform"), ("test", "services"), ("test", "avd")]
+            "tier1": [("test", "platform")], "tier2": [("test", "services"), ("test", "avd")]
         })
         self.assertEqual(self.matrix("--enabled"), {
-            "tier1": [], "tier2": [("test", "platform"), ("prod", "avd")]
+            "tier1": [("test", "platform")], "tier2": [("prod", "avd")]
         })
 
     def test_budget_changes_route_platform_ops_through_enable_and_disable(self):
@@ -184,11 +237,11 @@ class DomainMatrixTest(unittest.TestCase):
         self.config["global"]["platform_management"] = {"budgets": budgets}
         self.write_config()
         self.commit("enable subscription budget")
-        self.assertIn(("prod", "platform"), self.matrix("--enabled")["tier2"])
+        self.assertIn(("prod", "platform"), self.matrix("--enabled")["tier1"])
         enabled_revision = self.git("rev-parse", "HEAD")
         budgets["enabled"] = False
         self.write_config()
         self.commit("disable subscription budget")
         self.assertEqual(self.matrix("--base", enabled_revision), {
-            "tier1": [], "tier2": [("prod", "avd")]
+            "tier1": [("prod", "platform")], "tier2": [("prod", "avd")]
         })
