@@ -121,7 +121,7 @@ def interpolate(document, values, scope, values_path, sources, *, test_preparati
         raise ValueError(f"{scope} {source} {'.'.join(path)}: {problem} (values file {values_path})")
 
     def visit(node, path=(), active=False, disabled=False):
-        if test_preparation and path == ("stacks", "tenant_identity_sec", "break_glass_accounts"):
+        if test_preparation and path == ("stacks", "security", "break_glass_accounts"):
             active = False
         if isinstance(node, dict):
             if len(path) == 3 and path[:2] == ("platform_ops", "github_vmss_runners"):

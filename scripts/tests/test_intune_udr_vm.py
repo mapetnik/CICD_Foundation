@@ -24,7 +24,7 @@ def load_vm_network(scope):
 
 class IntuneUdrVmTest(unittest.TestCase):
     def test_all_eight_profiles_use_concrete_26h2_names(self):
-        host = load("scopes/tenant/endpoint")["stacks"]["tenant_intune_mgmt"]["host_configuration"]
+        host = load("scopes/tenant/endpoint")["stacks"]["endpoint"]["host_configuration"]
         INTUNE["validate_tenant"](host)
         self.assertEqual(len(host["profiles"]), 8)
         for profile in host["profiles"].values():

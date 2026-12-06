@@ -29,6 +29,7 @@ module "virtual_machines" {
   source              = "../../modules/services/virtual-machine"
   for_each            = local.virtual_machines
   name                = each.key
+  api_version         = local.tenant.technical.arm_api.virtual_machines
   location            = try(local.hubs[each.value.hub_ref].region, local.config.global.location)
   resource_group_name = try(module.hubs[each.value.hub_ref].resource_group_name, "")
   subnet_id           = try(module.hubs[each.value.hub_ref].subnet_ids[each.value.subnet_key], null)

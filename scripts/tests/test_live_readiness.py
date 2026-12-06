@@ -32,6 +32,13 @@ class LiveReadinessTest(unittest.TestCase):
         shell = """
 az() { printf '%s' '{"azure-cli":"2.30.0"}'; }
 terraform() { printf '{"terraform_version":"%s"}' "$MOCK_VERSION"; }
+python() {
+  if [[ "$1" == scripts/environment_config.py && "$2" == --scope ]]; then
+    command python "$1" "scopes/$3"
+  else
+    command python "$@"
+  fi
+}
 source "./scripts/verify-live-readiness.sh" test
 """
         return subprocess.run(
@@ -88,6 +95,9 @@ class BackendBootstrapTest(unittest.TestCase):
             shutil.copy(ROOT / name, target)
         config = self.root / "scopes/test/env.yaml"
         config.parent.mkdir(parents=True)
+        (self.root / "scopes/global.yaml").write_text("tenant: {}\n", encoding="utf-8")
+        (config.parent / "network").mkdir()
+        (config.parent / "network/network.yaml").write_text("network: {}\n", encoding="utf-8")
         self.tenant = "00000000-0000-0000-0000-000000000001"
         config.write_text(yaml.safe_dump({"global": {
             "environment": "test",
@@ -155,7 +165,7 @@ class DeploymentGateTest(unittest.TestCase):
         self.assertFalse(steps[check].get("continue-on-error", False))
         login = (ROOT / ".github/actions/login-environment/action.yml").read_text(encoding="ascii")
         self.assertLess(login.index("validate-domain-config.sh --scope"), login.index("uses: azure/login@"))
-        sequence = ("identity", "endpoint", "network", "platform", "avd", "w365")
+        sequence = ("identity", "security", "endpoint", "network", "platform", "avd", "w365")
         for previous, current in zip(sequence, sequence[1:]):
             self.assertIn(f"apply-{previous}", jobs[f"plan-{current}"]["needs"])
         self.assertIn("plan-identity", jobs["apply-identity"]["needs"])

@@ -8,6 +8,8 @@ import subprocess
 import sys
 from urllib.parse import urlsplit
 
+import yaml
+
 HOST = "https://management.azure.com"
 POLICY_NAME = "cicd-state-backend-rg-deny"
 ASSIGNMENT_NAME = "cicd-state-backend-rg-deny"
@@ -55,12 +57,14 @@ def ensure(subscription, backend, template, *, call=invoke, create_missing=True)
     if not isinstance(subscription, str) or not UUID.fullmatch(subscription) or not isinstance(backend, str) or not GROUP.fullmatch(backend):
         raise ValueError("Invalid backend subscription or resource group")
     desired = json.loads(Path(template).read_text(encoding="utf-8"))
+    with (Path(__file__).resolve().parents[1] / "scopes/global.yaml").open(encoding="utf-8") as stream:
+        api = yaml.safe_load(stream)["tenant"]["technical"]["arm_api"]
     base = f"/subscriptions/{subscription}"
     definition_id = f"{base}/providers/Microsoft.Authorization/policyDefinitions/{POLICY_NAME}"
     assignment_id = f"{base}/providers/Microsoft.Authorization/policyAssignments/{ASSIGNMENT_NAME}"
-    definitions_url = f"{HOST}{base}/providers/Microsoft.Authorization/policyDefinitions?api-version=2023-04-01"
-    assignments_url = f"{HOST}{base}/providers/Microsoft.Authorization/policyAssignments?api-version=2022-06-01"
-    exemptions_url = f"{HOST}{base}/providers/Microsoft.Authorization/policyExemptions?api-version=2022-07-01-preview"
+    definitions_url = f"{HOST}{base}/providers/Microsoft.Authorization/policyDefinitions?api-version={api['policy_definitions']}"
+    assignments_url = f"{HOST}{base}/providers/Microsoft.Authorization/policyAssignments?api-version={api['policy_assignments']}"
+    exemptions_url = f"{HOST}{base}/providers/Microsoft.Authorization/policyExemptions?api-version={api['policy_exemptions']}"
 
     def verify_definition(item):
         props = item.get("properties", {})
@@ -87,8 +91,8 @@ def ensure(subscription, backend, template, *, call=invoke, create_missing=True)
         if not create_missing:
             raise ValueError("Backend policy definition is missing")
         body = {"properties": {key: desired[key] for key in ("mode", "displayName", "description", "parameters", "policyRule")}}
-        call("put", f"{HOST}{definition_id}?api-version=2023-04-01", body)
-    definition = call("get", f"{HOST}{definition_id}?api-version=2023-04-01")
+        call("put", f"{HOST}{definition_id}?api-version={api['policy_definitions']}", body)
+    definition = call("get", f"{HOST}{definition_id}?api-version={api['policy_definitions']}")
     if not verify_definition(definition):
         raise ValueError("Backend policy definition verification failed")
 
@@ -104,8 +108,8 @@ def ensure(subscription, backend, template, *, call=invoke, create_missing=True)
         body = {"properties": {"displayName": "Protect State backend resource group", "scope": base,
                                "policyDefinitionId": definition_id, "enforcementMode": "Default", "notScopes": [],
                                "parameters": {"backendResourceGroup": {"value": backend}}}}
-        call("put", f"{HOST}{assignment_id}?api-version=2022-06-01", body)
-    assignment = call("get", f"{HOST}{assignment_id}?api-version=2022-06-01")
+        call("put", f"{HOST}{assignment_id}?api-version={api['policy_assignments']}", body)
+    assignment = call("get", f"{HOST}{assignment_id}?api-version={api['policy_assignments']}")
     if not verify_assignment(assignment):
         raise ValueError("Backend policy assignment verification failed")
     for exemption in pages(exemptions_url, call):

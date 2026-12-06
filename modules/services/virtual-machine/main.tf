@@ -11,6 +11,10 @@ variable "name" {
     error_message = "Use a valid Windows computer name of at most 15 characters."
   }
 }
+variable "api_version" {
+  type    = string
+  default = "2024-07-01"
+}
 variable "location" { type = string }
 variable "resource_group_name" { type = string }
 variable "subnet_id" {
@@ -132,7 +136,7 @@ resource "azurerm_resource_group_template_deployment" "this" {
     parameters     = { adminPassword = { type = "secureString" } }
     resources = [{
       type       = "Microsoft.Compute/virtualMachines"
-      apiVersion = "2024-07-01"
+      apiVersion = var.api_version
       name       = var.name
       location   = var.location
       tags       = var.tags

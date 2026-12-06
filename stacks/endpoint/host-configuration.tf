@@ -39,7 +39,7 @@ resource "terraform_data" "host_configuration" {
 resource "msgraph_resource" "host_profile" {
   for_each    = local.new_host_profiles
   depends_on  = [terraform_data.host_configuration]
-  api_version = "beta"
+  api_version = yamldecode(file("${path.module}/../../scopes/global.yaml")).tenant.technical.graph_api.device_management
   url         = "deviceManagement/configurationPolicies"
   body = {
     name         = each.value.profile_name
@@ -53,7 +53,7 @@ resource "msgraph_resource" "host_profile" {
 resource "msgraph_resource_action" "host_assignments" {
   for_each     = local.host_profiles
   depends_on   = [terraform_data.host_configuration]
-  api_version  = "beta"
+  api_version  = yamldecode(file("${path.module}/../../scopes/global.yaml")).tenant.technical.graph_api.device_management
   resource_url = "deviceManagement/configurationPolicies/${local.existing_host_profile_ids[each.key] != null ? local.existing_host_profile_ids[each.key] : msgraph_resource.host_profile[each.key].id}"
   action       = "assign"
   method       = "POST"

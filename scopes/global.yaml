@@ -7,6 +7,47 @@
 # --- 1. Tenant Identity & Naming                                            ---
 # ------------------------------------------------------------------------------
 tenant:
+  technical:
+    terraform_cli: "1.9.5"
+    terraform_constraints: [">= 1.6.0", ">= 1.9.0"]
+    provider_constraints:
+      hashicorp/azurerm: "~> 4.0"
+      hashicorp/azuread: "~> 3.0"
+      hashicorp/random: "~> 3.0"
+      hashicorp/null: "~> 3.2"
+      hashicorp/local: "~> 2.5"
+      microsoft/msgraph: "~> 0.6.0"
+    provider_locks:
+      hashicorp/azurerm: "4.81.0"
+      hashicorp/azuread: "3.10.0"
+      hashicorp/random: "3.9.1"
+      hashicorp/null: "3.3.2"
+      hashicorp/local: "2.9.1"
+      microsoft/msgraph: "0.6.0"
+    graph_api: {device_management: beta}
+    arm_api:
+      policy_definitions: "2023-04-01"
+      policy_assignments: "2022-06-01"
+      policy_exemptions: "2022-07-01-preview"
+      role_definitions: "2022-04-01"
+      data_collection_rules: "2023-03-11"
+      gallery_image_versions: "2025-04-01"
+      virtual_machines: "2024-07-01"
+    tooling: {python: "3.12", yq: "4.45.4"}
+    ci_dependencies:
+      python-hcl2: "==7.3.1"
+      msgpack: "==1.1.1"
+      PyJWT: ">=2.10,<3"
+      PyYAML: "==6.0.2"
+      yamllint: "==1.35.1"
+    runner_dependencies:
+      azure-functions: ">=1.21,<2"
+      azure-data-tables: ">=12.5,<13"
+      azure-identity: ">=1.19,<2"
+      azure-storage-queue: ">=12.12,<13"
+      azure-storage-blob: ">=12.25,<13"
+      PyJWT[crypto]: ">=2.10,<3"
+      requests: ">=2.32,<3"
   tenant_id: &tenant_id "__TENANT_ID__" # Directory identifier | Options: Microsoft Entra tenant UUID
   company_code: &company_code "__COMPANY_CODE__" # Organization prefix | Options: short lowercase alphanumeric code such as contoso
   global_tags:

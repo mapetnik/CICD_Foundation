@@ -21,8 +21,11 @@ class CentralEnvironmentTest(unittest.TestCase):
             subprocess.run(["git", "init", "-q", str(root)], check=True)
             generator = root / "scripts/generate-backend-config.sh"
             shutil.copyfile(ROOT / "scripts/generate-backend-config.sh", generator)
-            for filename in ("scope_values.py", "environment_config.py"):
+            for filename in ("scope_values.py", "environment_config.py", "deployment_contract.py"):
                 shutil.copyfile(ROOT / "scripts" / filename, root / "scripts" / filename)
+            (root / "scopes").mkdir()
+            shutil.copyfile(ROOT / "scopes/registry.yml", root / "scopes/registry.yml")
+            (root / "scopes/global.yaml").write_text("tenant: {}\n", encoding="ascii")
             injected = dict(os.environ)
             for index, scope in enumerate(("test", "prod"), 2):
                 base = root / "scopes" / scope
@@ -36,7 +39,7 @@ class CentralEnvironmentTest(unittest.TestCase):
                     f"{prefix}STATE_STORAGE_ACCOUNT__": f"st{scope}state",
                     f"{prefix}STATE_CONTAINER_NAME__": f"{scope}-tfstate",
                 }
-                (base / "00-global.yaml").write_text(
+                (base / "env.yaml").write_text(
                     yaml.safe_dump({"global": {
                         "environment": scope, "tenant_id": "__TENANT_ID__", "company_code": "__COMPANY_CODE__",
                         "subscription_id": f"{prefix}SUBSCRIPTION_ID__",
@@ -48,6 +51,8 @@ class CentralEnvironmentTest(unittest.TestCase):
                     }}),
                     encoding="ascii",
                 )
+                (base / "network").mkdir()
+                (base / "network/network.yaml").write_text("network: {}\n", encoding="ascii")
                 values_file = root / f"{scope}.yaml"
                 values_file.write_text(yaml.safe_dump({
                     "schema_version": 1, "scope": scope, "values": values,

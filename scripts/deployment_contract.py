@@ -230,10 +230,91 @@ def storage_scope(scope):
 
 
 def check_terraform(executable):
+    import yaml
+
+    with (Path(__file__).resolve().parents[1] / "scopes/global.yaml").open(encoding="utf-8") as stream:
+        version = yaml.safe_load(stream)["tenant"]["technical"]["terraform_cli"]
     details = json.loads(subprocess.check_output([executable, "version", "-json"]))
-    if details["terraform_version"] != TERRAFORM_VERSION:
-        raise ValueError(f"Terraform {TERRAFORM_VERSION} is required")
+    if details["terraform_version"] != version:
+        raise ValueError(f"Terraform {version} is required")
     return details
+
+
+def check_versions(root):
+    """Check static declarations that Terraform and CI cannot read from YAML."""
+    import hcl2
+    import yaml
+
+    with (root / "scopes/global.yaml").open(encoding="utf-8") as stream:
+        technical = yaml.safe_load(stream)["tenant"]["technical"]
+    if technical["terraform_cli"] != TERRAFORM_VERSION:
+        raise ValueError("Terraform CLI version differs from scopes/global.yaml")
+    for folder in ("stacks", "modules"):
+        for path in (root / folder).rglob("*.tf"):
+            if ".terraform" in path.parts:
+                continue
+            with path.open(encoding="utf-8") as stream:
+                document = hcl2.load(stream)
+            for block in document.get("terraform", []):
+                minimum = block.get("required_version")
+                if minimum and minimum not in technical["terraform_constraints"]:
+                    raise ValueError(f"{path}: Terraform constraint differs from scopes/global.yaml")
+                for providers in block.get("required_providers", []):
+                    for provider in providers.values():
+                        if "version" in provider and provider["version"] != technical["provider_constraints"].get(provider.get("source")):
+                            raise ValueError(f"{path}: provider constraint differs from scopes/global.yaml")
+    for path in (root / "stacks").glob("*/.terraform.lock.hcl"):
+        with path.open(encoding="utf-8") as stream:
+            blocks = hcl2.load(stream)["provider"]
+        for block in blocks:
+            for name, provider in block.items():
+                if provider["version"] != technical["provider_locks"].get(name.removeprefix("registry.terraform.io/")):
+                    raise ValueError(f"{path}: locked provider differs from scopes/global.yaml")
+    for file, key in (("scripts/ci-requirements.txt", "ci_dependencies"),
+                      ("modules/services/github-runners/runtime/requirements.txt", "runner_dependencies")):
+        lines = (root / file).read_text(encoding="utf-8").splitlines()
+        if set(lines) != {f"{name}{spec}" for name, spec in technical[key].items()}:
+            raise ValueError(f"{file}: dependencies differ from scopes/global.yaml")
+    for path in list((root / ".github/workflows").glob("*.yml")) + list((root / ".github/actions").glob("*/action.yml")):
+        text = path.read_text(encoding="utf-8")
+        for version in re.findall(r'(?m)^\s*(?:TF_VERSION|terraform_version):\s*["\']?([0-9]+\.[0-9]+\.[0-9]+)', text):
+            if version != technical["terraform_cli"]:
+                raise ValueError(f"{path}: Terraform CLI version differs from scopes/global.yaml")
+        for version in re.findall(r'(?m)^\s*python-version:\s*["\']?([0-9]+\.[0-9]+)', text):
+            if version != technical["tooling"]["python"]:
+                raise ValueError(f"{path}: Python version differs from scopes/global.yaml")
+
+
+def sync_versions(root):
+    """Update literal declarations while leaving provider lockfiles intact."""
+    import yaml
+
+    with (root / "scopes/global.yaml").open(encoding="utf-8") as stream:
+        technical = yaml.safe_load(stream)["tenant"]["technical"]
+
+    def update(path, transform):
+        before = path.read_text(encoding="utf-8")
+        after = transform(before)
+        if after != before:
+            path.write_text(after, encoding="utf-8", newline="")
+
+    provider_pattern = re.compile(r'(source\s*=\s*"([^"\n]+)"\s*\n\s*version\s*=\s*")([^"\n]+)(")')
+    for folder in ("stacks", "modules"):
+        for path in (root / folder).rglob("*.tf"):
+            if ".terraform" in path.parts:
+                continue
+            update(path, lambda text: provider_pattern.sub(
+                lambda match: match[1] + technical["provider_constraints"].get(match[2], match[3]) + match[4], text))
+    version_pattern = re.compile(r'(?m)^(\s*(?:TF_VERSION|terraform_version):\s*["\']?)([0-9]+\.[0-9]+\.[0-9]+)')
+    python_pattern = re.compile(r'(?m)^(\s*python-version:\s*["\']?)([0-9]+\.[0-9]+)')
+    for path in list((root / ".github/workflows").glob("*.yml")) + list((root / ".github/actions").glob("*/action.yml")):
+        update(path, lambda text: python_pattern.sub(
+            lambda match: match[1] + technical["tooling"]["python"],
+            version_pattern.sub(lambda match: match[1] + technical["terraform_cli"], text)))
+    for file, key in (("scripts/ci-requirements.txt", "ci_dependencies"),
+                      ("modules/services/github-runners/runtime/requirements.txt", "runner_dependencies")):
+        update(root / file, lambda text: "".join(f"{name}{spec}\n" for name, spec in technical[key].items()))
+    check_versions(root)
 
 
 def main():
@@ -241,6 +322,8 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("registry")
     commands.add_parser("deployment-tiers")
+    commands.add_parser("check-versions")
+    commands.add_parser("sync-versions")
     lookup = commands.add_parser("binding")
     lookup.add_argument("scope")
     lookup.add_argument("stack")
@@ -263,6 +346,12 @@ def main():
     execute.add_argument("args", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     try:
+        if args.command == "check-versions":
+            check_versions(Path(__file__).resolve().parents[1])
+            return 0
+        if args.command == "sync-versions":
+            sync_versions(Path(__file__).resolve().parents[1])
+            return 0
         if args.command == "registry":
             print(json.dumps(environment_registry()))
             return 0

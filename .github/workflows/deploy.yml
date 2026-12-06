@@ -313,7 +313,7 @@ jobs:
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   plan-platform:
-    needs: [discover, apply-identity, apply-endpoint]
+    needs: [discover, apply-identity, apply-endpoint, apply-network]
     if: ${{ !cancelled() && needs.discover.outputs.platform != '[]' && (needs.apply-network.result == 'success' || needs.apply-network.result == 'skipped') }}
     strategy:
       matrix:
@@ -397,7 +397,7 @@ jobs:
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   plan-avd:
-    needs: [discover, apply-network]
+    needs: [discover, apply-network, apply-platform]
     if: ${{ !cancelled() && needs.discover.outputs.avd != '[]' && (needs.apply-network.result == 'success' || needs.apply-network.result == 'skipped') && (needs.apply-platform.result == 'success' || needs.apply-platform.result == 'skipped') }}
     strategy:
       matrix:
@@ -439,7 +439,7 @@ jobs:
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   plan-w365:
-    needs: [discover]
+    needs: [discover, apply-network, apply-platform, apply-avd]
     if: ${{ !cancelled() && needs.discover.outputs.w365 != '[]' && (needs.apply-network.result == 'success' || needs.apply-network.result == 'skipped') && (needs.apply-platform.result == 'success' || needs.apply-platform.result == 'skipped') && (needs.apply-avd.result == 'success' || needs.apply-avd.result == 'skipped') }}
     strategy:
       matrix:

@@ -3,6 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
+python scripts/deployment_contract.py check-versions
 registry=$(python scripts/deployment_contract.py scopes)
 mapfile -t workload_scopes < <(jq -er '.[]' <<<"$registry")
 for index in "${!workload_scopes[@]}"; do workload_scopes[$index]="${workload_scopes[$index]%$'\r'}"; done

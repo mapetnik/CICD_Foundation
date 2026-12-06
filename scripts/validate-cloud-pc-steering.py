@@ -191,7 +191,7 @@ def main(live_scope, scope=None, values_file=None):
     from deployment_contract import environment_registry
 
     tenant_config = load_scope(ROOT, "tenant", values_file if scope == "tenant" else None,
-                               domain="endpoint", test_preparation=scope != "tenant")["stacks"]["tenant_intune_mgmt"]
+                               domain="endpoint", test_preparation=scope != "tenant")["stacks"]["endpoint"]
     tenant = tenant_config.get("host_configuration", {})
     contract = tenant_config.get("policy_steering")
     if tenant:

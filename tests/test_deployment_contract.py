@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -13,7 +14,7 @@ import hcl2
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from deployment_contract import STACKS, binding, check_terraform, environment_registry
+from deployment_contract import STACKS, binding, check_terraform, check_versions, environment_registry, sync_versions
 from plan_manifest import strict_json, validate_manifest
 
 
@@ -60,6 +61,40 @@ class DeploymentContractTest(unittest.TestCase):
         with patch.object(subprocess, "check_output", return_value=b'{"terraform_version":"1.9.6"}'):
             with self.assertRaisesRegex(ValueError, "1.9.5"):
                 check_terraform("terraform")
+
+    def test_static_version_declarations_match_central_catalog(self):
+        import yaml
+
+        check_versions(ROOT)
+        with (ROOT / "scopes/global.yaml").open(encoding="utf-8") as stream:
+            document = yaml.safe_load(stream)
+        document["tenant"]["technical"]["provider_constraints"]["hashicorp/azurerm"] = "~> 9.0"
+        with patch("yaml.safe_load", return_value=document):
+            with self.assertRaisesRegex(ValueError, "provider constraint"):
+                check_versions(ROOT)
+
+    def test_version_sync_updates_literals_without_touching_lockfiles(self):
+        import yaml
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("scopes", "stacks/example", "modules", ".github/workflows", "scripts", "modules/services/github-runners/runtime"):
+                (root / name).mkdir(parents=True, exist_ok=True)
+            catalog = yaml.safe_load((ROOT / "scopes/global.yaml").read_text(encoding="utf-8"))
+            (root / "scopes/global.yaml").write_text(yaml.safe_dump(catalog), encoding="utf-8")
+            tf = root / "stacks/example/main.tf"
+            tf.write_text('terraform {\n  required_providers {\n    azurerm = {\n      source = "hashicorp/azurerm"\n      version = "~> 3.0"\n    }\n  }\n}\n', encoding="utf-8")
+            lock = root / "stacks/example/.terraform.lock.hcl"
+            lock.write_text('provider "registry.terraform.io/hashicorp/azurerm" { version = "4.81.0" }\n', encoding="utf-8")
+            workflow = root / ".github/workflows/test.yml"
+            workflow.write_text('env:\n  TF_VERSION: "1.8.0"\n', encoding="utf-8")
+            (root / "scripts/ci-requirements.txt").write_text("", encoding="utf-8")
+            (root / "modules/services/github-runners/runtime/requirements.txt").write_text("", encoding="utf-8")
+            before = lock.read_bytes()
+            sync_versions(root)
+            self.assertIn('version = "~> 4.0"', tf.read_text(encoding="utf-8"))
+            self.assertIn('TF_VERSION: "1.9.5"', workflow.read_text(encoding="utf-8"))
+            self.assertEqual(lock.read_bytes(), before)
 
     def test_provider_lockfiles_cover_existing_selections(self):
         expected = {
