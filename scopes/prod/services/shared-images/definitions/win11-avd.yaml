@@ -8,6 +8,7 @@
 # ------------------------------------------------------------------------------
 image_definitions:
   office-worker:
+    image_builder: {enabled: false} # Optional protected image build | Options: false, true with a complete build configuration
     enabled: false # Manage the image definition | Options: false, true
     os_type: Windows # Operating system | Options: Windows, Linux
     os_state: Generalized # Capture type | Options: Generalized, Specialized
@@ -24,6 +25,7 @@ image_definitions:
         target_regions: [westeurope, northeurope] # Replication regions | Options: westeurope, northeurope
         exclude_from_latest: false # Exclude from latest | Options: false, true
   heavy-dev:
+    image_builder: {enabled: false} # Optional protected image build | Options: false, true with a complete build configuration
     enabled: false # Manage the image definition | Options: false, true
     os_type: Windows # Operating system | Options: Windows, Linux
     os_state: Generalized # Capture type | Options: Generalized, Specialized

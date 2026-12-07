@@ -6,8 +6,6 @@ from pathlib import Path
 import subprocess
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
 from azure_collector_preflight import ROOT, export_directory, prepare
 from azure_storage_discovery import discovery_configuration
 from plan_manifest import strict_json

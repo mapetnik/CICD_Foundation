@@ -7,6 +7,9 @@ inputs:
   client-id:
     description: Bootstrap-created GitHub OIDC client ID for this environment
     required: true
+  domain:
+    description: Selected Terraform root, or empty for complete scope validation
+    default: ""
 runs:
   using: composite
   steps:
@@ -15,10 +18,17 @@ runs:
       env:
         ENVIRONMENT: ${{ inputs.environment }}
         CLIENT_ID: ${{ inputs.client-id }}
+        DOMAIN: ${{ inputs.domain }}
       run: |
         python -m pip install -r scripts/ci-requirements.txt
-        bash scripts/validate-domain-config.sh --scope "$ENVIRONMENT"
-        config=$(python scripts/environment_config.py --scope "$ENVIRONMENT" --all-domains --require-values)
+        domain_args=()
+        if [[ -n "$DOMAIN" ]]; then domain_args=(--domain "$DOMAIN"); fi
+        bash scripts/validate-domain-config.sh --scope "$ENVIRONMENT" "${domain_args[@]}"
+        if [[ "$ENVIRONMENT" == tenant && ( "$DOMAIN" == identity || "$DOMAIN" == endpoint ) ]]; then
+          config=$(python scripts/environment_config.py --scope tenant --domain "$DOMAIN" --require-values)
+        else
+          config=$(python scripts/environment_config.py --scope "$ENVIRONMENT" --all-domains --require-values)
+        fi
         if [[ "$ENVIRONMENT" == tenant ]]; then
           binding=$(python scripts/deployment_contract.py binding tenant identity)
           context_scope=$(jq -er '.storage_scope' <<<"$binding")

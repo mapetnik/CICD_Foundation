@@ -1,5 +1,4 @@
 """Validate restricted Terraform plans for pending workload resource groups."""
-import json
 import re
 
 
@@ -37,7 +36,3 @@ def validate(plan, expected):
     if found != set(expected):
         raise ValueError("Plan does not create every expected group")
     return True
-
-
-def validate_json(raw, expected):
-    return validate(json.loads(raw), expected)

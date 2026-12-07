@@ -2,6 +2,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,7 +15,7 @@ import hcl2
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from deployment_contract import STACKS, binding, check_terraform, check_versions, environment_registry, sync_versions
+from deployment_contract import STACKS, STATIC_VERSIONS, binding, check_terraform, check_versions, environment_registry, static_versions, sync_versions
 from plan_manifest import strict_json, validate_manifest
 
 
@@ -73,6 +74,36 @@ class DeploymentContractTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "provider constraint"):
                 check_versions(ROOT)
 
+    def test_api_version_drift_is_detected(self):
+        import yaml
+
+        document = yaml.safe_load((ROOT / "scopes/global.yaml").read_text(encoding="utf-8"))
+        document["tenant"]["technical"]["github_api"] = "2000-01-01"
+        with patch("yaml.safe_load", return_value=document):
+            with self.assertRaisesRegex(ValueError, "github_api version"):
+                check_versions(ROOT)
+
+    def test_static_versions_sync_all_consumers_and_are_idempotent(self):
+        import yaml
+
+        technical = yaml.safe_load((ROOT / "scopes/global.yaml").read_text(encoding="utf-8"))["tenant"]["technical"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in {entry[0] for entry in STATIC_VERSIONS}:
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, target)
+            for section, key in {(entry[2], entry[3]) for entry in STATIC_VERSIONS}:
+                catalog = technical[section] if section else technical
+                value = catalog[key]
+                catalog[key] = "v1.0" if value == "beta" else "beta" if value == "v1.0" else (
+                    "2030-01-01" if "-" in value else "9.9.9")
+            static_versions(root, technical, sync=True)
+            static_versions(root, technical)
+            before = {name: (root / name).read_bytes() for name in {entry[0] for entry in STATIC_VERSIONS}}
+            static_versions(root, technical, sync=True)
+            self.assertEqual(before, {name: (root / name).read_bytes() for name in before})
+
     def test_version_sync_updates_literals_without_touching_lockfiles(self):
         import yaml
 
@@ -95,6 +126,12 @@ class DeploymentContractTest(unittest.TestCase):
             self.assertIn('version = "~> 4.0"', tf.read_text(encoding="utf-8"))
             self.assertIn('TF_VERSION: "1.9.5"', workflow.read_text(encoding="utf-8"))
             self.assertEqual(lock.read_bytes(), before)
+            catalog["tenant"]["technical"]["terraform_cli"] = "1.9.6"
+            (root / "scopes/global.yaml").write_text(yaml.safe_dump(catalog), encoding="utf-8")
+            before = workflow.read_bytes()
+            with self.assertRaisesRegex(ValueError, "saved-plan compatibility"):
+                sync_versions(root)
+            self.assertEqual(workflow.read_bytes(), before)
 
     def test_provider_lockfiles_cover_existing_selections(self):
         expected = {

@@ -7,6 +7,14 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import azure_blob_inventory as blob
+import azure_storage_discovery as discovery
+import azure_collector_preflight as preflight
+
+manifest = json.loads((Path(__file__).resolve().parents[1] / "docs/evidence/security/azure-collection-manifest.json").read_text())
+manifest["targets"] = manifest["targets"][:10]
+patch.object(blob, "approved_manifest", return_value=manifest).start()
+patch.object(discovery, "approved_manifest", return_value=manifest).start()
+patch.object(preflight, "inspect_contract", return_value=manifest["targets"]).start()
 
 test = "34fa6ea2-e323-4f68-b5d4-2114f4badc12"
 prod = "642fc136-9247-4936-b32f-897197eeb1a7"

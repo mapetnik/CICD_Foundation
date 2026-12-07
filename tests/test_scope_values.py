@@ -1,5 +1,6 @@
 from hashlib import sha256
 from pathlib import Path
+import shutil
 import re
 import subprocess
 import sys
@@ -127,6 +128,7 @@ class ScopeValuesTest(unittest.TestCase):
         self.root = Path(directory.name)
         self.templates = self.root / "scopes" / "test"
         self.templates.mkdir(parents=True)
+        shutil.copyfile(ROOT / "scopes/registry.yml", self.root / "scopes/registry.yml")
         (self.root / "scopes" / "global.yaml").write_text(
             "tenant: {naming_standards: {region_short_codes: {westeurope: we}}}\n", encoding="ascii",
         )

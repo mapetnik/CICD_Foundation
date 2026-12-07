@@ -46,6 +46,19 @@ class StateWriterPolicyTest(unittest.TestCase):
         result = self.gate(ROOT)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_runner_backend_init_requires_writer_queue(self):
+        import state_writer_inventory as inventory
+        import yaml
+
+        source = (ROOT / ".github/workflows/runner-admin.yml").read_text(encoding="utf-8")
+        document = yaml.safe_load(source)
+        document["jobs"]["administer"]["concurrency"]["group"] = "unrelated"
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / ".github/workflows/runner-admin.yml"
+            path.parent.mkdir(parents=True)
+            path.write_text(yaml.safe_dump(document), encoding="utf-8")
+            self.assertIn(".github/workflows/runner-admin.yml", inventory.writer_paths(Path(directory)))
+
     def test_preview_and_drift_stop_before_init_on_missing_or_unreadable_state(self):
         backend = {
             "resource_group_name": "rg-test-state", "storage_account_name": "teststateaccount",

@@ -82,8 +82,6 @@ bash "$MOCK_MAIN" --scope "$MOCK_SCOPE" ${MOCK_PREPARE---prepare-authorization} 
             env = dict(os.environ, MOCK_MAIN=bash_path(folder / "00-bootstrap-all.sh"), MOCK_AUTH_FILE=bash_path(auth_file),
                        MOCK_SCOPE="test", MOCK_TENANT=json.dumps(tenant_config), MOCK_TEST=json.dumps(test_config),
                        MOCK_TENANT_ID=tenant, MOCK_TEST_SUBSCRIPTION=subscription)
-            jq_dir = Path(env["LOCALAPPDATA"]) / "Microsoft/WinGet/Packages/jqlang.jq_Microsoft.Winget.Source_8wekyb3d8bbwe"
-            env["PATH"] = str(jq_dir) + os.pathsep + env["PATH"]
             def run():
                 auth_file.write_text(json.dumps(authorization), encoding="utf-8")
                 return subprocess.run([bash, "-c", shell], cwd=root, env=env, capture_output=True, text=True)
@@ -222,8 +220,6 @@ bash bootstrap/03-setup-github-repo.sh --test-only --role-identities-only -o org
   --test-subscription-id 33333333-3333-3333-3333-333333333333 -u reviewer
 '''
         env = dict(os.environ)
-        jq_dir = Path(env["LOCALAPPDATA"]) / "Microsoft/WinGet/Packages/jqlang.jq_Microsoft.Winget.Source_8wekyb3d8bbwe"
-        env["PATH"] = str(jq_dir) + os.pathsep + env["PATH"]
         result = subprocess.run([os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe"), "-c", shell],
                                 cwd=root, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -250,7 +246,6 @@ bash bootstrap/03-setup-github-repo.sh --scope qa --role-identities-only -o org 
   --subscription-id 33333333-3333-3333-3333-333333333333 ${REVIEWER_ARGS:-}
 '''
         env = dict(os.environ)
-        env["PATH"] = str(Path(env["LOCALAPPDATA"]) / "Microsoft/WinGet/Packages/jqlang.jq_Microsoft.Winget.Source_8wekyb3d8bbwe") + os.pathsep + env["PATH"]
         bash = os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe")
         result = subprocess.run([bash, "-c", shell], cwd=root, env=env, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
@@ -274,9 +269,8 @@ bash bootstrap/03-setup-github-repo.sh --scope qa --role-identities-only -o org 
             if args[3] == "exists":
                 return SimpleNamespace(stdout=b'{"exists":false}')
             path = Path(args[args.index("--file") + 1])
-            stack = by_key[args[args.index("--name") + 1]]
-            root = Path(__file__).resolve().parents[1] / "stacks" / stack
-            parsed = json.loads(subprocess.check_output([executable, f"-chdir={root}", "show", "-json", str(path)]))
+            self.assertIn(args[args.index("--name") + 1], by_key)
+            parsed = json.loads(subprocess.check_output([executable, "show", "-json", str(path)], cwd=path.parent))
             states.append(parsed)
             return SimpleNamespace(stdout=b"")
         bootstrap.initialize(targets, invoke=invoke)

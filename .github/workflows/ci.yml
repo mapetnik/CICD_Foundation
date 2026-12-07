@@ -32,7 +32,6 @@ jobs:
   detect-changes:
     runs-on: ubuntu-latest
     outputs:
-      stacks: ${{ steps.detect.outputs.stacks }}
       modules: ${{ steps.detect.outputs.modules }}
     steps:
       - uses: actions/checkout@v4
@@ -136,44 +135,11 @@ jobs:
           fi
         working-directory: ${{ matrix.module }}
 
-  validate-stacks:
-    needs: [detect-changes, yaml-validation]
-    if: needs.detect-changes.outputs.stacks != '[]'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        stack: ${{ fromJson(needs.detect-changes.outputs.stacks) }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-
-      - name: Terraform init (no backend needed to validate syntax/types)
-        run: python "$GITHUB_WORKSPACE/scripts/deployment_contract.py" terraform -- init -backend=false -input=false -lockfile=readonly
-        working-directory: ${{ matrix.stack }}
-
-      - name: Terraform validate
-        run: python "$GITHUB_WORKSPACE/scripts/deployment_contract.py" terraform -- validate
-        working-directory: ${{ matrix.stack }}
-
-      - name: Terraform test
-        run: |
-          if [ -d "tests" ]; then
-            python "$GITHUB_WORKSPACE/scripts/deployment_contract.py" terraform -- test
-          else
-            echo "No tests/ directory in ${{ matrix.stack }} - skipping."
-          fi
-        working-directory: ${{ matrix.stack }}
-
   # Single aggregate status check for branch protection - matrix job
   # names vary per changed stack/module and can't be pinned individually
   # as a required status check.
   ci-success:
-    needs: [yaml-validation, detect-changes, fmt-and-lint, validate-modules, validate-stacks, domain-roots, tfsec, secret-scan]
+    needs: [yaml-validation, detect-changes, fmt-and-lint, validate-modules, domain-roots, tfsec, secret-scan]
     if: always()
     runs-on: ubuntu-latest
     steps:

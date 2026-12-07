@@ -19,6 +19,7 @@ import hcl2
 
 from deployment_contract import STACKS, TERRAFORM_VERSION, binding, check_terraform, workflow_environment
 from plan_manifest import IDENTIFIERS, check_backend, digest, strict_json, validate_manifest
+from state_integrity_guard import require_apply_controls
 from resolve_deploy_targets import resolve
 from saved_plan_backend import verify_backend_metadata, verify_saved_backend
 from scope_values import ROOT, load_scope, security_gate
@@ -353,6 +354,8 @@ def main():
             download(fields, args.artifact_id, directory)
             command(["bash", str(ROOT / "scripts/protect-saved-plan.sh"), "decrypt", str(directory / "payload.zip")])
             manifest = verify_payload(fields, directory)
+            require_apply_controls(manifest, os.environ.get("STATE_INTEGRITY_APPROVALS", ""),
+                                   os.environ.get("EXPECTED_ROLE_CLIENT_ID", ""))
             if args.mode == "verify":
                 return 0
         else:
@@ -370,7 +373,7 @@ def main():
             command(["bash", str(script / "verify-live-readiness.sh"), args.scope], env=validation_env)
         if not manifest and args.stack in {"network", "avd", "w365"}:
             raw = terraform(execution, ["state", "pull"]).stdout
-            command([sys.executable, str(script / "domain-state-moves.py"), args.stack[3:]],
+            command([sys.executable, str(script / "domain-state-moves.py"), args.stack],
                     data=raw, cwd=ROOT / "stacks" / args.stack)
         if manifest:
             if args.stack == "w365":
@@ -380,6 +383,8 @@ def main():
                 model = terraform(execution, ["show", "-json", str(plan)]).stdout
                 command([sys.executable, str(script / "guard-runner-plan.py")], data=model)
             require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
+            require_apply_controls(manifest, os.environ.get("STATE_INTEGRITY_APPROVALS", ""),
+                                   os.environ.get("EXPECTED_ROLE_CLIENT_ID", ""))
             terraform(execution, ["apply", "-input=false", "-lock=true", "-lock-timeout=0s", str(plan)])
             after = snapshot(args.scope, args.stack, fields["backend"], config)
             if (after["state"]["lineage"] != before["state"]["lineage"]
@@ -390,7 +395,7 @@ def main():
             require_same_snapshot(dict(before, state=after["state"]), after, generation=True)
             print(json.dumps({"event": "post_apply", **after}))
             if args.stack == "endpoint":
-                validator = config["stacks"]["tenant_intune_mgmt"].get("validation_script")
+                validator = config["stacks"]["endpoint"].get("validation_script")
                 if validator:
                     if validator != "scripts/validate-intune-policy-conflicts.sh":
                         raise ValueError("Unsupported Intune validator")

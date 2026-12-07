@@ -7,7 +7,7 @@ locals {
   runner_subnet_parts    = { for key, runner in local.github_runners : key => split(".", try(runner.network.runner_subnet_ref, "")) }
   functions_subnet_parts = { for key, runner in local.github_runners : key => split(".", try(runner.network.functions_subnet_ref, "")) }
   endpoints_subnet_parts = { for key, runner in local.github_runners : key => split(".", try(runner.network.private_endpoint_subnet_ref, "")) }
-  runner_suffix = { for key, runner in local.github_runners : key => key == "we/runner-01" ? local.suffix : "${local.company}-${var.environment}-${replace(key, "/", "-")}" }
+  runner_suffix          = { for key, runner in local.github_runners : key => key == "we/runner-01" ? local.suffix : "${local.company}-${var.environment}-${replace(key, "/", "-")}" }
   runner_networks = local.github_runners_enabled ? merge(
     data.terraform_remote_state.runner_network[0].outputs.networks,
     try(data.terraform_remote_state.runner_network[0].outputs.external_runner_spokes, {})
@@ -19,7 +19,7 @@ locals {
 }
 
 data "terraform_remote_state" "runner_network" {
-  count   = local.github_runners_enabled || (local.ai && (local.ai_openai_uses_network_state || local.ai_search_uses_network_state)) || length(local.virtual_machines) > 0 ? 1 : 0
+  count   = local.github_runners_enabled || (local.ai && (local.ai_openai_uses_network_state || local.ai_search_uses_network_state)) || length(local.virtual_machines) > 0 || length(local.image_builders) > 0 ? 1 : 0
   backend = "azurerm"
   config = {
     resource_group_name  = local.runner_network_backend.resource_group_name
@@ -79,7 +79,9 @@ resource "azurerm_resource_group" "github_runners" {
 
 module "github_vmss_runners" {
   for_each = local.github_runners
-  source = "../../modules/services/github-runners"
+  source   = "../../modules/services/github-runners"
+
+  storage_tables_api_version = local.tenant.technical.arm_api.storage_tables
 
   pool = {
     name           = "vmss-${local.runner_suffix[each.key]}-github"
@@ -138,22 +140,22 @@ output "github_runner_deployment_targets" {
 
 output "github_runner_control_pools" {
   value = { for key, runner in module.github_vmss_runners : key => {
-    url = "https://${runner.deployment_targets.apps.control}.azurewebsites.net"
+    url      = "https://${runner.deployment_targets.apps.control}.azurewebsites.net"
     audience = local.github_runners[key].runtime_app_settings.RUNNER_CONTROL_AUDIENCE
   } }
 }
 
 moved {
   from = module.github_vmss_runners[0]
-  to = module.github_vmss_runners["we/runner-01"]
+  to   = module.github_vmss_runners["we/runner-01"]
 }
 moved {
   from = azurerm_resource_group.github_runners[0]
-  to = azurerm_resource_group.github_runners["we/runner-01"]
+  to   = azurerm_resource_group.github_runners["we/runner-01"]
 }
 moved {
   from = azurerm_management_lock.github_runners[0]
-  to = azurerm_management_lock.github_runners["we/runner-01"]
+  to   = azurerm_management_lock.github_runners["we/runner-01"]
 }
 
 

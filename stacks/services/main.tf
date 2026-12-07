@@ -53,15 +53,15 @@ locals {
       merge([for fragment in local.fragments : try(fragment.compute_vms[kind], {})]...)
     })
   })
-  tenant     = yamldecode(var.resolved_tenant_json != null ? var.resolved_tenant_json : file("${path.module}/../../scopes/global.yaml")).tenant
-  settings   = local.config.platform_ops
-  enabled    = local.settings.enabled
-  location   = local.config.global.location
-  company    = replace(lower(local.config.global.company_code), "/[^a-z0-9]/", "")
-  suffix     = "${local.company}-${var.environment}-${lookup(local.tenant.naming_standards.region_short_codes, local.location, "invalid")}"
-  tags       = merge(local.tenant.global_tags, local.config.global.tags)
-  logging    = try(data.terraform_remote_state.platform[0].outputs.log_analytics_workspace_id != null, false)
-  ai         = local.enabled && try(local.settings.ai.enabled, false)
+  tenant   = yamldecode(var.resolved_tenant_json != null ? var.resolved_tenant_json : file("${path.module}/../../scopes/global.yaml")).tenant
+  settings = local.config.platform_ops
+  enabled  = local.settings.enabled
+  location = local.config.global.location
+  company  = replace(lower(local.config.global.company_code), "/[^a-z0-9]/", "")
+  suffix   = "${local.company}-${var.environment}-${lookup(local.tenant.naming_standards.region_short_codes, local.location, "invalid")}"
+  tags     = merge(local.tenant.global_tags, local.config.global.tags)
+  logging  = try(data.terraform_remote_state.platform[0].outputs.log_analytics_workspace_id != null, false)
+  ai       = local.enabled && try(local.settings.ai.enabled, false)
 }
 
 provider "azurerm" {
@@ -121,7 +121,7 @@ module "ai" {
 }
 
 data "terraform_remote_state" "platform" {
-  count   = local.enabled ? 1 : 0
+  count   = local.enabled || length(local.image_builders) > 0 ? 1 : 0
   backend = "azurerm"
   config = {
     resource_group_name  = local.config.global.state_backend.resource_group_name

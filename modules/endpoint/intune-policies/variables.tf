@@ -3,6 +3,11 @@ variable "feature_updates_deferral_days" {
   type        = number
 }
 
+variable "graph_api_version" {
+  type    = string
+  default = "beta"
+}
+
 variable "enabled_templates" {
   description = "Set of template keys (one of: compliance-w11, update-ring-w365, security-baseline, w365-provisioning) to push to Microsoft Graph. Lets a new template be added to the repo and reviewed before being enabled."
   type        = set(string)

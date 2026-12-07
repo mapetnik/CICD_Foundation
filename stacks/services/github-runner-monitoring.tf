@@ -88,18 +88,18 @@ resource "azurerm_monitor_scheduled_query_rules_alert_v2" "github_runners" {
 
 moved {
   from = azurerm_application_insights_workbook.github_runners[0]
-  to = azurerm_application_insights_workbook.github_runners["we/runner-01"]
+  to   = azurerm_application_insights_workbook.github_runners["we/runner-01"]
 }
 moved {
   from = azurerm_monitor_scheduled_query_rules_alert_v2.github_runners["lifecycle-errors"]
-  to = azurerm_monitor_scheduled_query_rules_alert_v2.github_runners["we/runner-01/lifecycle-errors"]
+  to   = azurerm_monitor_scheduled_query_rules_alert_v2.github_runners["we/runner-01/lifecycle-errors"]
 }
 moved {
   from = azurerm_monitor_scheduled_query_rules_alert_v2.github_runners["queue-timeout"]
-  to = azurerm_monitor_scheduled_query_rules_alert_v2.github_runners["we/runner-01/queue-timeout"]
+  to   = azurerm_monitor_scheduled_query_rules_alert_v2.github_runners["we/runner-01/queue-timeout"]
 }
 moved {
   from = azurerm_monitor_scheduled_query_rules_alert_v2.github_runners["orphaned"]
-  to = azurerm_monitor_scheduled_query_rules_alert_v2.github_runners["we/runner-01/orphaned"]
+  to   = azurerm_monitor_scheduled_query_rules_alert_v2.github_runners["we/runner-01/orphaned"]
 }
 

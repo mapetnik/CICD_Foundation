@@ -1,6 +1,7 @@
 import contextlib
 from io import StringIO
 import json
+import shutil
 from pathlib import Path
 import sys
 import tempfile
@@ -33,6 +34,7 @@ class GoLiveReadinessTest(unittest.TestCase):
         path = self.root / "scopes" / scope
         path.mkdir(parents=True, exist_ok=True)
         (self.root / "scopes" / "global.yaml").write_text("{}\n", encoding="ascii")
+        shutil.copyfile(Path(__file__).resolve().parents[1] / "scopes/registry.yml", self.root / "scopes/registry.yml")
         (path / "env.yaml").write_text(json.dumps({"global": self.config["global"]}), encoding="ascii")
         for domain, keys in {
             "network": ("network",), "platform": ("platform_ops",),
@@ -42,6 +44,7 @@ class GoLiveReadinessTest(unittest.TestCase):
             directory.mkdir(exist_ok=True)
             fragment = {key: self.config[key] for key in keys if key in self.config}
             (directory / f"{domain}.yaml").write_text(json.dumps(fragment), encoding="ascii")
+        (path / "platform/budgets.yaml").write_text("{}\n", encoding="ascii")
         output = StringIO()
         with contextlib.redirect_stdout(output):
             result = readiness.main(["--scope", scope, *args], root=self.root)

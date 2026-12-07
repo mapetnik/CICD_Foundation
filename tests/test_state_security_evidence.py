@@ -60,9 +60,9 @@ class EvidenceAssessmentTest(unittest.TestCase):
     def principal(self, identifier=PLAN):
         return next(row for row in self.network()["principals"] if row["object_id"] == identifier)
 
-    def test_canonical_inventory_has_ten_bindings(self):
+    def test_canonical_inventory_has_thirteen_bindings(self):
         inventory = security.inventory()
-        self.assertEqual(len(inventory["targets"]), 10)
+        self.assertEqual(len(inventory["targets"]), 13)
         for target in inventory["targets"]:
             self.assertEqual(target["backend"]["key"], security.binding(target["scope"], target["stack"])[1])
             self.assertNotIn("__", str(target["backend"]))
@@ -70,11 +70,11 @@ class EvidenceAssessmentTest(unittest.TestCase):
 
     def test_test_only_inventory_and_incomplete_evidence_remain_blocked(self):
         inventory = security.inventory(scopes=("test",))
-        self.assertEqual(len(inventory["targets"]), 4)
+        self.assertEqual(len(inventory["targets"]), 5)
         self.assertTrue(all(target["scope"] == "test" for target in inventory["targets"]))
         assessment = security.assess(inventory, security.empty_export(), STAMP)
         self.assertEqual(assessment["status"], "BLOCKED")
-        self.assertEqual(len(assessment["targets"]), 4)
+        self.assertEqual(len(assessment["targets"]), 5)
 
     def test_direct_assignment_uses_custom_actions(self):
         self.assignment()

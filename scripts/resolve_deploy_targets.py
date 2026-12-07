@@ -2,6 +2,7 @@
 
 import argparse
 from dataclasses import dataclass
+import json
 from pathlib import Path
 import re
 
@@ -121,6 +122,18 @@ def candidates(config, stack):
             if name == "operations":
                 enabled = enabled and platform.get("logging", {}).get("enabled") is True
             yield Target("platform_ops", config["global"]["location"], name, enabled, [f"module.{address}[0]"])
+        gallery = config.get("compute_gallery") or {}
+        managed = gallery.get("enabled") is True and bool(gallery.get("name"))
+        definitions = config.get("image_definitions") or {}
+        region = gallery.get("location") or config["global"]["location"]
+        for name, image in definitions.items():
+            yield Target("image_definitions", region, name, managed and image.get("enabled") is True,
+                         [f'azurerm_shared_image.definition[{json.dumps(name)}]'])
+        for name, image in {**(gallery.get("images") or {}), **(definitions if managed else {})}.items():
+            for version, settings in (image.get("versions") or {}).items():
+                enabled = gallery.get("enabled") is True and image.get("enabled", True) is True and settings.get("enabled") is True
+                yield Target("image_versions", settings.get("location") or region, f"{name}.{version}", enabled,
+                             [f'azurerm_shared_image_version.published[{json.dumps(f"{name}/{version}")}]'])
     elif stack == "avd":
         for kind in ("hostpools", "appgroups", "workspaces"):
             for target, settings in regional(config["avd"], kind, f"module.{kind}"):

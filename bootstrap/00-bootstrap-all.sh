@@ -308,9 +308,19 @@ if [[ "$PREPARE_AUTHORIZATION" == true ]]; then
   exit 0
 fi
 
-# Azure Policy and the backend lock enforce the resource group boundary.
+# The evidence file must be independently collected and reviewed before any
+# provisioner role is created or assigned.
 for target in "${workload_targets[@]}"; do
   subscription="$TEST_SUBSCRIPTION_ID"; backend="$TEST_STATE_RG"; policy_status="$TEST_BACKEND_POLICY_STATUS"
+  evidence_var="RG_PROVISIONER_EVIDENCE_${target^^}"
+  evidence_file="${!evidence_var:-}"
+  [[ "$evidence_file" == /* && -f "$evidence_file" ]] || { echo "An absolute provisioner evidence file is required for $target." >&2; exit 1; }
+  request=$(jq -cn --arg scope "$target" --arg subscription "$subscription" --arg backend "$backend" \
+    --arg principal "${PRINCIPAL_IDS[$target/RG_PROVISIONER]}" --arg evidence_file "$evidence_file" \
+    --argjson policy_status "$policy_status" '{scope:$scope,subscription:$subscription,backend:$backend,principal:$principal,evidence_file:$evidence_file,policy_status:$policy_status,lock_verified:true}')
+  authorization=$(python "${REPO_ROOT}/scripts/state_security_evidence.py" --authorize-provisioner <<<"$request")
+  jq -e --arg principal "${PRINCIPAL_IDS[$target/RG_PROVISIONER]}" --arg subscription "$subscription" \
+    '.status == "PROVISIONER_AUTHORIZATION_REVIEWED" and .principal == $principal and .subscription == $subscription' <<<"$authorization" >/dev/null
   jq -e --arg subscription "$subscription" --arg backend "$backend" \
     '.status == "POLICY_CONFIGURATION_VERIFIED" and (.subscription | ascii_downcase) == ($subscription | ascii_downcase) and (.backend_resource_group | ascii_downcase) == ($backend | ascii_downcase)' <<<"$policy_status" >/dev/null
   role_name="CICD Foundation Resource Group Provisioner"

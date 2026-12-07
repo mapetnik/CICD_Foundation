@@ -4,6 +4,8 @@ Keep the tenant and subscription OIDC identities scoped to their existing roots.
 
 Terraform authenticates with role-specific GitHub Actions federated identities. The tenant identities handle Entra and Intune. Each subscription PLAN, APPLY, and RG provisioner identity receives only its existing scoped roles. State access is granted separately on the corresponding container.
 
+PR and PLAN do not evaluate Terraform plans against effective Azure Policy assignments, initiatives or exemptions. Terraform validation and repository security checks are not Azure Policy evaluation. Azure Resource Manager template preflight applies only to supported ARM templates and normally requires deployment permissions, so it is not enabled for the read-only PLAN identity. Live compliance scans evaluate existing resources rather than proposed Terraform changes. Azure Policy remains enforced by Azure for applicable resource requests during APPLY; plan-time policy compliance is indeterminate, and Azure may reject an apply. See [ARM preflight validation](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-preflight) and [Azure Policy deny](https://learn.microsoft.com/en-us/azure/governance/policy/concepts/effect-deny).
+
 ## GitHub OIDC subject isolation
 
 The repository uses the repository customization endpoint with:

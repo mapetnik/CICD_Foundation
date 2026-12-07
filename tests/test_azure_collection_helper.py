@@ -9,7 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / "scripts" / "azure_collection_helper.ps1"
-MANIFEST = ROOT / "security" / "evidence" / "azure-collection-manifest.json"
+MANIFEST = ROOT / "docs" / "evidence" / "security" / "azure-collection-manifest.json"
 PROD = "642fc136-9247-4936-b32f-897197eeb1a7"
 
 

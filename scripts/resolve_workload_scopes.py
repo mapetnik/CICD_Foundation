@@ -82,12 +82,25 @@ def resolve(scope, config, tenant):
         raise ValueError("Invalid platform region code")
     suffix = f"{company}-{scope}-{code}"
     raw_prefix = naming["prefixes"]["resource_group"]
-    if platform.get("enabled") is True and any((platform.get(k) or {}).get("enabled") is True for k in ("logging", "ai")):
+    if platform.get("enabled") is True and (platform.get("logging") or {}).get("enabled") is True:
         add(f"{raw_prefix}-{suffix}-platform-ops", location, "platform", "azurerm_resource_group.platform[0]")
-    for key, runner in (platform.get("github_vmss_runners") or {}).items():
+    if platform.get("enabled") is True and any((platform.get(k) or {}).get("enabled") is True for k in ("logging", "ai")):
+        add(f"{raw_prefix}-{suffix}-services", location, "services", "azurerm_resource_group.platform[0]")
+    runners = platform.get("github_vmss_runners") or {}
+    # Older scope fragments use ``github_vmss_runners: {enabled: true}``.
+    # Treat that as the original single runner while ignoring scalar metadata
+    # when processing the current per-runner map format.
+    if isinstance(runners, dict) and runners.get("enabled") is True:
+        runner_entries = {"we/runner-01": {"enabled": True}}
+    elif isinstance(runners, dict):
+        runner_entries = {key: runner for key, runner in runners.items() if isinstance(runner, dict)}
+    else:
+        runner_entries = {}
+    for key, runner in runner_entries.items():
         if runner.get("enabled") is True:
             runner_suffix = suffix if key == "we/runner-01" else f"{company}-{scope}-{key.replace('/', '-')}"
-            runner_location = runner["network"]["runner_subnet_ref"].split(".")[1]
+            runner_subnet = runner.get("network", {}).get("runner_subnet_ref", "").split(".")
+            runner_location = runner_subnet[1] if len(runner_subnet) == 4 else location
             add(f"{raw_prefix}-{runner_suffix}-github-runners", runner_location, "services", f'azurerm_resource_group.github_runners["{key}"]')
     gallery = config.get("compute_gallery") or {}
     if gallery.get("enabled") is True and gallery.get("name"):
@@ -116,11 +129,14 @@ def pending_plan_mappings(scope, inventory, pending, backend):
             "network": {f'azurerm_resource_group.network[{json.dumps(region)}]'},
             "avd": {f'azurerm_resource_group.avd[{json.dumps(region)}]'},
             "w365": {f'azurerm_resource_group.storage[{json.dumps(region)}]'},
-            "platform": {"azurerm_resource_group.platform[0]", "azurerm_resource_group.gallery[0]",
-                                "azurerm_resource_group.github_runners[0]"},
+            "platform": {"azurerm_resource_group.platform[0]", "azurerm_resource_group.gallery[0]"},
+            "services": {"azurerm_resource_group.platform[0]"},
         }
         storage_scope, key = binding(scope, root)
-        if address not in expected_addresses.get(root, set()) or item["backend_binding"] != {"storage_scope": storage_scope, "key": key}:
+        known_address = address in expected_addresses.get(root, set()) or (
+            root == "services" and re.fullmatch(r'azurerm_resource_group[.]github_runners\["[a-z0-9-]+/[a-z0-9-]+"\]', address)
+        )
+        if not known_address or item["backend_binding"] != {"storage_scope": storage_scope, "key": key}:
             raise ValueError("Unknown address or incorrect State binding")
         if (root, address) in owners:
             raise ValueError("Ambiguous Terraform address")

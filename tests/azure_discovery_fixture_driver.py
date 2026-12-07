@@ -8,6 +8,13 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import azure_storage_discovery as discovery
+import azure_collector_preflight as preflight
+
+manifest = json.loads((Path(__file__).resolve().parents[1] / "docs/evidence/security/azure-collection-manifest.json").read_text())
+mock_manifest = patch.object(discovery, "approved_manifest", return_value=manifest)
+mock_contract = patch.object(preflight, "inspect_contract", return_value=manifest["targets"][:10])
+mock_manifest.start()
+mock_contract.start()
 
 scenario = os.environ["PHASE2B_TEST_SCENARIO"]
 subscription = os.environ["PHASE2B_TEST_SUBSCRIPTION"]

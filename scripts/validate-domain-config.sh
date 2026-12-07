@@ -10,6 +10,7 @@ for index in "${!workload_scopes[@]}"; do workload_scopes[$index]="${workload_sc
 scopes=(tenant "${workload_scopes[@]}")
 scope_args=()
 values_args=()
+domain=""
 if [[ $# -gt 0 ]]; then
   if [[ ${1:-} != --scope || -z ${2:-} ]]; then
     echo "Usage: $0 [--scope environment [--values-file path]]" >&2
@@ -18,9 +19,17 @@ if [[ $# -gt 0 ]]; then
   if [[ "$2" != tenant ]]; then python scripts/deployment_contract.py environment "$2" >/dev/null; fi
   scopes=("$2")
   shift 2
+  if [[ ${1:-} == --domain ]]; then
+    [[ $# -ge 2 && "$2" =~ ^(identity|security|endpoint|network|platform|services|avd|w365)$ ]] || exit 2
+    domain="$2"
+    shift 2
+  fi
   if [[ $# -gt 0 && ( $# -ne 2 || $1 != --values-file ) ]]; then exit 2; fi
   values_args=("$@")
   scope_args=(--require-values "${values_args[@]}")
+  if [[ "${scopes[0]}" == tenant && ( "$domain" == identity || "$domain" == endpoint ) ]]; then
+    scope_args+=(--test-preparation)
+  fi
 fi
 python scripts/scope_values.py --security-gate
 lint_dirs=(scopes/tenant)
@@ -41,6 +50,9 @@ python scripts/environment_config.py scopes/global.yaml scopes/tenant/env.yaml |
 for env in "${scopes[@]}"; do
   python scripts/validate-cloud-pc-steering.py --scope "$env" "${values_args[@]}"
   document=$(python scripts/environment_config.py --scope "$env" --all-domains "${scope_args[@]}")
+  if [[ -n "$domain" ]]; then
+    python scripts/environment_config.py --scope "$env" --domain "$domain" --require-values "${values_args[@]}" >/dev/null
+  fi
   python -X utf8 scripts/validate-environment-templates.py --resolved-stdin <<<"$document"
   if [[ "$env" == tenant ]]; then
     jq -e '

@@ -29,10 +29,12 @@ class DomainMatrixTest(unittest.TestCase):
         (self.root / "scopes").mkdir()
         shutil.copy(ROOT / "scripts/environment_config.py", self.root / "scripts")
         shutil.copy(ROOT / "scripts/deployment_contract.py", self.root / "scripts")
+        shutil.copy(ROOT / "scripts/scope_values.py", self.root / "scripts")
+        shutil.copy(ROOT / "scripts/resolve_deploy_targets.py", self.root / "scripts")
         shutil.copy(ROOT / "scripts" / "domain-matrix.sh", self.root / "scripts")
         shutil.copy(ROOT / "scopes/registry.yml", self.root / "scopes")
         (self.root / "scopes/global.yaml").write_text(
-            "tenant: {naming_standards: {region_short_codes: {westeurope: we, northeurope: ne}}}\n",
+            "tenant: {naming_standards: {region_short_codes: {westeurope: we, northeurope: ne, uksouth: uks}}}\n",
             encoding="utf-8",
         )
         self.config = {
@@ -202,6 +204,26 @@ class DomainMatrixTest(unittest.TestCase):
         matrix = self.matrix("--enabled")
         self.assertIn(("test", "network"), matrix["tier1"])
         self.assertIn(("test", "services"), matrix["tier2"])
+
+    def test_compute_instances_route_by_region_from_yaml(self):
+        scope = self.root / "scopes/prod"
+        (scope / "env.yaml").write_text("global: {environment: prod, location: westeurope}\n", encoding="utf-8")
+        (scope / "platform/platform.yaml").write_text("platform_ops: {}\n", encoding="utf-8")
+        (scope / "platform/budgets.yaml").write_text("platform_ops: {subscription_budget: {enabled: false}}\n", encoding="utf-8")
+        for region, directory, name in (("westeurope", "we", "dc-01"), ("uksouth", "uks", "dc-02")):
+            path = scope / "services/compute" / directory / f"{name}.yaml"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(yaml.safe_dump({"compute_vms": {"domain_controllers": {
+                name: {"enabled": True, "spoke_ref": f"{region}.spoke-1"}}}}), encoding="utf-8")
+        self.commit("add regional compute")
+        self.assertIn(("prod", "services"), self.matrix("--base", self.base)["tier2"])
+        for region, name in (("westeurope", "dc-01"), ("uksouth", "dc-02")):
+            output = subprocess.check_output(
+                [sys.executable, str(self.root / "scripts/resolve_deploy_targets.py"), "--scope", "prod",
+                 "--stack", "services", "--region", region, "--component", name],
+                cwd=self.root, text=True,
+            )
+            self.assertEqual(output.strip(), f'-target=module.virtual_machines["{name}"]')
 
     def test_platform_file_is_isolated(self):
         self.config["platform-ops"] = {"enabled": True}

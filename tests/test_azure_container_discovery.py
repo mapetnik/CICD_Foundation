@@ -14,6 +14,12 @@ PROD = "642fc136-9247-4936-b32f-897197eeb1a7"
 
 
 class ContainerDiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        manifest = json.loads((Path(__file__).resolve().parents[1] / "docs/evidence/security/azure-collection-manifest.json").read_text())
+        mock = patch.object(discovery, "approved_manifest", return_value=manifest)
+        mock.start()
+        self.addCleanup(mock.stop)
+
     def test_eighteen_bound_accounts_and_container_reads(self):
         with TemporaryDirectory() as raw:
             directory = Path(raw)

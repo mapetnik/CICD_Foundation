@@ -25,10 +25,27 @@ from check_go_live_readiness import main as readiness
 from environment_config import load_config
 from network_security import subnet_route_tables, validate_rules
 from placeholder_inventory import markdown
-from resolve_deploy_targets import resolve
+from resolve_deploy_targets import candidates, resolve
 
 
 class EnterpriseRolloutTest(unittest.TestCase):
+    def test_shared_image_targets_follow_yaml_instances_and_enablement(self):
+        config = load_config(ROOT / "tests/fixtures/platform-managed-gallery.yaml")
+        image = config["image_definitions"]["office-worker"]
+        config["image_definitions"]["second-image"] = {
+            **image, "versions": {"2.0.0": {**image["versions"]["1.0.2"], "location": "northeurope"}}
+        }
+        targets = {(target.kind, target.name): target for target in candidates(config, "platform")}
+        self.assertEqual(targets["image_definitions", "second-image"].addresses,
+                         ['azurerm_shared_image.definition["second-image"]'])
+        publication = targets["image_versions", "second-image.2.0.0"]
+        self.assertTrue(publication.enabled)
+        self.assertEqual(publication.region, "northeurope")
+        self.assertEqual(publication.addresses, ['azurerm_shared_image_version.published["second-image/2.0.0"]'])
+        config["image_definitions"]["second-image"]["enabled"] = False
+        targets = {(target.kind, target.name): target for target in candidates(config, "platform")}
+        self.assertFalse(targets["image_versions", "second-image.2.0.0"].enabled)
+
     def test_standard_network_routes_and_dns_catalog(self):
         gateway_prefixes = {
             "10.100.4.32/27", "10.100.2.32/27", "10.10.4.32/27", "10.10.2.32/27", "10.10.6.32/27",
@@ -74,6 +91,7 @@ class EnterpriseRolloutTest(unittest.TestCase):
                 (extra / "00.yaml").write_text(yaml.safe_dump(
                     {domain: {kind: {"westeurope": {second: {"enabled": True}}}}}), encoding="ascii")
             (root / "scopes/global.yaml").parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / "scopes/registry.yml", root / "scopes/registry.yml")
             (root / "scopes/global.yaml").write_text("tenant: {naming_standards: {region_short_codes: {westeurope: we}}}\n", encoding="ascii")
             (scope / "env.yaml").write_text("global: {environment: test}\n", encoding="ascii")
             for _, original, second, _, _, kind, stack in fixtures:
@@ -106,7 +124,7 @@ class EnterpriseRolloutTest(unittest.TestCase):
         output = StringIO()
         with redirect_stdout(output):
             self.assertEqual(readiness(["--scope", "test", "--stage", "02", "--list-placeholders"], root=ROOT), 0)
-        self.assertIn("scopes/test/network/hubs/we/hub-01/edge.yaml", output.getvalue())
+        self.assertIn("scopes/test/network/hubs/we/edge.yaml", output.getvalue())
 
     def test_security_templates_are_dormant_and_all_references_resolve(self):
         expected = {"nsg-bastion", "nsg-frontend", "nsg-applayer", "nsg-backend", "nsg-identity",
@@ -140,7 +158,7 @@ class EnterpriseRolloutTest(unittest.TestCase):
                 subnet_route_tables({"subnets": {subnet: settings}}, group, routes)
 
     def test_split_fragments_resolve_forward_references_after_merge(self):
-        path = ROOT / "scopes/test/network/spokes/we/vnet-01"
+        path = ROOT / "scopes/test/network/spokes/we/spoke-01"
         vnet_file, nsg_file, routing_file = (path / name for name in ("vnet.yaml", "nsg.yaml", "routing.yaml"))
         partial = load_config(vnet_file)["network"]["spokes"]["westeurope"]["spoke-1"]
         with self.assertRaisesRegex(ValueError, "dangling NSG reference"):
@@ -175,12 +193,14 @@ class EnterpriseRolloutTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "scopes/test"
             path.mkdir(parents=True)
+            shutil.copyfile(ROOT / "scopes/registry.yml", Path(directory) / "scopes/registry.yml")
             (Path(directory) / "scopes/global.yaml").write_text(
                 "tenant: {naming_standards: {region_short_codes: {westeurope: we, northeurope: ne}}}\n",
                 encoding="ascii",
             )
             (path / "env.yaml").write_text("global: {environment: test}\n", encoding="ascii")
-            (path / "config.yaml").write_text(yaml.safe_dump(config), encoding="ascii")
+            (path / "avd").mkdir()
+            (path / "avd/config.yaml").write_text(yaml.safe_dump(config), encoding="ascii")
             self.assertEqual(resolve(Path(directory), "test", "avd", "westeurope", "pool-finance"), [
                 '-target=azurerm_private_endpoint.fslogix["westeurope.pool-finance"]',
                 '-target=module.fslogix["westeurope.pool-finance"]',
@@ -207,12 +227,14 @@ class EnterpriseRolloutTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "scopes/test"
             path.mkdir(parents=True)
+            shutil.copyfile(ROOT / "scopes/registry.yml", Path(directory) / "scopes/registry.yml")
             (Path(directory) / "scopes/global.yaml").write_text(
                 "tenant: {naming_standards: {region_short_codes: {westeurope: we}}}\n",
                 encoding="ascii",
             )
             (path / "env.yaml").write_text("global: {environment: test}\n", encoding="ascii")
-            (path / "network.yaml").write_text(yaml.safe_dump(fixture), encoding="ascii")
+            (path / "network").mkdir()
+            (path / "network/network.yaml").write_text(yaml.safe_dump(fixture), encoding="ascii")
             targets = resolve(Path(directory), "test", "network", "westeurope", "spoke-1")
         self.assertEqual(targets, [
             '-target=module.spokes["westeurope.spoke-1"]',

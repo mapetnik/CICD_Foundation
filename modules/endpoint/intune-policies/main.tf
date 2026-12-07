@@ -18,22 +18,22 @@ locals {
   intune_templates = {
     compliance-w11 = {
       file     = "${path.module}/templates/compliance-w11.json"
-      endpoint = "https://graph.microsoft.com/beta/deviceManagement/deviceCompliancePolicies"
+      endpoint = "https://graph.microsoft.com/${var.graph_api_version}/deviceManagement/deviceCompliancePolicies"
     }
     update-ring-w365 = {
       # Rendered from templates/update-ring-w365.json.tpl via
       # local_file.update_ring_w365_payload below, injecting the caller's
       # feature_updates_deferral_days - NOT the raw .tpl file.
       file     = local_file.update_ring_w365_payload.filename
-      endpoint = "https://graph.microsoft.com/beta/deviceManagement/deviceConfigurations"
+      endpoint = "https://graph.microsoft.com/${var.graph_api_version}/deviceManagement/deviceConfigurations"
     }
     security-baseline = {
       file     = "${path.module}/templates/security-baseline.json"
-      endpoint = "https://graph.microsoft.com/beta/deviceManagement/groupPolicyConfigurations"
+      endpoint = "https://graph.microsoft.com/${var.graph_api_version}/deviceManagement/groupPolicyConfigurations"
     }
     w365-provisioning = {
       file     = "${path.module}/templates/w365-provisioning.json"
-      endpoint = "https://graph.microsoft.com/beta/deviceManagement/virtualEndpoint/provisioningPolicies"
+      endpoint = "https://graph.microsoft.com/${var.graph_api_version}/deviceManagement/virtualEndpoint/provisioningPolicies"
     }
   }
 }

@@ -135,7 +135,19 @@ def writer_paths(root):
         if path.suffix == ".py":
             writer = python_writer(ast.parse(source, filename=entry))
         elif path.suffix in {".yaml", ".yml"}:
-            writer = any(shell_writer(script) for script in yaml_scripts(yaml.safe_load(source)))
+            document = yaml.safe_load(source)
+            if entry == ".github/workflows/runner-admin.yml":
+                job = document.get("jobs", {}).get("administer", {})
+                concurrency = job.get("concurrency", {})
+                init = 'terraform -chdir=stacks/services init -input=false -reconfigure -backend-config="$PWD/scopes/$RUNNER_SCOPE.backend.hcl" -backend-config="key=$state_key"'
+                for step in job.get("steps", []):
+                    script = step.get("run", "")
+                    if (init in script and concurrency.get("group") == "state-writers-${{ inputs.scope }}"
+                            and concurrency.get("cancel-in-progress") is False
+                            and concurrency.get("queue") == "${{ needs.resolve-queue.outputs.queue }}"
+                            and "github.ref_protected" in job.get("if", "")):
+                        step["run"] = script.replace(init, "", 1)
+            writer = any(shell_writer(script) for script in yaml_scripts(document))
         else:
             writer = shell_writer(source)
         if writer:

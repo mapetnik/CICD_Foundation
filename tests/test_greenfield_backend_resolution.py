@@ -1,4 +1,5 @@
 from pathlib import Path
+import shutil
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -25,8 +26,8 @@ class GreenfieldBackendResolutionTests(unittest.TestCase):
         self.assertNotEqual(test_result["__TEST_STATE_STORAGE_ACCOUNT__"], prod_result["__PROD_STATE_STORAGE_ACCOUNT__"])
         self.assertLessEqual(len(test_result["__TEST_STATE_STORAGE_ACCOUNT__"]), 24)
         self.assertEqual(test_result["__TEST_STATE_CONTAINER_NAME__"], "tfstate")
-        self.assertEqual([binding("tenant", stack)[0] for stack in STACKS[:2]], ["prod", "prod"])
-        self.assertEqual(len([binding(scope, stack) for scope in ("test", "prod") for stack in STACKS[2:]]) + 2, 10)
+        self.assertEqual([binding("tenant", stack)[0] for stack in STACKS[:3]], ["prod"] * 3)
+        self.assertEqual(len([binding(scope, stack) for scope in ("test", "prod") for stack in STACKS[3:]]) + 3, 13)
 
     def test_partial_coordinates_fail_closed(self):
         data = {"__TEST_STATE_RG_NAME__": "existing-rg", "__TEST_STATE_STORAGE_ACCOUNT__": "", "__TEST_STATE_CONTAINER_NAME__": ""}
@@ -38,11 +39,15 @@ class GreenfieldBackendResolutionTests(unittest.TestCase):
             root = Path(folder)
             templates = root / "scopes" / "test"
             templates.mkdir(parents=True)
-            (templates / "global.yaml").write_text("global:\n  environment: test\n  tenant_id: __TENANT_ID__\n  company_code: __COMPANY_CODE__\n  subscription_id: __TEST_SUBSCRIPTION_ID__\n  state_backend:\n    resource_group_name: __TEST_STATE_RG_NAME__\n    storage_account_name: __TEST_STATE_STORAGE_ACCOUNT__\n    container_name: __TEST_STATE_CONTAINER_NAME__\n", encoding="ascii")
+            shutil.copyfile(Path(__file__).resolve().parents[1] / "scopes/registry.yml", root / "scopes/registry.yml")
+            (root / "scopes/global.yaml").write_text("{}\n", encoding="ascii")
+            (templates / "network").mkdir()
+            (templates / "network/network.yaml").write_text("network: {}\n", encoding="ascii")
+            (templates / "env.yaml").write_text("global:\n  environment: test\n  tenant_id: __TENANT_ID__\n  company_code: __COMPANY_CODE__\n  subscription_id: __TEST_SUBSCRIPTION_ID__\n  state_backend:\n    resource_group_name: __TEST_STATE_RG_NAME__\n    storage_account_name: __TEST_STATE_STORAGE_ACCOUNT__\n    container_name: __TEST_STATE_CONTAINER_NAME__\n", encoding="ascii")
             values = {"__TENANT_ID__": "00000000-0000-0000-0000-000000000001", "__COMPANY_CODE__": "example", "__TEST_SUBSCRIPTION_ID__": "00000000-0000-0000-0000-000000000002", "__TEST_STATE_RG_NAME__": "", "__TEST_STATE_STORAGE_ACCOUNT__": "", "__TEST_STATE_CONTAINER_NAME__": ""}
             values_path = root / "test.yaml"
             values_path.write_text(yaml.safe_dump({"schema_version": 1, "scope": "test", "values": values}), encoding="ascii")
-            backend = load_scope(root, "test", values_path, require_values=True)["global"]["state_backend"]
+            backend = load_scope(root, "test", values_path, require_values=True, domain="network")["global"]["state_backend"]
             self.assertEqual(backend["container_name"], "tfstate")
             self.assertTrue(backend["storage_account_name"].startswith("stexampletest"))
 

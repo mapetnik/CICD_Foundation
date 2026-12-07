@@ -153,7 +153,7 @@ class RuntimeValidationTest(unittest.TestCase):
                     secure_rollout,
                     context=Mock(return_value=({"backend": BACKEND}, {}, [])),
                     require_identity=Mock(), download=Mock(), command=Mock(),
-                    verify_payload=Mock(return_value=manifest),
+                    verify_payload=Mock(return_value=manifest), require_apply_controls=Mock(),
                     snapshot=Mock(side_effect=sequence), initialize=Mock(), terraform=Mock(),
                 ):
                     self.assertEqual(secure_rollout.main(), 1)

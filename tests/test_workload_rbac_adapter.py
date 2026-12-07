@@ -36,7 +36,8 @@ class WorkloadRbacAdapterTest(unittest.TestCase):
                 data = {"id": uid(1), "tenantId": uid(2), "environmentName": "AzureCloud",
                         "user": {"type": "servicePrincipal", "name": uid(3)}}
             elif args[:3] == ["ad", "sp", "show"]:
-                data = {"id": uid(4)}
+                client = args[args.index("--id") + 1]
+                data = {"id": {uid(3): uid(4), uid(5): uid(8), uid(6): uid(9), uid(7): uid(10)}[client]}
             elif args[:2] == ["group", "exists"]:
                 data = True
             elif args[:3] == ["role", "definition", "list"]:

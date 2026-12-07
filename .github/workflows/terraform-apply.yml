@@ -73,6 +73,7 @@ jobs:
       EXPECTED_REPOSITORY_ID: ${{ vars.DEPLOYMENT_REPOSITORY_ID }}
       EXPECTED_REPOSITORY_OWNER_ID: ${{ vars.DEPLOYMENT_REPOSITORY_OWNER_ID }}
       EXPECTED_ROLE_CLIENT_ID: ${{ vars.ARM_CLIENT_ID_APPLY }}
+      STATE_INTEGRITY_APPROVALS: ${{ secrets.STATE_INTEGRITY_APPROVALS }}
       EXPECTED_OTHER_ROLE_CLIENT_ID: ${{ vars.DEPLOYMENT_OTHER_ROLE_CLIENT_ID_APPLY }}
       SECURE_ROLE: apply
       EXPECTED_OIDC_SUBJECT: ${{ vars.DEPLOYMENT_OIDC_SUBJECT_APPLY }}
@@ -154,6 +155,7 @@ jobs:
       - uses: ./.github/actions/login-environment
         with:
           environment: ${{ inputs.scope }}
+          domain: ${{ inputs.stack }}
           client-id: ${{ vars.ARM_CLIENT_ID_APPLY }}
       - name: Execute Terraform apply
         env:

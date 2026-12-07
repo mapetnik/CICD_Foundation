@@ -21,7 +21,7 @@ case "$1" in
   *) echo "Only the coordinated Terraform runtime is supported." >&2; exit 2 ;;
 esac
 
-bash "$root/scripts/validate-domain-config.sh" --scope "$scope" >&2
+bash "$root/scripts/validate-domain-config.sh" --scope "$scope" --domain "$stack" >&2
 TF_VAR_resolved_scope_json=$(python "$root/scripts/environment_config.py" --scope "$scope" --domain "$stack" --require-values)
 export TF_VAR_resolved_scope_json
 if [[ "$scope" != tenant ]]; then

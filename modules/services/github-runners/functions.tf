@@ -1,3 +1,8 @@
+variable "storage_tables_api_version" {
+  type    = string
+  default = "2023-05-01"
+}
+
 locals {
   function_roles = var.functions == null ? toset([]) : toset(["ingress", "control", "reaper"])
   storage_name   = "strun${substr(sha256(var.pool.subnet_id), 0, 19)}"
@@ -66,7 +71,7 @@ resource "azurerm_resource_group_template_deployment" "receipts" {
     contentVersion = "1.0.0.0"
     resources = [{
       type       = "Microsoft.Storage/storageAccounts/tableServices/tables"
-      apiVersion = "2023-05-01"
+      apiVersion = var.storage_tables_api_version
       name       = "${azurerm_storage_account.runner[0].name}/default/runnerreceipts"
       properties = {}
     }]

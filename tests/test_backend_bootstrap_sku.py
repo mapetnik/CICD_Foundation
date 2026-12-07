@@ -10,7 +10,7 @@ BASH = os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe")
 
 class BackendBootstrapSkuTests(unittest.TestCase):
     def invoke(self, sku, account="stexampletest123", available="true", marker=""):
-        command = 'az() { if [[ "$1 $2 $3" == "storage account check-name" ]]; then printf "%s\\n" "$TEST_AVAILABLE"; elif [[ "$1 $2 $3" == "storage account show" ]]; then printf "%s\\n" "$TEST_MARKER"; else printf "AZ: %s\\n" "$*"; fi; }; export -f az; bash bootstrap/01-setup-azure-backend.sh -g rg-example -l westeurope -s "$TEST_ACCOUNT" -c tfstate -k "$TEST_SKU"'
+        command = 'az() { if [[ "$1 $2 $3" == "storage account check-name" ]]; then printf "%s\\n" "$TEST_AVAILABLE"; elif [[ "$1 $2 $3" == "storage account show" ]]; then printf "%s\\n" "$TEST_MARKER"; elif [[ "$1 $2" == "group exists" ]]; then printf "true\\n"; elif [[ "$1 $2" == "group show" ]]; then printf "westeurope\\n"; else printf "AZ: %s\\n" "$*"; fi; }; export -f az; bash bootstrap/01-setup-azure-backend.sh -g rg-example -l westeurope -s "$TEST_ACCOUNT" -c tfstate -k "$TEST_SKU"'
         return subprocess.run([BASH, "-c", command], cwd=ROOT, env=dict(os.environ, TEST_ACCOUNT=account, TEST_SKU=sku, TEST_AVAILABLE=available, TEST_MARKER=marker), capture_output=True, text=True, check=False)
 
     def test_configured_sku_reaches_storage_create(self):

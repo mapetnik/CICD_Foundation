@@ -54,7 +54,7 @@ run "discovers_independent_runner_instances" {
     }))
   }
   assert {
-    condition = local.settings.github_vmss_runners["we/runner-01"].max_instances == 2 && local.settings.github_vmss_runners["ne/runner-02"].max_instances == 4 && length(module.github_vmss_runners) == 0
+    condition     = local.settings.github_vmss_runners["we/runner-01"].max_instances == 2 && local.settings.github_vmss_runners["ne/runner-02"].max_instances == 4 && length(module.github_vmss_runners) == 0
     error_message = "Runner configurations must remain independent by region and instance."
   }
 }
@@ -102,7 +102,7 @@ run "suspended_runner_retains_monitoring" {
   override_data {
     target = data.terraform_remote_state.platform
     values = { outputs = {
-      log_analytics_workspace_id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-platform/providers/Microsoft.OperationalInsights/workspaces/log-test"
+      log_analytics_workspace_id   = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-platform/providers/Microsoft.OperationalInsights/workspaces/log-test"
       managed_image_definition_ids = { github-runner-ubuntu = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-images/providers/Microsoft.Compute/galleries/gallery/images/ubuntu" }
     } }
   }

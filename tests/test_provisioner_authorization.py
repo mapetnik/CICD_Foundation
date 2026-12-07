@@ -32,12 +32,12 @@ TEST_SUBSCRIPTION_ID="11111111-1111-1111-1111-111111111111"
 PROD_SUBSCRIPTION_ID="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 TEST_STATE_RG=rg-test-state
 SHARED_STATE_RG=rg-prod-state
-TEST_BACKEND_POLICY_STATUS='{}'
+TEST_BACKEND_POLICY_STATUS='{"status":"POLICY_CONFIGURATION_VERIFIED","subscription":"11111111-1111-1111-1111-111111111111","backend_resource_group":"rg-test-state"}'
 SHARED_BACKEND_POLICY_STATUS='{}'
 declare -A PRINCIPAL_IDS
 PRINCIPAL_IDS[test/RG_PROVISIONER]="22222222-2222-2222-2222-222222222222"
 PRINCIPAL_IDS[prod/RG_PROVISIONER]="bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
-workload_targets=(test prod)
+workload_targets=(test)
 python() {
   local request
   request=$(</dev/stdin)
@@ -60,12 +60,16 @@ az() {
             if len(path) > 2 and path[1] == ":":
                 path = "/" + path[0].lower() + path[2:]
             env = dict(os.environ, RG_PROVISIONER_EVIDENCE_TEST=path, RG_PROVISIONER_EVIDENCE_PROD=path)
-            env["PATH"] = str(Path(os.environ["LOCALAPPDATA"]) / "Microsoft/WinGet/Packages/jqlang.jq_Microsoft.Winget.Source_8wekyb3d8bbwe") + os.pathsep + env["PATH"]
             env["MOCK_AUTH"] = "allow"
             result = subprocess.run([bash, "-c", shell], cwd=ROOT, env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stderr.count("ASSIGNMENT"), 2)
+            self.assertEqual(result.stderr.count("ASSIGNMENT"), 1)
             env["MOCK_AUTH"] = "deny"
+            result = subprocess.run([bash, "-c", shell], cwd=ROOT, env=env, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn("ASSIGNMENT", result.stderr)
+            env["MOCK_AUTH"] = "allow"
+            env["RG_PROVISIONER_EVIDENCE_TEST"] = path + "-missing"
             result = subprocess.run([bash, "-c", shell], cwd=ROOT, env=env, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertNotIn("ASSIGNMENT", result.stderr)

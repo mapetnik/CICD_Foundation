@@ -34,8 +34,66 @@ DOMAIN_STACKS = {
     "w365": "w365",
 }
 
+# These declarations are shipped independently or are required before the
+# repository configuration can be loaded. Keep their syntax static, but
+# synchronize and validate each endpoint against the central catalog.
+STATIC_VERSIONS = (
+    ("modules/services/virtual-machine/main.tf", r'(default\s*=\s*")([0-9-]+)(")', "arm_api", "virtual_machines", 1),
+    ("modules/services/github-runners/functions.tf", r'(default\s*=\s*")([0-9-]+)(")', "arm_api", "storage_tables", 1),
+    ("modules/services/github-runners/runtime/azure_runtime.py", r'("api-version":\s*")([0-9-]+)(")', "arm_api", "gallery_image_versions", 1),
+    ("modules/services/github-runners/runtime/github_api.py", r'("X-GitHub-Api-Version":\s*")([0-9-]+)(")', None, "github_api", 2),
+    ("modules/services/github-runners/runtime/bootstrap-vm.sh", r"(identity/oauth2/token\" --data-urlencode 'api-version=)([0-9-]+)(')", "instance_metadata_api", "identity", 1),
+    ("modules/services/github-runners/runtime/bootstrap-vm.sh", r'(vmId\?api-version=)([0-9-]+)(&)', "instance_metadata_api", "compute", 1),
+    ("modules/services/github-runners/runtime/bootstrap-vm.sh", r"(api-version=)([0-9-]+)(' --data-urlencode \"nonce=)", "instance_metadata_api", "attestation", 1),
+    ("bootstrap/02-setup-github-oidc.sh", r'(graph\.microsoft\.com/)(beta|v1\.0)(/applications/)', "graph_api", "federated_credentials", 2),
+    ("scripts/validate-intune-policy-conflicts.sh", r'(graph\.microsoft\.com/)(beta|v1\.0)(/deviceManagement)', "graph_api", "device_management", 1),
+    ("scripts/validate-cloud-pc-steering.py", r'(graph\.microsoft\.com/)(beta|v1\.0)(/groups/)', "graph_api", "groups", 1),
+    ("scripts/azure_storage_discovery.py", r'(query\["api-version"\] != ")([0-9-]+)(")', "arm_api", "storage_accounts", 2),
+    ("scripts/azure_collection_helper.ps1", r"(\['api-version'\] -cne ')([0-9-]+)(')", "arm_api", "storage_accounts", 1),
+    ("scripts/azure_blob_inventory.py", r'("x-ms-version":\s*")([0-9-]+)(")', None, "storage_data_api", 1),
+    ("scripts/runner-destroy.py", r'(role_id\}\?api-version=)([0-9-]+)(")', "arm_api", "role_definitions", 1),
+    ("scripts/runner-destroy.py", r'("X-GitHub-Api-Version":\s*")([0-9-]+)(")', None, "github_api", 1),
+    ("scripts/runner-initialize.py", r'(dcr\}\?api-version=)([0-9-]+)(")', "arm_api", "data_collection_rules", 1),
+    ("scripts/runner-initialize.py", r'(role_id\}\?api-version=)([0-9-]+)(")', "arm_api", "role_definitions", 1),
+    ("scripts/runner-operational-readiness.py", r'(azure_get\(f"\{policy\}/ruleCollectionGroups/\{group\}", ")([0-9-]+)(")', "arm_api", "network", 1),
+    ("scripts/runner-operational-readiness.py", r'(azure_get\((?:subnet_id|props\["routeTable"\]\["id"\]|profile\["firewall_id"\]), ")([0-9-]+)(")', "arm_api", "network", 3),
+    ("scripts/runner-operational-readiness.py", r'(azure_get\(f"\{image\}/versions/\{version\}", ")([0-9-]+)(")', "arm_api", "gallery_image_versions", 1),
+    ("scripts/runner-operational-readiness.py", r'(azure_get\(target, ")([0-9-]+)(")', "arm_api", "key_vault", 1),
+    ("scripts/verify-live-readiness.sh", r'(check_version Terraform )([0-9.]+)( )', None, "terraform_cli", 1),
+    ("scripts/verify-live-readiness.sh", r'(check_version "Azure CLI" )([0-9.]+)( )', "tooling", "azure_cli_minimum", 1),
+    ("modules/avd/domain-avd-hostpool/main.tf", r'(galleryartifacts/Configuration_)([0-9.]+)(\.zip)', None, "avd_dsc_artifact_version", 1),
+    ("modules/endpoint/intune-policies/variables.tf", r'(default\s*=\s*")(beta|v1\.0)(")', "graph_api", "device_management", 1),
+    ("modules/services/github-runners/functions.tf", r'(runtime_version\s*=\s*")([0-9.]+)(")', None, "function_python_runtime", 1),
+    ("modules/avd/domain-avd-hostpool/session-hosts.tf", r'(type\s*=\s*"AADLoginForWindows"\s*\n\s*type_handler_version\s*=\s*")([0-9.]+)(")', "avd_extension_versions", "entra_join", 1),
+    ("modules/avd/domain-avd-hostpool/session-hosts.tf", r'(type\s*=\s*"JsonADDomainExtension"\s*\n\s*type_handler_version\s*=\s*")([0-9.]+)(")', "avd_extension_versions", "domain_join", 1),
+    ("modules/avd/domain-avd-hostpool/session-hosts.tf", r'(type\s*=\s*"DSC"\s*\n\s*type_handler_version\s*=\s*")([0-9.]+)(")', "avd_extension_versions", "dsc", 1),
+)
+
+
+def static_versions(root, technical, *, sync=False):
+    for name, pattern, section, key, expected in STATIC_VERSIONS:
+        path = root / name
+        if not path.exists():
+            continue  # Isolated fixtures may contain only part of the repository.
+        value = technical[section][key] if section else technical[key]
+        text = path.read_text(encoding="utf-8")
+        matches = list(re.finditer(pattern, text))
+        if len(matches) != expected:
+            raise ValueError(f"{name}: expected {expected} version declarations for {key}")
+        if sync:
+            updated = re.sub(pattern, lambda match: match[1] + value + match[3], text)
+            if updated != text:
+                path.write_text(updated, encoding="utf-8", newline="")
+        elif any(match[2] != value for match in matches):
+            raise ValueError(f"{name}: {key} version differs from scopes/global.yaml")
+
 
 def deployment_order(dependencies):
+    return [domain for tier in deployment_tiers(dependencies) for domain in tier]
+
+
+def deployment_tiers(dependencies):
+    """Return deterministic topological rollout waves from the registry graph."""
     if not isinstance(dependencies, dict) or set(dependencies) != set(STACKS):
         raise ValueError("Invalid domain dependency graph")
     remaining = {}
@@ -44,32 +102,14 @@ def deployment_order(dependencies):
                 or len(set(upstream)) != len(upstream)):
             raise ValueError("Invalid domain dependency")
         remaining[domain] = set(upstream)
-    order = []
+    tiers = []
     while remaining:
         ready = sorted(domain for domain, upstream in remaining.items() if not upstream)
         if not ready:
             raise ValueError("Cyclic domain dependencies")
-        order.extend(ready)
+        tiers.append(ready)
         for domain in ready:
             del remaining[domain]
-        for upstream in remaining.values():
-            upstream.difference_update(ready)
-    return order
-
-
-def deployment_tiers(dependencies):
-    """Return deterministic topological rollout waves from the registry graph."""
-    if not isinstance(dependencies, dict) or set(dependencies) != set(STACKS):
-        raise ValueError("Invalid domain dependency graph")
-    remaining = {name: set(upstream) for name, upstream in dependencies.items()}
-    tiers = []
-    while remaining:
-        ready = sorted(name for name, upstream in remaining.items() if not upstream)
-        if not ready:
-            raise ValueError("Cyclic domain dependencies")
-        tiers.append(ready)
-        for name in ready:
-            del remaining[name]
         for upstream in remaining.values():
             upstream.difference_update(ready)
     return tiers
@@ -234,6 +274,8 @@ def check_terraform(executable):
 
     with (Path(__file__).resolve().parents[1] / "scopes/global.yaml").open(encoding="utf-8") as stream:
         version = yaml.safe_load(stream)["tenant"]["technical"]["terraform_cli"]
+    if version != TERRAFORM_VERSION:
+        raise ValueError("Terraform CLI version requires saved-plan compatibility review")
     details = json.loads(subprocess.check_output([executable, "version", "-json"]))
     if details["terraform_version"] != version:
         raise ValueError(f"Terraform {version} is required")
@@ -249,6 +291,7 @@ def check_versions(root):
         technical = yaml.safe_load(stream)["tenant"]["technical"]
     if technical["terraform_cli"] != TERRAFORM_VERSION:
         raise ValueError("Terraform CLI version differs from scopes/global.yaml")
+    static_versions(root, technical)
     for folder in ("stacks", "modules"):
         for path in (root / folder).rglob("*.tf"):
             if ".terraform" in path.parts:
@@ -291,6 +334,12 @@ def sync_versions(root):
 
     with (root / "scopes/global.yaml").open(encoding="utf-8") as stream:
         technical = yaml.safe_load(stream)["tenant"]["technical"]
+    # Saved-plan decoding is tied to this version and must be reviewed before
+    # synchronizing a different CLI version into deployment workflows.
+    if technical["terraform_cli"] != TERRAFORM_VERSION:
+        raise ValueError("Terraform CLI version requires saved-plan compatibility review")
+
+    static_versions(root, technical, sync=True)
 
     def update(path, transform):
         before = path.read_text(encoding="utf-8")

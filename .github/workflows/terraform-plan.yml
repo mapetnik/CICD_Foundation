@@ -126,6 +126,7 @@ jobs:
       - uses: ./.github/actions/login-environment
         with:
           environment: ${{ inputs.scope }}
+          domain: ${{ inputs.stack }}
           client-id: ${{ vars.ARM_CLIENT_ID_PLAN }}
       - name: Execute Terraform plan
         env:

@@ -8,6 +8,7 @@
 # ------------------------------------------------------------------------------
 image_definitions:
   github-runner-ubuntu:
+    image_builder: {enabled: false} # Optional protected image build | Options: false, true with a complete build configuration
     enabled: false # Manage the image definition | Options: false, true
     os_type: Linux # Operating system | Options: Windows, Linux
     os_state: Generalized # Capture type | Options: Generalized, Specialized

@@ -355,7 +355,7 @@ class SecureRolloutTest(unittest.TestCase):
             secure_rollout, "context", return_value=(fields, {}, []),
         ), patch.object(secure_rollout, "download"), patch.object(
             secure_rollout, "command",
-        ), patch.object(secure_rollout, "verify_payload", return_value=self.manifest), patch.object(
+        ), patch.object(secure_rollout, "verify_payload", return_value=self.manifest), patch.object(secure_rollout, "require_apply_controls"), patch.object(
             secure_rollout, "require_identity",
         ), patch.object(secure_rollout, "snapshot", return_value=changed), patch.object(
             secure_rollout, "initialize",
@@ -372,7 +372,7 @@ class SecureRolloutTest(unittest.TestCase):
             secure_rollout, "context", return_value=(fields, {}, []),
         ), patch.object(secure_rollout, "download"), patch.object(
             secure_rollout, "command",
-        ), patch.object(secure_rollout, "verify_payload", return_value=self.manifest), patch.object(
+        ), patch.object(secure_rollout, "verify_payload", return_value=self.manifest), patch.object(secure_rollout, "require_apply_controls"), patch.object(
             secure_rollout, "require_identity",
         ), patch.object(secure_rollout, "snapshot", return_value=self.manifest), patch.object(
             secure_rollout, "initialize",
@@ -390,7 +390,7 @@ class SecureRolloutTest(unittest.TestCase):
             secure_rollout, "context", return_value=(fields, {}, []),
         ), patch.object(secure_rollout, "download"), patch.object(
             secure_rollout, "command",
-        ), patch.object(secure_rollout, "verify_payload", return_value=self.manifest), patch.object(
+        ), patch.object(secure_rollout, "verify_payload", return_value=self.manifest), patch.object(secure_rollout, "require_apply_controls"), patch.object(
             secure_rollout, "require_identity",
         ), patch.object(secure_rollout, "snapshot", side_effect=[
             self.manifest, self.manifest, self.manifest, ValueError("State blob lease is active or indeterminate"),
