@@ -165,6 +165,20 @@ def resolve(root, scope, stack, region, component):
         raise ValueError("The selected YAML scope does not match")
     if region != "all" and region not in config["tenant"]["naming_standards"]["region_short_codes"]:
         raise ValueError("The selected region is not configured")
+    if stack == "services" and component == "aib-identities":
+        gallery = config.get("compute_gallery") or {}
+        images = {**(gallery.get("images") or {}), **(config.get("image_definitions") or {})}
+        addresses = []
+        for name, image in images.items():
+            builder = image.get("image_builder") or {}
+            location = builder.get("location") or gallery.get("location") or config["global"]["location"]
+            if builder.get("enabled") is True and (region == "all" or region == location):
+                if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,40}", name):
+                    raise ValueError("Invalid image definition key")
+                addresses.append(f'-target=azurerm_user_assigned_identity.image_builder[{json.dumps(name)}]')
+        if not addresses:
+            raise ValueError("No enabled Image Builder identities match the selected region")
+        return sorted(addresses)
     matches = []
     for target in candidates(config, stack):
         if region != "all" and region != target.region:

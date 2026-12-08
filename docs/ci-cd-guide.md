@@ -45,6 +45,26 @@ recovery and external writers must be coordinated before cutover.
 
 ## Enterprise acceptance
 
+### GitHub Free baseline
+
+The private GitHub Free repository can run the workflow syntax, matrices,
+credential-free CI, hosted or self-hosted runner routing, OIDC token requests,
+and concurrency controls. OIDC, self-hosted runners, `queue: max` concurrency,
+and Azure CLI are not Enterprise-exclusive. They remain subject to their
+normal runtime prerequisites: a registered runner where selected, a matching
+Entra federated credential and Azure RBAC, and the private-repository Actions
+quota.
+
+The deployment path intentionally remains blocked on GitHub Free. Private
+Environments and their secrets are unavailable there; reviewer protection for
+private repositories requires Enterprise Cloud for this design. GitHub Free
+also cannot generate artifact attestations for a private repository. Private
+branch protection/rulesets require a paid plan but are not, by themselves,
+Enterprise-only. Enterprise-only acceptance additionally covers the target
+organization transfer, Enterprise audit evidence, policy inheritance and
+organization-wide governance. The detailed evidence and current local
+limitations are recorded in the [Enterprise validation guide](github-enterprise-cloud-validation-guide.md#phase-4---private-github-free-baseline-validated-2026-12-08).
+
 The complete chronological integration and release procedure is defined in
 the [GitHub Enterprise Cloud integration and validation
 guide](github-enterprise-cloud-validation-guide.md). Every new implementation

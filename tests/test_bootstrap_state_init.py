@@ -22,7 +22,7 @@ def scope(subscription, account):
 class BootstrapStateTests(unittest.TestCase):
     def test_test_preparation_gate_and_no_role_assignments(self):
         root = Path(__file__).resolve().parents[1]
-        bash = os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe")
+        bash = os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe" if os.name == "nt" else "bash")
         tenant = "11111111-1111-1111-1111-111111111111"
         subscription = "22222222-2222-2222-2222-222222222222"
         tenant_config = {"global": {"tenant_id": tenant, "bootstrap": {"github": {
@@ -42,6 +42,7 @@ python() {
         *'--scope test'*|*'--scope qa'*) printf '%s\n' "$MOCK_TEST" ;;
         *) echo 'UNEXPECTED_CONFIG' >&2; return 91 ;; esac ;;
     */resolve_workload_scopes.py) local ignored; ignored=$(</dev/stdin); printf '[]\n' ;;
+    */state_fingerprint.py) local ignored; ignored=$(</dev/stdin); printf '{}\n' ;;
     */backend_policy_assignment.py) printf '{"status":"POLICY_CONFIGURATION_VERIFIED"}\n' ;;
     *) echo "UNEXPECTED_PYTHON $*" >&2; return 92 ;;
   esac
@@ -51,6 +52,7 @@ az() {
   case "$1 $2" in
     'account show') printf '%s\n' "$MOCK_TENANT_ID" ;;
     'account set') [[ "$*" == *"$MOCK_TEST_SUBSCRIPTION"* ]] ;;
+    'identity list') printf '%s\n' "${MOCK_IDENTITIES:-[]}" ;;
     'lock list') printf '[{"id":"/subscriptions/%s/resourceGroups/rg-test-state/providers/Microsoft.Authorization/locks/cicd-state-backend-protection","level":"CanNotDelete"}]\n' "$MOCK_TEST_SUBSCRIPTION" ;;
     *) echo 'UNEXPECTED_AZ' >&2; return 93 ;;
   esac
@@ -87,10 +89,31 @@ bash "$MOCK_MAIN" --scope "$MOCK_SCOPE" ${MOCK_PREPARE---prepare-authorization} 
                 return subprocess.run([bash, "-c", shell], cwd=root, env=env, capture_output=True, text=True)
             result = run()
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("BACKEND_PREPARED", result.stderr)
-            self.assertIn("OIDC_NAME fixture-test-plan", result.stderr)
+            self.assertNotIn("BACKEND_PREPARED", result.stderr)
+            self.assertNotIn("OIDC_NAME", result.stderr)
+            self.assertNotIn("AZ_CALL account set", result.stderr)
             self.assertEqual(json.loads(result.stdout.splitlines()[-1])["scope"], "test")
             self.assertNotIn("UNEXPECTED_", result.stderr)
+            test_config["global"]["company_code"] = "fixture"
+            test_config["compute_gallery"] = {"enabled": True, "name": "gallery", "resource_group": "rg-images", "location": "westeurope"}
+            test_config["image_definitions"] = {"golden": {"enabled": True, "image_builder": {"enabled": True}}}
+            env["MOCK_TEST"] = json.dumps(test_config)
+            result = run()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            identity = json.loads(result.stdout.splitlines()[-1])["aib_identities"][0]
+            self.assertEqual(identity["status"], "missing")
+            self.assertEqual(identity["name"], "fixture-test-golden-image-builder")
+            self.assertEqual(identity["delegation"], "not_configured")
+            env["MOCK_IDENTITIES"] = json.dumps([{ "name": identity["name"], "id": identity["resource_id"],
+                "location": "westeurope", "principalId": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }])
+            result = run()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            identity = json.loads(result.stdout.splitlines()[-1])["aib_identities"][0]
+            self.assertEqual(identity["status"], "existing")
+            self.assertEqual(identity["principal_id"], "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+            test_config.pop("compute_gallery")
+            test_config.pop("image_definitions")
+            env["MOCK_TEST"] = json.dumps(test_config)
             env["MOCK_PREPARE"] = ""
             result = run()
             self.assertNotEqual(result.returncode, 0)
@@ -100,7 +123,7 @@ bash "$MOCK_MAIN" --scope "$MOCK_SCOPE" ${MOCK_PREPARE---prepare-authorization} 
             authorization["scope"] = "qa"
             result = run()
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("OIDC_NAME fixture-qa-plan", result.stderr)
+            self.assertNotIn("OIDC_NAME", result.stderr)
             self.assertEqual(json.loads(result.stdout.splitlines()[-1])["scope"], "qa")
             authorization["scope"] = "test"
             result = run()
@@ -220,7 +243,7 @@ bash bootstrap/03-setup-github-repo.sh --test-only --role-identities-only -o org
   --test-subscription-id 33333333-3333-3333-3333-333333333333 -u reviewer
 '''
         env = dict(os.environ)
-        result = subprocess.run([os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe"), "-c", shell],
+        result = subprocess.run([os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe" if os.name == "nt" else "bash"), "-c", shell],
                                 cwd=root, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("environments/test-rg-provisioner", result.stderr)
@@ -246,7 +269,7 @@ bash bootstrap/03-setup-github-repo.sh --scope qa --role-identities-only -o org 
   --subscription-id 33333333-3333-3333-3333-333333333333 ${REVIEWER_ARGS:-}
 '''
         env = dict(os.environ)
-        bash = os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe")
+        bash = os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe" if os.name == "nt" else "bash")
         result = subprocess.run([bash, "-c", shell], cwd=root, env=env, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("GH_CALL", result.stderr)

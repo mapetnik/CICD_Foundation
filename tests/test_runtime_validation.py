@@ -31,7 +31,7 @@ def metadata(**overrides):
     }}).encode()
 
 
-def fingerprint(*, outcome=None, etag="first", version="v1", body=STATE):
+def fingerprint(*, outcome=None, etag="first", version="v1", body=STATE, outputs=None):
     def invoke(args, **kwargs):
         operation = args[3]
         assert args[args.index("--name") + 1] == BACKEND["key"]
@@ -50,10 +50,39 @@ def fingerprint(*, outcome=None, etag="first", version="v1", body=STATE):
         }}
         return subprocess.CompletedProcess(args, 0, json.dumps(response).encode(), b"")
 
-    return read_fingerprint(BACKEND, invoke=invoke)
+    return read_fingerprint(BACKEND, invoke=invoke, outputs=outputs)
 
 
 class RuntimeValidationTest(unittest.TestCase):
+    def test_requested_outputs_are_explicit_and_non_sensitive(self):
+        state = json.loads(STATE)
+        state["outputs"] = {"wanted": {"sensitive": False, "value": {"id": "ok"}},
+                            "secret": {"sensitive": True, "value": "do not expose"}}
+        body = json.dumps(state).encode()
+        fp, values = fingerprint(body=body, outputs=["wanted"])
+        self.assertEqual(values, {"wanted": {"id": "ok"}})
+        self.assertEqual(fp["content_sha256"], digest(body))
+        for requested in (["secret"], ["missing"]):
+            with self.assertRaises(ValueError) as error:
+                fingerprint(body=body, outputs=requested)
+            self.assertNotIn("do not expose", str(error.exception))
+
+    def test_aib_network_resolution_validates_scope_and_ids(self):
+        from state_fingerprint import aib_networks
+        sub = BACKEND["subscription_id"]
+        vnet = f"/subscriptions/{sub}/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/build"
+        config = {"global": {"subscription_id": sub, "location": "westeurope", "state_backend": {
+            key: BACKEND[key] for key in ("resource_group_name", "storage_account_name", "container_name")}},
+            "image_definitions": {"image": {"image_builder": {"enabled": True, "subnet_ref": "spokes.westeurope.build.builder"}}}}
+        entries = {"spokes.westeurope.build": {"virtual_network_id": vnet, "subnet_ids": {"builder": vnet + "/subnets/builder"}}}
+        def read(backend, *, outputs):
+            self.assertEqual(backend["key"], "greenfield/test/network.tfstate")
+            return {}, {"networks": entries, "external_runner_spokes": {}}
+        self.assertEqual(aib_networks("test", config, read=read)["image"]["subnet_id"], vnet + "/subnets/builder")
+        entries["spokes.westeurope.build"]["subnet_ids"]["builder"] = vnet + "/other/builder"
+        with self.assertRaises(ValueError):
+            aib_networks("test", config, read=read)
+
     def test_fixture_rejects_unknown_keys_credentials_and_live_mode(self):
         script = ROOT / "scripts/runtime_validation_fixture.py"
         with TemporaryDirectory() as directory:

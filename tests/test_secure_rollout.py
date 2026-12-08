@@ -28,6 +28,17 @@ from state_writer_inventory import COORDINATED_WRITERS, LEGACY_WRITERS, require_
 
 
 class SecureRolloutTest(unittest.TestCase):
+    def test_aib_identity_stage_rejects_non_identity_and_destructive_changes(self):
+        target = '-target=azurerm_user_assigned_identity.image_builder["first"]'
+        address = target.removeprefix("-target=")
+        resource = {"address": address, "mode": "managed", "change": {"actions": ["create"]}}
+        secure_rollout.require_aib_identity_plan({"resource_changes": [resource]}, [target])
+        for change in (["delete"], ["delete", "create"], ["update"]):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                secure_rollout.require_aib_identity_plan({"resource_changes": [dict(resource, change={"actions": change})]}, [target])
+        with self.assertRaises(ValueError):
+            secure_rollout.require_aib_identity_plan({"resource_changes": [dict(resource, address="azurerm_role_assignment.example")]}, [target])
+
     def setUp(self):
         fixture = fixtures.ManifestTest()
         fixture.setUp()

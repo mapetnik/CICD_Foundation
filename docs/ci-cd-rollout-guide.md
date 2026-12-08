@@ -9,6 +9,10 @@ A rollout selects one existing Terraform stack, then honors the enabled switches
 
 Set both region and component to `all` for a full plan. With a single region, component `all` selects the enabled components that have regional Terraform addresses. A specific component must exist and be enabled. A bare key is accepted when it uniquely identifies a component. Use `kind.region.key` to disambiguate keys such as `pool-finance`, which appear in multiple regions. Tenant roots have no regional selector.
 
+For the first Image Builder stage, select stack `services` and component `aib-identities`, with a configured region or `all`. The saved plan may create the enabled builders' managed identities only; it rejects updates, replacements, deletions and changes to other resources. Apply it through the normal protected plan and apply workflow. Role assignments and image templates remain for a later deployment after authorization is configured.
+
+The authorized bootstrap continuation grants the APPLY identity managed identity creation at configured AIB resource groups. The resource groups must exist before that grant can be assigned. The separate role-assignment delegation needed for the later Image Builder deployment is not yet configured.
+
 ```bash
 bash scripts/resolve-deploy-targets.sh --scope test --stack avd --region westeurope --component hostpools.westeurope.pool-finance
 bash scripts/resolve-deploy-targets.sh --scope test --stack network --region westeurope --component spokes.westeurope.spoke-1

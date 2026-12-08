@@ -131,7 +131,8 @@ def uuid(value, label, examples):
 
 
 def prepare(config, root=ROOT):
-    approved = inspect_contract(root)
+    test_only = config.get("phase") == "test"
+    approved = inspect_candidate(root) if test_only else inspect_contract(root)
     if config.get("phase") == "subscription_storage_discovery":
         from azure_storage_discovery import discovery_configuration
         require_fields(config, {"phase", "collection_id", "collector", "subscriptions", "export_directory"}, "discovery configuration")
@@ -140,7 +141,6 @@ def prepare(config, root=ROOT):
                                             config["subscriptions"], config["collection_id"])
         validated.update(phase=config["phase"], export_directory=str(export_directory(config["export_directory"], root)))
         return validated
-    test_only = config.get("phase") == "test"
     if "phase" in config and not test_only:
         raise ValueError("Unknown collection phase")
     scopes = ("test",) if test_only else SCOPES
@@ -331,6 +331,8 @@ def main():
         return 1
     if result.get("phase") == "subscription_storage_discovery":
         print("Offline preflight verified the approved discovery configuration; backend bindings remain unresolved.")
+    elif options.config and json_file(options.config).get("phase") == "test":
+        print(f"Offline preflight verified the current TEST candidate catalog and {len(result['targets'])} bindings; live collection remains unapproved.")
     else:
         print(f"Offline preflight verified the approved catalog and {len(result['targets'])} bindings.")
     return 0

@@ -8,7 +8,7 @@
 # ------------------------------------------------------------------------------
 platform_ops:
   ai:
-    private_endpoint_subnet_ref: spoke-1.we-prod-snet-endpoints
+    private_endpoint_subnet_ref: spoke-1.we-prod-snet-endpoints # Private endpoint subnet ref | Options: spoke-1.we-prod-snet-endpoints
     require_central_private_dns: true # Publish endpoint records centrally | Options: true
     enabled: false # Enabled | Options: false, true
     local_auth_enabled: false # Local auth enabled | Options: false, true

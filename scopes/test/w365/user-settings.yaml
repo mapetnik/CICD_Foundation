@@ -1,40 +1,48 @@
+# ==============================================================================
+# === TEST - WINDOWS 365 USER SETTINGS (STACK: w365)                         ===
+# === Purpose: Defines optional Windows 365 user settings policies.          ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. User Settings Policies                                              ---
+# ------------------------------------------------------------------------------
 w365:
   user_settings_policies:
     westeurope:
       usersetting-privileged:
-        assignment_group_ids: []
-        display_name: Test westeurope Privileged User Settings
-        enabled: false
-        exclusion_group_ids: []
-        local_admin_enabled: true
-        persona: privileged
-        restore_point_frequency_hours: 6
-        self_service_enabled: true
+        assignment_group_ids: [] # Assignment group ids | Options: empty list or approved values
+        display_name: Test westeurope Privileged User Settings # Display name | Options: Test westeurope Privileged User Settings
+        enabled: false # Enabled | Options: false, true
+        exclusion_group_ids: [] # Exclusion group ids | Options: empty list or approved values
+        local_admin_enabled: true # Local admin enabled | Options: false, true
+        persona: privileged # Persona | Options: privileged
+        restore_point_frequency_hours: 6 # Restore point frequency hours | Options: 6 or approved integer
+        self_service_enabled: true # Self service enabled | Options: false, true
       usersetting-standard:
-        assignment_group_ids: []
-        display_name: Test westeurope Standard User Settings
-        enabled: false
-        exclusion_group_ids: []
-        local_admin_enabled: false
-        persona: standard
-        restore_point_frequency_hours: 12
-        self_service_enabled: true
+        assignment_group_ids: [] # Assignment group ids | Options: empty list or approved values
+        display_name: Test westeurope Standard User Settings # Display name | Options: Test westeurope Standard User Settings
+        enabled: false # Enabled | Options: false, true
+        exclusion_group_ids: [] # Exclusion group ids | Options: empty list or approved values
+        local_admin_enabled: false # Local admin enabled | Options: false, true
+        persona: standard # Persona | Options: standard
+        restore_point_frequency_hours: 12 # Restore point frequency hours | Options: 12 or approved integer
+        self_service_enabled: true # Self service enabled | Options: false, true
     northeurope:
       usersetting-privileged:
-        assignment_group_ids: []
-        display_name: Test northeurope Privileged User Settings
-        enabled: false
-        exclusion_group_ids: []
-        local_admin_enabled: true
-        persona: privileged
-        restore_point_frequency_hours: 6
-        self_service_enabled: true
+        assignment_group_ids: [] # Assignment group ids | Options: empty list or approved values
+        display_name: Test northeurope Privileged User Settings # Display name | Options: Test northeurope Privileged User Settings
+        enabled: false # Enabled | Options: false, true
+        exclusion_group_ids: [] # Exclusion group ids | Options: empty list or approved values
+        local_admin_enabled: true # Local admin enabled | Options: false, true
+        persona: privileged # Persona | Options: privileged
+        restore_point_frequency_hours: 6 # Restore point frequency hours | Options: 6 or approved integer
+        self_service_enabled: true # Self service enabled | Options: false, true
       usersetting-standard:
-        assignment_group_ids: []
-        display_name: Test northeurope Standard User Settings
-        enabled: false
-        exclusion_group_ids: []
-        local_admin_enabled: false
-        persona: standard
-        restore_point_frequency_hours: 12
-        self_service_enabled: true
+        assignment_group_ids: [] # Assignment group ids | Options: empty list or approved values
+        display_name: Test northeurope Standard User Settings # Display name | Options: Test northeurope Standard User Settings
+        enabled: false # Enabled | Options: false, true
+        exclusion_group_ids: [] # Exclusion group ids | Options: empty list or approved values
+        local_admin_enabled: false # Local admin enabled | Options: false, true
+        persona: standard # Persona | Options: standard
+        restore_point_frequency_hours: 12 # Restore point frequency hours | Options: 12 or approved integer
+        self_service_enabled: true # Self service enabled | Options: false, true

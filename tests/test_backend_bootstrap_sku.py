@@ -5,7 +5,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-BASH = os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe")
+BASH = os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe" if os.name == "nt" else "bash")
 
 
 class BackendBootstrapSkuTests(unittest.TestCase):

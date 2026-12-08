@@ -8,6 +8,15 @@ on:
         type: string
         required: true
         default: test
+      image:
+        description: Enabled Image Builder definition key
+        type: string
+        required: true
+      timeout_minutes:
+        description: Maximum build monitoring time
+        type: number
+        required: false
+        default: 180
 
 permissions:
   contents: read
@@ -45,6 +54,13 @@ jobs:
       contents: read
       actions: read
       id-token: write
+    env:
+      SCOPE: ${{ inputs.scope }}
+      IMAGE_NAME: ${{ inputs.image }}
+      BUILD_TIMEOUT_MINUTES: ${{ inputs.timeout_minutes }}
+      IMAGE_BUILD_CLIENT_ID: ${{ vars.IMAGE_BUILD_CLIENT_ID }}
+      EXPECTED_REPOSITORY_ID: ${{ vars.DEPLOYMENT_REPOSITORY_ID }}
+      EXPECTED_REPOSITORY_OWNER_ID: ${{ vars.DEPLOYMENT_REPOSITORY_OWNER_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -53,12 +69,87 @@ jobs:
       - run: python -m pip install -r scripts/ci-requirements.txt
       - name: Verify image build identity and protected environment
         env:
-          SCOPE: ${{ inputs.scope }}
+          SECURE_IMAGE_BUILD_READY: ${{ vars.SECURE_IMAGE_BUILD_READY }}
           GH_TOKEN: ${{ github.token }}
         run: |
           python scripts/deployment_contract.py environment "$SCOPE" >/dev/null
           bash scripts/require-runner-approval.sh "$SCOPE-image-build"
-      - name: Fail closed until an approved image build implementation is configured
+          [[ "$IMAGE_BUILD_CLIENT_ID" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]
+          [[ "$EXPECTED_REPOSITORY_ID" == "$GITHUB_REPOSITORY_ID" ]]
+          [[ "$EXPECTED_REPOSITORY_OWNER_ID" == "$GITHUB_REPOSITORY_OWNER_ID" ]]
+          [[ "${SECURE_IMAGE_BUILD_READY:-false}" == true ]]
+      - uses: ./.github/actions/inject-scope-values
+        with:
+          scope: ${{ inputs.scope }}
+          secrets: ${{ toJSON(secrets) }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.5"
+          terraform_wrapper: false
+      - uses: ./.github/actions/login-environment
+        with:
+          environment: ${{ inputs.scope }}
+          domain: services
+          client-id: ${{ env.IMAGE_BUILD_CLIENT_ID }}
+      - name: Resolve approved Image Builder target
+        id: target
         run: |
-          echo "::error::No protected image build implementation is configured for this repository."
-          exit 2
+          bash scripts/generate-backend-config.sh "$SCOPE"
+          state_key=$(python scripts/deployment_contract.py binding "$SCOPE" services | jq -er '.key')
+          terraform -chdir=stacks/services init -input=false -reconfigure -backend-config="$PWD/scopes/$SCOPE.backend.hcl" -backend-config="key=$state_key"
+          outputs=$(terraform -chdir=stacks/services output -json image_builder_targets)
+          target=$(jq -ce --arg name "$IMAGE_NAME" '
+            .[$name] | select(type == "object") |
+            select(.template_id | type == "string" and test("^/subscriptions/[0-9a-fA-F-]+/resourceGroups/[A-Za-z0-9_.()-]+/providers/Microsoft[.]VirtualMachineImages/imageTemplates/[A-Za-z0-9_.()-]+$")) |
+            select(.gallery_image_id | type == "string" and
+              test("^/subscriptions/[0-9a-fA-F-]+/resourceGroups/[A-Za-z0-9_.()-]+/providers/Microsoft[.]Compute/galleries/[A-Za-z0-9_.()-]+/images/[A-Za-z0-9_.()-]+$")) |
+            select(.location | type == "string" and test("^[a-z][a-z0-9]+$"))' <<<"$outputs")
+          config=$(python scripts/environment_config.py --scope "$SCOPE" --domain services --require-values)
+          jq -e --arg name "$IMAGE_NAME" '
+            ((.compute_gallery.images // {}) + (.image_definitions // {}))[$name] |
+            .image_builder.enabled == true' <<<"$config" >/dev/null
+          {
+            printf 'template-id=%s\n' "$(jq -er '.template_id' <<<"$target")"
+            printf 'gallery-image-id=%s\n' "$(jq -er '.gallery_image_id' <<<"$target")"
+            printf 'location=%s\n' "$(jq -er '.location' <<<"$target")"
+          } >> "$GITHUB_OUTPUT"
+      - name: Trigger Image Builder
+        env:
+          TEMPLATE_ID: ${{ steps.target.outputs.template-id }}
+        run: |
+          az image builder show --ids "$TEMPLATE_ID" --output json >/dev/null
+          az image builder run --ids "$TEMPLATE_ID" --no-wait --only-show-errors
+          printf 'started-at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+        id: build
+      - name: Monitor Image Builder and verify publication
+        env:
+          TEMPLATE_ID: ${{ steps.target.outputs.template-id }}
+          GALLERY_IMAGE_ID: ${{ steps.target.outputs.gallery-image-id }}
+          STARTED_AT: ${{ steps.build.outputs.started-at }}
+        run: |
+          [[ "$BUILD_TIMEOUT_MINUTES" =~ ^[1-9][0-9]*$ ]] && [[ "$BUILD_TIMEOUT_MINUTES" -le 960 ]]
+          deadline=$((SECONDS + BUILD_TIMEOUT_MINUTES * 60))
+          while true; do
+            status=$(az image builder show --ids "$TEMPLATE_ID" --output json --only-show-errors)
+            state=$(jq -er '.lastRunStatus.runState' <<<"$status")
+            case "$state" in
+              Succeeded) break ;;
+              Failed|Canceled) jq . <<<"$status" >&2; exit 1 ;;
+              Running|Queued|Downloading|Preparing|Customizing|Distributing) ;;
+              *) echo "::error::Unexpected Image Builder state: $state"; exit 1 ;;
+            esac
+            (( SECONDS < deadline )) || { echo "::error::Image Builder timed out after $BUILD_TIMEOUT_MINUTES minutes"; exit 1; }
+            sleep 30
+          done
+          resource_group=$(cut -d/ -f5 <<<"$GALLERY_IMAGE_ID")
+          gallery=$(cut -d/ -f9 <<<"$GALLERY_IMAGE_ID")
+          definition=$(cut -d/ -f11 <<<"$GALLERY_IMAGE_ID")
+          version=$(az sig image-version list --resource-group "$resource_group" --gallery-name "$gallery" \
+            --gallery-image-definition "$definition" --output json --only-show-errors |
+            jq -ce --arg started "$STARTED_AT" '
+              [.[] | select(.provisioningState == "Succeeded" and
+                (.publishingProfile.publishedDate // "") >= $started)] |
+              sort_by(.publishingProfile.publishedDate) | last |
+              select(type == "object" and (.name | type == "string" and length > 0))')
+          jq -n --arg version "$(jq -r '.name' <<<"$version")" --arg id "$(jq -r '.id' <<<"$version")" \
+            '{published_version:$version,id:$id}' >> "$GITHUB_STEP_SUMMARY"

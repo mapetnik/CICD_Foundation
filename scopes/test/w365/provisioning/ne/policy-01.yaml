@@ -1,19 +1,27 @@
+# ==============================================================================
+# === TEST - WINDOWS 365 NE STANDARD POLICY (STACK: w365)                    ===
+# === Purpose: Defines the optional standard provisioning policy.            ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. Standard Provisioning Policy                                        ---
+# ------------------------------------------------------------------------------
 w365:
   provisioning_policies:
     northeurope:
       policy-standard:
-        external_network_connection_id: null
-        assignment_group_ids: []
-        autopatch_enabled: true
-        autopatch_group_id: __TEST_STANDARD_AUTOPATCH_GROUP_ID__
-        display_name: Test northeurope Standard Cloud PC
-        enabled: false
-        exclusion_group_ids: []
-        image_id: __TEST_CLOUD_PC_IMAGE_ID__
-        image_published_at: null
-        image_type: gallery
-        join_type: entra_id
-        license_group_id: __TEST_W365_STANDARD_LICENSE_GROUP_ID__
-        local_admin_enabled: false
-        persona: standard
-        sso_enabled: true
+        external_network_connection_id: null # External network connection id | Options: null or approved value
+        assignment_group_ids: [] # Assignment group ids | Options: empty list or approved values
+        autopatch_enabled: true # Autopatch enabled | Options: false, true
+        autopatch_group_id: __TEST_STANDARD_AUTOPATCH_GROUP_ID__ # Autopatch group id | Options: scope-specific approved identifier
+        display_name: Test northeurope Standard Cloud PC # Display name | Options: Test northeurope Standard Cloud PC
+        enabled: false # Enabled | Options: false, true
+        exclusion_group_ids: [] # Exclusion group ids | Options: empty list or approved values
+        image_id: __TEST_CLOUD_PC_IMAGE_ID__ # Image id | Options: scope-specific approved identifier
+        image_published_at: null # Image published at | Options: null or approved value
+        image_type: gallery # Image type | Options: gallery
+        join_type: entra_id # Join type | Options: entra_id
+        license_group_id: __TEST_W365_STANDARD_LICENSE_GROUP_ID__ # License group id | Options: scope-specific approved identifier
+        local_admin_enabled: false # Local admin enabled | Options: false, true
+        persona: standard # Persona | Options: standard
+        sso_enabled: true # Sso enabled | Options: false, true

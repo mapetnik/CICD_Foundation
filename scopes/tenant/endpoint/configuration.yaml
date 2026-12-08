@@ -1,53 +1,61 @@
+# ==============================================================================
+# === TENANT - ENDPOINT CONFIGURATION (STACK: endpoint)                      ===
+# === Purpose: Defines optional Windows host configuration.                  ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. Endpoint Configuration Settings                                     ---
+# ------------------------------------------------------------------------------
 stacks:
   endpoint:
-    w365_update_ring_deferral_days: 14
+    w365_update_ring_deferral_days: 14 # W365 update ring deferral days | Options: 14 or approved integer
     host_configuration:
       autopatch:
-        ring: broad
-        profile_ref: autopatch-broad
+        ring: broad # Ring | Options: broad
+        profile_ref: autopatch-broad # Profile ref | Options: autopatch-broad
       profiles:
         autopatch-broad:
-          enabled: false
-          profile_name: Cloud PC 26H2 - Autopatch Broad
-          existing_profile_id: null
-          baseline_version: 26H2
-          feature_update_target_version: 26H2
-          tamper_protection_enabled: true
-          default_rule_action: audit
-          idle_session_timeout_minutes: 30
-          bitlocker_encryption_method: XtsAes256
-          credential_guard_enabled: true
-          secure_boot_required: true
-          graph_settings: []
-          assignment_group_ids: []
-          exclusion_group_ids: []
+          enabled: false # Enabled | Options: false, true
+          profile_name: Cloud PC 26H2 - Autopatch Broad # Profile name | Options: Cloud PC 26H2 - Autopatch Broad
+          existing_profile_id: null # Existing profile id | Options: null or approved value
+          baseline_version: 26H2 # Baseline version | Options: 26H2
+          feature_update_target_version: 26H2 # Feature update target version | Options: 26H2
+          tamper_protection_enabled: true # Tamper protection enabled | Options: false, true
+          default_rule_action: audit # Default rule action | Options: audit
+          idle_session_timeout_minutes: 30 # Idle session timeout minutes | Options: 30 or approved integer
+          bitlocker_encryption_method: XtsAes256 # Bitlocker encryption method | Options: XtsAes256
+          credential_guard_enabled: true # Credential guard enabled | Options: false, true
+          secure_boot_required: true # Secure boot required | Options: false, true
+          graph_settings: [] # Graph settings | Options: empty list or approved values
+          assignment_group_ids: [] # Assignment group ids | Options: empty list or approved values
+          exclusion_group_ids: [] # Exclusion group ids | Options: empty list or approved values
         autopatch-fast:
-          enabled: false
-          profile_name: Cloud PC 26H2 - Autopatch Fast
-          existing_profile_id: null
-          baseline_version: 26H2
-          feature_update_target_version: 26H2
-          tamper_protection_enabled: true
-          default_rule_action: audit
-          idle_session_timeout_minutes: 30
-          bitlocker_encryption_method: XtsAes256
-          credential_guard_enabled: true
-          secure_boot_required: true
-          graph_settings: []
-          assignment_group_ids: []
-          exclusion_group_ids: []
+          enabled: false # Enabled | Options: false, true
+          profile_name: Cloud PC 26H2 - Autopatch Fast # Profile name | Options: Cloud PC 26H2 - Autopatch Fast
+          existing_profile_id: null # Existing profile id | Options: null or approved value
+          baseline_version: 26H2 # Baseline version | Options: 26H2
+          feature_update_target_version: 26H2 # Feature update target version | Options: 26H2
+          tamper_protection_enabled: true # Tamper protection enabled | Options: false, true
+          default_rule_action: audit # Default rule action | Options: audit
+          idle_session_timeout_minutes: 30 # Idle session timeout minutes | Options: 30 or approved integer
+          bitlocker_encryption_method: XtsAes256 # Bitlocker encryption method | Options: XtsAes256
+          credential_guard_enabled: true # Credential guard enabled | Options: false, true
+          secure_boot_required: true # Secure boot required | Options: false, true
+          graph_settings: [] # Graph settings | Options: empty list or approved values
+          assignment_group_ids: [] # Assignment group ids | Options: empty list or approved values
+          exclusion_group_ids: [] # Exclusion group ids | Options: empty list or approved values
         defender-onboarding:
-          assignment_group_ids: []
-          baseline_version: 26H2
-          bitlocker_encryption_method: XtsAes256
-          credential_guard_enabled: true
-          default_rule_action: audit
-          enabled: false
-          exclusion_group_ids: []
-          existing_profile_id: null
-          feature_update_target_version: 26H2
-          graph_settings: []
-          idle_session_timeout_minutes: 30
-          profile_name: Cloud PC 26H2 - Defender Onboarding
-          secure_boot_required: true
-          tamper_protection_enabled: true
+          assignment_group_ids: [] # Assignment group ids | Options: empty list or approved values
+          baseline_version: 26H2 # Baseline version | Options: 26H2
+          bitlocker_encryption_method: XtsAes256 # Bitlocker encryption method | Options: XtsAes256
+          credential_guard_enabled: true # Credential guard enabled | Options: false, true
+          default_rule_action: audit # Default rule action | Options: audit
+          enabled: false # Enabled | Options: false, true
+          exclusion_group_ids: [] # Exclusion group ids | Options: empty list or approved values
+          existing_profile_id: null # Existing profile id | Options: null or approved value
+          feature_update_target_version: 26H2 # Feature update target version | Options: 26H2
+          graph_settings: [] # Graph settings | Options: empty list or approved values
+          idle_session_timeout_minutes: 30 # Idle session timeout minutes | Options: 30 or approved integer
+          profile_name: Cloud PC 26H2 - Defender Onboarding # Profile name | Options: Cloud PC 26H2 - Defender Onboarding
+          secure_boot_required: true # Secure boot required | Options: false, true
+          tamper_protection_enabled: true # Tamper protection enabled | Options: false, true

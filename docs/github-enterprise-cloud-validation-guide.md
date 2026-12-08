@@ -44,6 +44,64 @@ Distinguish the three causes of pending validation:
   offline, but Azure permissions, OIDC exchange, Blob behavior, resource
   behavior or audit records have not been observed live.
 
+## Phase 4 - private GitHub Free baseline (validated 2026-12-08)
+
+This section separates a GitHub subscription gate from an Azure or local-runtime
+gate. It does not authorize a deployment and does not relax any control in this
+runbook. The current repository is private and on GitHub Free.
+
+| Capability / repository path | GitHub Free baseline | Enterprise-dependent gate | Separate runtime prerequisite |
+| --- | --- | --- | --- |
+| Workflow YAML, reusable workflows, `workflow_dispatch`, matrices, hosted `ubuntu-latest` jobs and `actions/checkout` | Available, subject to the private-repository Actions quota | None | A real GitHub run has not been performed. |
+| OIDC token request (`id-token: write`), Azure Login and custom subject configuration | Available; not an Enterprise-only feature | None | Matching Entra application/FIC, exact current subject, tenant and Azure RBAC are required. |
+| Self-hosted runner labels/groups and routing | Available; self-hosted-runner usage is not charged as hosted-runner minutes | None | Registered online runner, matching labels/group, runner image, network egress and the Azure runner identity are required. |
+| Concurrency group and `queue: max` state-writer isolation | Available | None | The actual scheduler behavior has not been exercised. |
+| Private-repository Environments, environment secrets and deployment branches | Not available on GitHub Free | Required protected private-environment approval semantics require Enterprise Cloud for this design (required reviewers are public-repository-only on Free, Pro and Team) | Environment configuration and distinct reviewers still need a live GitHub validation. |
+| Private-repository artifact attestation used by PLAN/APPLY | Not available on GitHub Free | GitHub Enterprise Cloud | A genuine protected PLAN run and verification remain required. |
+| Private branch protection/rulesets | Not available on GitHub Free; available on Pro, Team or Enterprise Cloud | Not Enterprise-only, but the target Enterprise governance/inheritance and audit evidence are Enterprise gates | Repository administration and approved reviewers/CODEOWNERS are required. |
+| Enterprise transfer, enterprise audit log, enterprise policy inheritance and organization-wide governance | Not applicable | GitHub Enterprise Cloud | Enterprise owner authorization and a destination organization are required. |
+
+The official feature boundaries are documented by GitHub for
+[environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments),
+[artifact attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations),
+[rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets),
+[concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency),
+and [Actions billing and runner use](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+
+### Local result and retained blockers
+
+- Static inspection confirms workflow structure, scope/matrix contracts, the
+  centralized Terraform version declaration (`1.9.5`), all eight registered
+  roots, deployment selection, and the OIDC/runner/concurrency and bootstrap
+  contracts. `tests.test_deployment_contract` passed all 11 tests, including
+  binding, root-key, version, lockfile and manifest checks. Live controls
+  remain fail-closed where evidence is needed.
+- YAML parsed successfully for 130 files. The local lint invocation reports
+  style findings and CRLF errors in already modified workflow files; no
+  workflow file was changed by this validation.
+- The complete Python/mocked suite and all eight Terraform
+  `init -backend=false`, `validate` and `test` paths could not run on this
+  workstation: `terraform.exe` and `jq.exe` resolve to zero-byte WinGet-link
+  stubs. Matrix/configuration tests consequently stop before repository logic.
+  Restore working local executables and rerun the existing CI commands; do not
+  add a bypass or substitute test path.
+- No GitHub or Azure runtime operation was performed. The remaining blockers
+  are GitHub Environment/attestation availability, exact OIDC issuance and
+  Entra FIC/RBAC, Blob read/lease/write behavior, runner registration/network,
+  and Azure provider/resource authorization.
+
+### OIDC subject compatibility gate
+
+GitHub states that repositories created after 2026-07-15, and repositories
+renamed or transferred after that date, use immutable OIDC subjects that embed
+the owner and repository IDs. The default bootstrap path constructs the legacy
+`repo:OWNER/REPOSITORY:...` form. Before running either OIDC bootstrap script,
+the operator must read the repository OIDC customization and select the
+immutable-subject path (including matching Entra FICs), or establish that the
+repository remains on the legacy format. This is a required compatibility
+correction for a post-cutoff repository or transfer; it must not be worked
+around by weakening subject matching. See GitHub's [OIDC reference](https://docs.github.com/en/actions/reference/security/oidc).
+
 ## Non-negotiable execution rules
 
 1. Every run requires a change ticket, named operator, named independent
@@ -158,12 +216,16 @@ metadata and an independently verified successful local access review.
 
 **Component:** Default branch, managed ruleset, `ci-success`, CODEOWNERS,
 linear history, deletion and force-push protection.  
-**Status:** `ENTERPRISE VALIDATION PENDING` (license limitation).
+**Status:** `ENTERPRISE VALIDATION PENDING` (private GitHub Free license
+limitation). Repository-level branch protection and rulesets can also be
+validated on GitHub Pro or Team; Enterprise Cloud is required here only for
+the target Enterprise governance, inherited policy and audit acceptance.
 
-**Prerequisites and permissions:** GHE-002 must run in the transferred
-Enterprise repository; repository Admin; Enterprise ruleset rights as
-applicable; approved CODEOWNERS identities; change authorization for
-repository-wide governance.
+**Prerequisites and permissions:** A private repository on GitHub Pro, Team or
+Enterprise Cloud; repository Admin; approved CODEOWNERS identities; and change
+authorization for repository-wide governance. The Enterprise acceptance run
+additionally requires the transferred Enterprise repository and Enterprise
+ruleset rights as applicable.
 
 ```bash
 gh api "repos/$VALIDATION_REPO/branches/$DEFAULT_BRANCH/protection"

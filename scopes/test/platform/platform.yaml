@@ -1,2 +1,10 @@
+# ==============================================================================
+# === TEST - PLATFORM OPERATIONS (STACK: platform)                           ===
+# === Purpose: Defines the optional platform operations feature gate.        ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. Platform Operations Settings                                        ---
+# ------------------------------------------------------------------------------
 platform_ops:
   enabled: false # Resource switch | Options: false, true

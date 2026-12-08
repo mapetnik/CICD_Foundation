@@ -2,7 +2,10 @@
 
 from datetime import datetime, timezone
 from pathlib import Path
+import json
+import re
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 from deployment_contract import binding, environment_registry
@@ -38,8 +41,12 @@ def utc_now():
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def read_fingerprint(backend, *, invoke=subprocess.run):
+def read_fingerprint(backend, *, invoke=subprocess.run, outputs=None):
     """Use Entra-authenticated HEAD and a conditional GET against the exact blob."""
+    if outputs is not None and (not isinstance(outputs, (list, tuple)) or
+                                any(not isinstance(name, str) or not name for name in outputs) or
+                                len(set(outputs)) != len(outputs)):
+        raise ValueError("Invalid requested state outputs")
     check_backend(backend, backend["key"])
     args = [
         "--auth-mode", "login", "--only-show-errors", "--output", "json",
@@ -89,7 +96,15 @@ def read_fingerprint(backend, *, invoke=subprocess.run):
         if final_version:
             fingerprint["version_id"] = final_version
         check_state(fingerprint, backend, timestamp(fingerprint["captured_at"]))
-        return fingerprint
+        if outputs is None:
+            return fingerprint
+        selected = {}
+        for name in outputs:
+            entry = state["outputs"].get(name)
+            if not isinstance(entry, dict) or entry.get("sensitive") is not False or "value" not in entry:
+                raise ValueError("Requested state output is missing or sensitive")
+            selected[name] = entry["value"]
+        return fingerprint, selected
     except (KeyError, TypeError, OSError, UnicodeError) as exc:
         raise ValueError("Invalid state blob response") from exc
 
@@ -114,3 +129,50 @@ def require_same_snapshot(expected, actual, *, generation=False):
             or any(comparable(prior) != comparable(actual["dependencies"][name])
                    for name, prior in expected["dependencies"].items())):
         raise ValueError("State changed; dispatch a new plan")
+
+
+def aib_networks(scope, config, *, read=read_fingerprint):
+    """Resolve only configured AIB subnet references from verified Network state."""
+    images = dict(config.get("compute_gallery", {}).get("images", {}))
+    images.update(config.get("image_definitions", {}))
+    builders = {name: image for name, image in images.items()
+                if image.get("image_builder", {}).get("enabled") is True}
+    if not builders:
+        return {}
+    storage_scope, key = binding(scope, "network")
+    if storage_scope != scope:
+        raise ValueError("Unexpected Network backend scope")
+    global_config = config["global"]
+    backend = dict(global_config["state_backend"], subscription_id=global_config["subscription_id"], key=key)
+    _, outputs = read(backend, outputs=["networks", "external_runner_spokes"])
+    networks, external = outputs["networks"], outputs["external_runner_spokes"]
+    if not isinstance(networks, dict) or not isinstance(external, dict):
+        raise ValueError("Invalid Network state outputs")
+    result = {}
+    for name, image in builders.items():
+        builder = image["image_builder"]
+        parts = builder.get("subnet_ref", "").split(".")
+        region = builder.get("location") or config.get("compute_gallery", {}).get("location") or global_config["location"]
+        if len(parts) != 4 or parts[0] not in {"hubs", "spokes"} or parts[1] != region or not all(parts):
+            raise ValueError("Invalid AIB network reference")
+        ref = ".".join(parts[:3])
+        entry = networks.get(ref, external.get(ref))
+        if not isinstance(entry, dict) or not isinstance(entry.get("subnet_ids"), dict):
+            raise ValueError("Missing AIB network output")
+        vnet = entry.get("virtual_network_id")
+        subnet = entry["subnet_ids"].get(parts[3])
+        pattern = r"/subscriptions/" + re.escape(global_config["subscription_id"]) + r"/resourceGroups/[^/]+/providers/Microsoft[.]Network/virtualNetworks/[^/]+"
+        if (not isinstance(vnet, str) or not re.fullmatch(pattern, vnet, re.IGNORECASE) or
+                not isinstance(subnet, str) or not re.fullmatch(re.escape(vnet) + r"/subnets/[^/]+", subnet, re.IGNORECASE)):
+            raise ValueError("Invalid or inconsistent AIB network resource IDs")
+        result[name] = {"virtual_network_id": vnet, "subnet_id": subnet}
+    return result
+
+
+if __name__ == "__main__":
+    try:
+        request = strict_json(sys.stdin.buffer.read())
+        print(json.dumps(aib_networks(request["scope"], request["config"])))
+    except (ValueError, KeyError, TypeError):
+        print("Unable to resolve AIB Network state outputs", file=sys.stderr)
+        sys.exit(1)

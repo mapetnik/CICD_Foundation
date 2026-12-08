@@ -176,6 +176,7 @@ if [[ -n "$WORKLOAD_SCOPE" ]]; then
   create_environment "$primary" "true" "$prevent_self_review"
   [[ "$plan" == "$primary" ]] || create_environment "$plan" "true" "$prevent_self_review"
   create_environment "$provisioner" "true" "$prevent_self_review"
+  create_environment "${WORKLOAD_SCOPE}-image-build" "true" "true"
 else
 create_environment "test" "false"
 if [[ "$TEST_ONLY" == false ]]; then

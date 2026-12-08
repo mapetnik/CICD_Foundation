@@ -91,7 +91,7 @@ class CollectorPreflightTest(unittest.TestCase):
         platform = next(t for t in result["targets"] if t["id"] == "test/platform")
         self.assertEqual(platform["dependencies"], [])
 
-    def test_test_only_requires_exact_four_bindings_without_prod(self):
+    def test_test_only_requires_exact_five_bindings_without_prod(self):
         self.config["phase"] = "test"
         self.config["subscriptions"] = {"test": self.config["subscriptions"]["test"]}
         self.config["identities"] = {key: value for key, value in self.config["identities"].items()
@@ -99,18 +99,19 @@ class CollectorPreflightTest(unittest.TestCase):
         result = self.validate()
         self.assertEqual([item["id"] for item in result["targets"]],
                          [item["id"] for item in self.approved if item["scope"] == "test"])
+        self.assertEqual(len(result["targets"]), 5)
         self.assertEqual(set(result["subscriptions"]), {"test"})
         del self.config["identities"]["test/network"]
         with self.assertRaises(preflight.MissingInput):
             self.validate()
 
-    def test_confirmed_subscription_and_storage_coordinates_for_all_ten_bindings(self):
+    def test_confirmed_subscription_and_storage_coordinates_for_all_thirteen_bindings(self):
         result = self.validate()
         self.assertEqual(result["subscriptions"], self.config["subscriptions"])
-        counts = {"test": 0, "prod": 0}
+        storage_counts = {"test": 0, "prod": 0}
         for target, approved in zip(result["targets"], self.approved, strict=True):
             scope = approved["storage_scope"]
-            counts[scope] += 1
+            storage_counts[scope] += 1
             state = self.documents[scope]["global"]
             self.assertEqual(target["id"], approved["id"])
             self.assertEqual(target["identity_references"], approved["identity_references"])
@@ -118,7 +119,12 @@ class CollectorPreflightTest(unittest.TestCase):
                 **state["state_backend"], "subscription_id": self.config["subscriptions"][scope],
                 "key": approved["backend"]["key"],
             })
-        self.assertEqual(counts, {"test": 5, "prod": 8})
+        self.assertEqual(storage_counts, {"test": 5, "prod": 8})
+        registry_counts = {
+            scope: sum(target["scope"] == scope for target in result["targets"])
+            for scope in ("tenant", "test", "prod")
+        }
+        self.assertEqual(registry_counts, {"tenant": 3, "test": 5, "prod": 5})
 
     def test_reversed_scope_files_are_rejected_against_independent_assignment(self):
         test, prod = (self.documents[scope]["global"] for scope in ("test", "prod"))

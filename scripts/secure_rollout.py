@@ -39,6 +39,23 @@ def hash_file(path):
         return file_digest(stream, "sha256").hexdigest()
 
 
+def require_aib_identity_plan(model, targets):
+    """Permit only identity creation in the staged Image Builder plan."""
+    allowed = {target.removeprefix("-target=") for target in targets}
+    if not allowed or any(not address.startswith('azurerm_user_assigned_identity.image_builder[') for address in allowed):
+        raise ValueError("Invalid Image Builder identity targets")
+    if model.get("errored") or model.get("resource_drift"):
+        raise ValueError("Image Builder identity plan contains errors or drift")
+    for resource in model.get("resource_changes", []):
+        actions = resource["change"]["actions"]
+        if actions == ["no-op"] or (resource.get("mode") == "data" and actions == ["read"]):
+            continue
+        if (resource.get("mode") != "managed" or resource.get("address") not in allowed
+                or actions != ["create"] or resource.get("previous_address") or resource.get("deposed")
+                or resource["change"].get("importing")):
+            raise ValueError("Image Builder identity stage permits only new identities")
+
+
 def gh(*args):
     return command(["gh", *args]).stdout
 
@@ -382,6 +399,8 @@ def main():
             if args.stack == "services":
                 model = terraform(execution, ["show", "-json", str(plan)]).stdout
                 command([sys.executable, str(script / "guard-runner-plan.py")], data=model)
+                if args.component == "aib-identities":
+                    require_aib_identity_plan(strict_json(model), targets)
             require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
             require_apply_controls(manifest, os.environ.get("STATE_INTEGRITY_APPROVALS", ""),
                                    os.environ.get("EXPECTED_ROLE_CLIENT_ID", ""))
@@ -415,6 +434,8 @@ def main():
         verify_saved_backend(plan, fields["backend"])
         require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
         plan_model = strict_json(terraform(execution, ["show", "-json", str(plan)]).stdout)
+        if args.stack == "services" and args.component == "aib-identities":
+            require_aib_identity_plan(plan_model, targets)
         changes = [{"address": item["address"], "actions": item["change"]["actions"]}
                    for item in plan_model.get("resource_changes", [])
                    if item["change"]["actions"] != ["no-op"]]

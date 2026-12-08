@@ -110,11 +110,6 @@ if [[ -n "$IDENTITY_ROLE" ]]; then
   if [[ "$IDENTITY_ROLE" == RG_PROVISIONER && "$TARGET" == tenant ]]; then
     echo "RG_PROVISIONER requires a subscription target." >&2; exit 1
   fi
-  if [[ "$ROLE_ONLY" == true || -z "$FEDERATED_SUBJECT" || ${#FEDERATED_SUBJECT} -gt 600 ||
-        "$FEDERATED_SUBJECT" != "repo:${GITHUB_ORG}/${GITHUB_REPO}:"* ||
-        "$FEDERATED_SUBJECT" != *':job_workflow_ref:'* || "$FEDERATED_SUBJECT" == *[$'\r\n\t']* ]]; then
-    echo "An exact repository-scoped reusable-workflow OIDC subject is required." >&2; exit 1
-  fi
   if [[ ! "$GITHUB_ORG" =~ ^[A-Za-z0-9_.-]+$ || ! "$GITHUB_REPO" =~ ^[A-Za-z0-9_.-]+$ || ! "$DEFAULT_BRANCH" =~ ^[A-Za-z0-9_./-]+$ ]]; then
     echo "Invalid repository or branch identifier." >&2; exit 1
   fi
@@ -126,24 +121,25 @@ if [[ -n "$IDENTITY_ROLE" ]]; then
   if [[ "$IDENTITY_ROLE" == RG_PROVISIONER ]]; then
     role_environment=$(python "${SCRIPT_DIR}/../scripts/deployment_contract.py" rg-provisioner-environment "$TARGET")
   fi
-  subject_prefix="repo:${GITHUB_ORG}/${GITHUB_REPO}:environment:${role_environment}:job_workflow_ref:${GITHUB_ORG}/${GITHUB_REPO}/.github/workflows/"
-  subject_suffix="@refs/heads/${DEFAULT_BRANCH}"
-  if [[ "$FEDERATED_SUBJECT" != "$subject_prefix"*"$subject_suffix" ]]; then
-    echo "Federated subject does not match the role environment and repository." >&2; exit 1
+  case "$IDENTITY_ROLE" in
+    RG_PROVISIONER) subject_workflow="terraform-provision.yml" ;;
+    IMAGE_BUILD) subject_workflow="image-build.yml" ;;
+    *) subject_workflow="terraform-${IDENTITY_ROLE,,}.yml" ;;
+  esac
+  if [[ "$ROLE_ONLY" == true || -z "$FEDERATED_SUBJECT" || ${#FEDERATED_SUBJECT} -gt 600 ||
+        "$FEDERATED_SUBJECT" == *[$'\r\n\t']* ]]; then
+    echo "An exact repository-scoped OIDC subject is required." >&2; exit 1
   fi
-  subject_workflow="${FEDERATED_SUBJECT#"$subject_prefix"}"
-  subject_workflow="${subject_workflow%"$subject_suffix"}"
-  if [[ ! "$subject_workflow" =~ ^[A-Za-z0-9_-]+[.](yml|yaml)$ ]]; then
-    echo "Federated subject has an invalid workflow reference." >&2; exit 1
-  fi
-  if [[ "$IDENTITY_ROLE" == RG_PROVISIONER && "$subject_workflow" != "terraform-provision.yml" ]]; then
-    echo "Federated subject references the wrong role workflow." >&2; exit 1
-  fi
-  if [[ "$IDENTITY_ROLE" == IMAGE_BUILD && "$subject_workflow" != "image-build.yml" ]]; then
-    echo "Federated subject references the wrong role workflow." >&2; exit 1
-  fi
-  if [[ "$IDENTITY_ROLE" != IMAGE_BUILD && "$IDENTITY_ROLE" != RG_PROVISIONER && "$subject_workflow" != "terraform-${IDENTITY_ROLE,,}.yml" ]]; then
-    echo "Federated subject references the wrong role workflow." >&2; exit 1
+  if [[ -n "${CICD_IMMUTABLE_SUBJECT_PREFIX:-}" ]]; then
+    expected_subject="${CICD_IMMUTABLE_SUBJECT_PREFIX}:environment:${role_environment}"
+    if [[ "$FEDERATED_SUBJECT" != "$expected_subject" ]]; then
+      echo "Federated subject does not match the immutable role environment." >&2; exit 1
+    fi
+  else
+    expected_subject="repo:${GITHUB_ORG}/${GITHUB_REPO}:environment:${role_environment}:job_workflow_ref:${GITHUB_ORG}/${GITHUB_REPO}/.github/workflows/${subject_workflow}@refs/heads/${DEFAULT_BRANCH}"
+    if [[ "$FEDERATED_SUBJECT" != "$expected_subject" ]]; then
+      echo "Federated subject does not match the role environment and workflow." >&2; exit 1
+    fi
   fi
 elif [[ -n "$FEDERATED_SUBJECT" ]]; then
   echo "--federated-subject requires --identity-role." >&2; exit 1

@@ -37,7 +37,6 @@ below refer to the exact entries in this table.
 | .github/workflows/drift-detection.yml, drift | Enabled tenant and subscription bindings | Read-only drift via secure PLAN | INTEGRATED |
 | .gitlab-ci.yml, previous .rollout/plan/apply deployment jobs | All ten bindings | Previous OIDC init, saved plan and manual apply removed from pipeline | DECOMMISSION_PENDING_APPROVAL, locally BLOCKED |
 | .gitlab-ci.yml, hygiene and preflight | Selected values and local roots | Backend-free validation and readiness checks | INTEGRATED as offline checks |
-| scripts/run-rollout.sh, command-line entry | All ten bindings | Former shell deployment, now exits with GitHub migration direction | BLOCKED |
 | scripts/with-scope-values.sh, scope values handoff | All ten bindings | Fixed entry to secure_rollout.py with matching scope and declared modes | INTEGRATED |
 | scripts/deployment_contract.py, terraform passthrough | Local validation targets | Offline command subset with backend-disabled init only | Restricted |
 | .github/workflows/runner-admin.yml, initialize, and scripts/runner-initialize.{sh,py} | 03, test/prod keys | Privileged backend init and runner apply | BLOCKED before authentication/init at workflow/shell, before execution at Python CLI |
@@ -170,7 +169,7 @@ The implementation diff changes ci.yml, deploy.yml,
 deploy.yml, deploy.yml, deploy.yml, deploy.yml,
 drift-detection.yml, deploy.yml, runner-admin.yml, terraform-plan.yml
 and terraform-apply.yml. It also changes .gitlab-ci.yml, deployment_contract.py,
-run-rollout.sh, runner-initialize.sh and .py, runner-destroy.sh and .py,
+runner-initialize.sh and .py, runner-destroy.sh and .py,
 with-runner-admin-audit.sh, with-scope-values.sh, secure_rollout.py and
 state_writer_inventory.py. Test changes cover test_enterprise_rollout.py,
 test_secure_rollout.py, test_state_writer_policy.py, test_live_readiness.py,

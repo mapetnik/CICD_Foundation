@@ -29,6 +29,37 @@ from resolve_deploy_targets import candidates, resolve
 
 
 class EnterpriseRolloutTest(unittest.TestCase):
+    def test_image_build_workflow_uses_gated_native_execution(self):
+        source = (ROOT / ".github/workflows/image-build.yml").read_text(encoding="utf-8")
+        workflow = yaml.safe_load(source)
+        build = workflow["jobs"]["build"]
+        self.assertEqual(build["environment"], "${{ format('{0}-image-build', inputs.scope) }}")
+        self.assertEqual(build["concurrency"]["group"], "state-writers-${{ inputs.scope }}")
+        text = yaml.safe_dump(build)
+        for required in ("SECURE_IMAGE_BUILD_READY", "IMAGE_BUILD_CLIENT_ID", "image_builder_targets",
+                         "az image builder run", "az image builder show",
+                         "BUILD_TIMEOUT_MINUTES"):
+            self.assertIn(required, text)
+        self.assertRegex(source, r"az sig image-version\s+list")
+        self.assertNotIn("Fail closed until an approved image build implementation", text)
+        self.assertTrue(all(image["image_builder"]["enabled"] is False
+                            for image in load_config(
+                                ROOT / "scopes/test/services/shared-images/definitions/win11-avd.yaml"
+                            )["compute_gallery"]["images"].values()))
+
+    def test_aib_identity_stage_selects_only_enabled_regional_identities(self):
+        from unittest.mock import patch
+        config = {"global": {"environment": "test", "location": "westeurope"},
+                  "tenant": {"naming_standards": {"region_short_codes": {"westeurope": "we", "northeurope": "ne"}}},
+                  "compute_gallery": {"location": "westeurope", "images": {
+                      "first": {"image_builder": {"enabled": True}},
+                      "dormant": {"image_builder": {"enabled": False}}}},
+                  "image_definitions": {"second": {"image_builder": {"enabled": True, "location": "northeurope"}}}}
+        with patch("resolve_deploy_targets.load_scope", return_value=config):
+            self.assertEqual(resolve(ROOT, "test", "services", "westeurope", "aib-identities"),
+                             ['-target=azurerm_user_assigned_identity.image_builder["first"]'])
+            self.assertEqual(len(resolve(ROOT, "test", "services", "all", "aib-identities")), 2)
+
     def test_shared_image_targets_follow_yaml_instances_and_enablement(self):
         config = load_config(ROOT / "tests/fixtures/platform-managed-gallery.yaml")
         image = config["image_definitions"]["office-worker"]

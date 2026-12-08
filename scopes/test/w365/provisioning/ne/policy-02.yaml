@@ -1,19 +1,27 @@
+# ==============================================================================
+# === TEST - WINDOWS 365 NE PRIVILEGED POLICY (STACK: w365)                  ===
+# === Purpose: Defines the optional privileged provisioning policy.          ===
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# --- 1. Privileged Provisioning Policy                                      ---
+# ------------------------------------------------------------------------------
 w365:
   provisioning_policies:
     northeurope:
       policy-privileged:
-        external_network_connection_id: null
-        assignment_group_ids: []
-        autopatch_enabled: false
-        compute_tier: 4 vCPU / 16 GB / 128 GB
-        display_name: Test northeurope Privileged Cloud PC
-        enabled: false
-        exclusion_group_ids: []
-        image_id: __TEST_PRIVILEGED_CLOUD_PC_IMAGE_ID__
-        image_published_at: null
-        image_type: custom
-        join_type: entra_id
-        license_group_id: __TEST_W365_PRIVILEGED_LICENSE_GROUP_ID__
-        local_admin_enabled: true
-        persona: privileged
-        sso_enabled: true
+        external_network_connection_id: null # External network connection id | Options: null or approved value
+        assignment_group_ids: [] # Assignment group ids | Options: empty list or approved values
+        autopatch_enabled: false # Autopatch enabled | Options: false, true
+        compute_tier: 4 vCPU / 16 GB / 128 GB # Compute tier | Options: 4 vCPU / 16 GB / 128 GB
+        display_name: Test northeurope Privileged Cloud PC # Display name | Options: Test northeurope Privileged Cloud PC
+        enabled: false # Enabled | Options: false, true
+        exclusion_group_ids: [] # Exclusion group ids | Options: empty list or approved values
+        image_id: __TEST_PRIVILEGED_CLOUD_PC_IMAGE_ID__ # Image id | Options: scope-specific approved identifier
+        image_published_at: null # Image published at | Options: null or approved value
+        image_type: custom # Image type | Options: custom
+        join_type: entra_id # Join type | Options: entra_id
+        license_group_id: __TEST_W365_PRIVILEGED_LICENSE_GROUP_ID__ # License group id | Options: scope-specific approved identifier
+        local_admin_enabled: true # Local admin enabled | Options: false, true
+        persona: privileged # Persona | Options: privileged
+        sso_enabled: true # Sso enabled | Options: false, true

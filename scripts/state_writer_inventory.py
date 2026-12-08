@@ -136,16 +136,24 @@ def writer_paths(root):
             writer = python_writer(ast.parse(source, filename=entry))
         elif path.suffix in {".yaml", ".yml"}:
             document = yaml.safe_load(source)
-            if entry == ".github/workflows/runner-admin.yml":
-                job = document.get("jobs", {}).get("administer", {})
+            readonly_services = {
+                ".github/workflows/runner-admin.yml": ("administer", "$RUNNER_SCOPE"),
+                ".github/workflows/image-build.yml": ("build", "$SCOPE"),
+            }
+            if entry in readonly_services:
+                job_name, scope = readonly_services[entry]
+                job = document.get("jobs", {}).get(job_name, {})
                 concurrency = job.get("concurrency", {})
-                init = 'terraform -chdir=stacks/services init -input=false -reconfigure -backend-config="$PWD/scopes/$RUNNER_SCOPE.backend.hcl" -backend-config="key=$state_key"'
+                init = f'terraform -chdir=stacks/services init -input=false -reconfigure -backend-config="$PWD/scopes/{scope}.backend.hcl" -backend-config="key=$state_key"'
+                coordinated = (
+                    concurrency.get("group") == "state-writers-${{ inputs.scope }}"
+                    and concurrency.get("cancel-in-progress") is False
+                    and concurrency.get("queue") == "${{ needs.resolve-queue.outputs.queue }}"
+                    and "github.ref_protected" in job.get("if", "")
+                )
                 for step in job.get("steps", []):
                     script = step.get("run", "")
-                    if (init in script and concurrency.get("group") == "state-writers-${{ inputs.scope }}"
-                            and concurrency.get("cancel-in-progress") is False
-                            and concurrency.get("queue") == "${{ needs.resolve-queue.outputs.queue }}"
-                            and "github.ref_protected" in job.get("if", "")):
+                    if coordinated and init in script:
                         step["run"] = script.replace(init, "", 1)
             writer = any(shell_writer(script) for script in yaml_scripts(document))
         else:
