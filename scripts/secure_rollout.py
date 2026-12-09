@@ -3,7 +3,6 @@
 import argparse
 import base64
 from datetime import datetime, timedelta, timezone
-from hashlib import file_digest
 from io import BytesIO
 import json
 import os
@@ -11,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 from zipfile import BadZipFile, ZipFile
@@ -34,11 +34,6 @@ def command(arguments, *, allowed=(0,), env=None, data=None, cwd=None):
     return result
 
 
-def hash_file(path):
-    with path.open("rb") as stream:
-        return file_digest(stream, "sha256").hexdigest()
-
-
 def require_aib_identity_plan(model, targets):
     """Permit only identity creation in the staged Image Builder plan."""
     allowed = {target.removeprefix("-target=") for target in targets}
@@ -54,10 +49,6 @@ def require_aib_identity_plan(model, targets):
                 or actions != ["create"] or resource.get("previous_address") or resource.get("deposed")
                 or resource["change"].get("importing")):
             raise ValueError("Image Builder identity stage permits only new identities")
-
-
-def gh(*args):
-    return command(["gh", *args]).stdout
 
 
 def validate_claims(claims, fields, role, expected_subject):
@@ -165,7 +156,7 @@ def context(scope, stack, region, component):
         job_workflow_sha=sha, commit_sha=sha, scope=scope, stack=stack,
         environment=workflow_environment(scope, "plan"), backend=backend,
         terraform_version=TERRAFORM_VERSION, providers=providers, region=region, component=component,
-        lockfile_sha256=hash_file(lockfile), config_sha256=digest(config),
+        lockfile_sha256=digest(lockfile.read_bytes()), config_sha256=digest(config),
         runner_platform=details["platform"], runner_image=runner_image,
     )
     return fields, scope_json, targets
@@ -248,6 +239,24 @@ def initialize(fields):
         raise ValueError("Provider selection differs from the lockfile")
 
 
+def protect_plan(path, mode):
+    key = os.environ.pop("PLAN_KEY", "")
+    if len(key) < 32 or "\n" in key or "\r" in key:
+        raise ValueError("Configure a protected, single-line plan encryption key with at least 32 characters")
+    source = path if mode == "encrypt" else path.with_suffix(path.suffix + ".gpg")
+    output = source.with_name(source.name + ".gpg") if mode == "encrypt" else path
+    with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as temporary:
+        temporary_path = Path(temporary.name)
+    try:
+        operation = ["--symmetric", "--cipher-algo", "AES256"] if mode == "encrypt" else ["--decrypt"]
+        command(["gpg", "--batch", "--yes", "--no-symkey-cache", "--pinentry-mode", "loopback",
+                 "--passphrase-fd", "0", *operation, "--output", str(temporary_path), str(source)],
+                data=(key + "\n").encode())
+        os.replace(temporary_path, output)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+
+
 def bundle(plan, manifest, directory):
     encrypted = directory / "payload.zip"
     with ZipFile(encrypted, "w") as archive:
@@ -256,12 +265,13 @@ def bundle(plan, manifest, directory):
         metadata = (directory / "terraform-data" / "terraform.tfstate").read_bytes()
         verify_backend_metadata(metadata, manifest["backend"])
         archive.writestr("backend.json", metadata)
-    command(["bash", str(ROOT / "scripts/protect-saved-plan.sh"), "encrypt", str(encrypted)])
+    protect_plan(encrypted, "encrypt")
     encrypted.unlink()
     plan.unlink()
 
 
-def download(fields, artifact_id, directory, *, fetch=gh):
+def download(fields, artifact_id, directory, *, fetch=None):
+    fetch = fetch or (lambda *args: command(["gh", *args]).stdout)
     if not re.fullmatch(r"[1-9][0-9]*", artifact_id):
         raise ValueError("Invalid artifact ID")
     repository = fields["repository"]
@@ -305,7 +315,7 @@ def download(fields, artifact_id, directory, *, fetch=gh):
         "buildConfigDigest": fields["workflow_sha"],
         "buildSignerURI": f'https://github.com/{fields["job_workflow_ref"]}',
     }
-    encrypted_digest = hash_file(encrypted)
+    encrypted_digest = digest(encrypted.read_bytes())
 
     def verified(item):
         result = item["verificationResult"]
@@ -369,7 +379,7 @@ def main():
             raise ValueError("Unexpected workflow role for this operation")
         if args.mode in {"verify", "apply"}:
             download(fields, args.artifact_id, directory)
-            command(["bash", str(ROOT / "scripts/protect-saved-plan.sh"), "decrypt", str(directory / "payload.zip")])
+            protect_plan(directory / "payload.zip", "decrypt")
             manifest = verify_payload(fields, directory)
             require_apply_controls(manifest, os.environ.get("STATE_INTEGRITY_APPROVALS", ""),
                                    os.environ.get("EXPECTED_ROLE_CLIENT_ID", ""))
@@ -446,7 +456,7 @@ def main():
                 output.write("### Terraform resource changes\n\n```json\n" + summary + "\n```\n")
         now = datetime.now(timezone.utc)
         manifest = dict(
-            fields, **before, schema_version=1, plan_sha256=hash_file(plan),
+            fields, **before, schema_version=1, plan_sha256=digest(plan.read_bytes()),
             created_at=now.isoformat().replace("+00:00", "Z"),
             expires_at=(now + timedelta(hours=2)).isoformat().replace("+00:00", "Z"),
         )

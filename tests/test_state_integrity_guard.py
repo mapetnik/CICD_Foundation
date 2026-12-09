@@ -125,7 +125,8 @@ class StateIntegrityGuardTest(unittest.TestCase):
 
             argv = ["secure_rollout", mode, "test", STACK, "all", "all", folder, "--artifact-id", "1"]
             with patch.dict(os.environ, env, clear=True), patch.object(sys, "argv", argv), patch.multiple(
-                secure_rollout, download=lambda *_: None, verify_payload=verified, command=command,
+                secure_rollout, download=lambda *_: None, protect_plan=lambda *_: None,
+                verify_payload=verified, command=command,
                 context=lambda *_: ({"backend": BACKEND, "stack": STACK, "providers": {}}, {}, []),
                 require_identity=lambda *_: self.stages.append("azure-account"),
                 snapshot=state, check_terraform=lambda *_: None,

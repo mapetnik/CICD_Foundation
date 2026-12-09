@@ -365,6 +365,8 @@ class SecureRolloutTest(unittest.TestCase):
         ]), patch.dict(os.environ, {"SECURE_ROLE": "apply"}), patch.object(
             secure_rollout, "context", return_value=(fields, {}, []),
         ), patch.object(secure_rollout, "download"), patch.object(
+            secure_rollout, "protect_plan"
+        ), patch.object(
             secure_rollout, "command",
         ), patch.object(secure_rollout, "verify_payload", return_value=self.manifest), patch.object(secure_rollout, "require_apply_controls"), patch.object(
             secure_rollout, "require_identity",
@@ -382,6 +384,8 @@ class SecureRolloutTest(unittest.TestCase):
         ]), patch.dict(os.environ, {"SECURE_ROLE": "apply"}), patch.object(
             secure_rollout, "context", return_value=(fields, {}, []),
         ), patch.object(secure_rollout, "download"), patch.object(
+            secure_rollout, "protect_plan"
+        ), patch.object(
             secure_rollout, "command",
         ), patch.object(secure_rollout, "verify_payload", return_value=self.manifest), patch.object(secure_rollout, "require_apply_controls"), patch.object(
             secure_rollout, "require_identity",
@@ -400,6 +404,8 @@ class SecureRolloutTest(unittest.TestCase):
         ]), patch.dict(os.environ, {"SECURE_ROLE": "apply"}), patch.object(
             secure_rollout, "context", return_value=(fields, {}, []),
         ), patch.object(secure_rollout, "download"), patch.object(
+            secure_rollout, "protect_plan"
+        ), patch.object(
             secure_rollout, "command",
         ), patch.object(secure_rollout, "verify_payload", return_value=self.manifest), patch.object(secure_rollout, "require_apply_controls"), patch.object(
             secure_rollout, "require_identity",

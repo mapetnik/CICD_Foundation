@@ -39,21 +39,28 @@ principal. An unconfirmed mapping remains UNKNOWN.
 
 ## Offline preflight and schema validation
 
-Run collector preflight from authoritative local scope values and
-approved local settings. An explicit JSON mapping is optional. Stop
-unless it exits 0. The preflight is offline and checks the
-fixed operation catalog without authenticating or preparing a credential.
-[Collector configuration fields and resolution report](phase-2b-collector-bootstrap.md)
+Run collector preflight from authoritative local scope values and approved
+local settings. An explicit JSON mapping is optional. Stop unless it exits 0.
+The preflight is offline and checks the fixed operation catalog without
+authenticating or preparing a credential.
 
 ```powershell
 python scripts/azure_collector_preflight.py
 if ($LASTEXITCODE -ne 0) { throw 'Collector inputs were not verified offline' }
 ```
 
+The explicit candidate configuration, when used, contains only
+`collection_id`, `collector` tenant/object IDs, `management_root_group_id`,
+`subscriptions`, `identities`, `export_directory`, and exactly one of
+`values_directory` or absolute `values_files`. Identity mappings use the
+canonical binding role names and are validated against the corresponding
+scope values. Missing optional Runner, Recovery or Unlock mappings remain
+unresolved; mandatory PLAN, APPLY and collector mappings do not.
+
 From repository root, before any approved Azure session, check the baseline:
 
 ```powershell
-$baseline = Get-Content -Raw security/evidence/state-permission-matrix.json | ConvertFrom-Json
+$baseline = Get-Content -Raw docs/evidence/security/state-permission-matrix.json | ConvertFrom-Json
 python scripts/state_security_evidence.py --check --at $baseline.assessed_at
 ```
 
@@ -91,7 +98,7 @@ this local command to print the permission table. These are capabilities
 to confirm on the approved collector, not new role assignments.
 
 ```powershell
-$catalog = Get-Content -Raw security/evidence/azure-collection-manifest.json | ConvertFrom-Json
+$catalog = Get-Content -Raw docs/evidence/security/azure-collection-manifest.json | ConvertFrom-Json
 $catalog.operations | Select-Object id, plane, required_read_permission | Format-Table -AutoSize
 ```
 
@@ -126,155 +133,21 @@ its own access token during those calls. No token is requested explicitly,
 printed or retained by this helper. The approval variables below are
 operator-provided records, not substitutes for authorization.
 
-Use `scripts/azure_collection_helper.ps1` as the executable helper below;
-the inline definition is retained as its reviewed reference. Use a new ACL-restricted, encrypted evidence directory outside the
-repository. The directory must already exist. Raw CLI JSON per page is
-protected and separate from redacted validator input. Each stdout export
-is stored as UTF-8 text and hashed before indexing. The evidence index
-must itself be protected. Do not enable CLI debug, command tracing or
-session transcripts.
+Use `scripts/azure_collection_helper.ps1` as the sole executable helper. Use a
+new ACL-restricted, encrypted evidence directory outside the repository. The
+directory must already exist. Raw CLI JSON per page is protected and separate
+from redacted validator input. The helper stores, hashes and indexes every
+response. Do not enable CLI debug, command tracing or session transcripts.
 
 ```powershell
-$catalog = Get-Content -Raw security/evidence/azure-collection-manifest.json | ConvertFrom-Json
 if (-not $ApprovedCollectionId -or -not (Test-Path -LiteralPath $ProtectedEvidenceDirectory -PathType Container)) {
     throw 'Approved collection record and existing protected directory are required'
 }
-$utf8 = New-Object System.Text.UTF8Encoding($false)
-
-function Save-ApprovedMetadata {
-    param(
-        [Parameter(Mandatory)][string]$OperationId,
-        [Parameter(Mandatory)][string]$TargetId,
-        [Parameter(Mandatory)][string]$SubjectId,
-        [Parameter(Mandatory)][string]$AzureScope,
-        [Parameter(Mandatory)][hashtable]$Parameters,
-        [switch]$SeparateLiveReadOnlyApproval
-    )
-    $ErrorActionPreference = 'Stop'
-    $guidPattern = '[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
-    $resourceName = '[A-Za-z0-9_.()-]+'
-    $subscriptionPath = "/subscriptions/$guidPattern"
-    $groupPath = "$subscriptionPath/resourceGroups/$resourceName"
-    $accountPath = "$groupPath/providers/Microsoft[.]Storage/storageAccounts/[a-z0-9]{3,24}"
-    $servicePath = "$accountPath/blobServices/default"
-    $containerPath = "$servicePath/containers/[a-z0-9][a-z0-9-]{1,61}[a-z0-9]"
-    $managementPath = "/providers/Microsoft[.]Management/managementGroups/$resourceName"
-    $scopePath = "(?:$containerPath|$servicePath|$accountPath|$groupPath|$subscriptionPath|$managementPath)"
-    $patterns = @{
-        subscription_scope = "^$subscriptionPath$"
-        resource_group_scope = "^$groupPath$"
-        account_scope = "^$accountPath$"
-        container_scope = "^$containerPath$"
-        tenant_root_group_scope = "^$managementPath$"
-        authorization_scope = "^(?:/|$scopePath)$"
-        role_definition_id = "^(?:$scopePath)?/providers/Microsoft[.]Authorization/roleDefinitions/$guidPattern$"
-        private_endpoint_id = "^$groupPath/providers/Microsoft[.]Network/privateEndpoints/$resourceName$"
-        private_dns_zone_id = "^$groupPath/providers/Microsoft[.]Network/privateDnsZones/$resourceName$"
-        subscriptionId = "^$guidPattern$"
-        storage_account_name = '^[a-z0-9]{3,24}$'
-        client_id = "^$guidPattern$"
-        application_object_id = "^$guidPattern$"
-        principal_id = "^$guidPattern$"
-        group_id = "^$guidPattern$"
-    }
-    $definition = @($catalog.operations | Where-Object { $_.id -ceq $OperationId })
-    if ($definition.Count -eq 1 -and $definition[0].requires_separate_live_approval -and -not $SeparateLiveReadOnlyApproval) {
-        throw 'Separate live read-only approval is required'
-    }
-    if ($definition.Count -ne 1 -or $definition[0].method -cne 'GET' -or
-        @($catalog.targets | Where-Object { $_.id -ceq $TargetId }).Count -ne 1) {
-        throw 'Unknown operation or target'
-    }
-    if ($ApprovedCollectionId -notmatch '^[A-Za-z0-9_.-]{1,64}$' -or
-        $SubjectId -notmatch '^[A-Za-z0-9_./()-]{1,512}$' -or
-        $AzureScope -notmatch '^/[A-Za-z0-9_./()-]{0,511}$') {
-        throw 'Unrecognized evidence identifiers'
-    }
-    $template = $definition[0].uri_template
-    foreach ($name in $Parameters.Keys) {
-        $value = [string]$Parameters[$name]
-        if (-not $patterns.ContainsKey($name) -or $value.Length -gt 512 -or
-            $value -notmatch $patterns[$name] -or $value -match '(?:^|/)[.]{1,2}(?:/|$)') {
-            throw 'Unrecognized request parameter'
-        }
-        if (-not $template.Contains('{' + $name + '}')) { throw 'Unexpected request parameter' }
-        if ($name -eq 'subscriptionId') {
-            $sha = [Security.Cryptography.SHA256]::Create()
-            try { $digest = ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($value.ToLowerInvariant())))).Replace('-', '').ToLowerInvariant() }
-            finally { $sha.Dispose() }
-            if ($digest -notin @($definition[0].subscription_sha256.psobject.Properties.Value)) { throw 'Subscription is outside the manifest allowlist' }
-        }
-        if ($name -eq 'authorization_scope' -and $value -eq '/') { $value = '' }
-        $template = $template.Replace(('{' + $name + '}'), $value)
-    }
-    if ($template -match '[{}]') { throw 'Unresolved request scope' }
-    $first = [uri]$template
-    if ($first.AbsolutePath -match '(?i)(^|/)(listKeys|listAccountSas|listServiceSas|generateUserDelegationKey|blobs|credentials)(/|$)') {
-        throw 'Prohibited endpoint'
-    }
-    $uri = $first
-    $seen = New-Object 'System.Collections.Generic.HashSet[string]'
-    $page = 0
-    while ($uri) {
-        $page++
-        if ($uri.Scheme -cne 'https' -or -not $uri.IsDefaultPort -or $uri.UserInfo -or $uri.Fragment -or
-            $uri.Host -cne $first.Host -or $uri.Host -notin $catalog.allowed_hosts -or
-            $uri.AbsolutePath -cne $first.AbsolutePath -or -not $seen.Add($uri.AbsoluteUri)) {
-            throw 'Rejected unsafe continuation. Record partial visibility as UNKNOWN'
-        }
-        $collected = [datetime]::UtcNow.ToString('o')
-        try {
-            $ErrorActionPreference = 'Continue'
-            $stdout = & az rest --method get --uri $uri.AbsoluteUri --output json --only-show-errors 2>$null
-            $result = $LASTEXITCODE
-        } finally {
-            $ErrorActionPreference = 'Stop'
-        }
-        $entry = @{
-            target_id = $TargetId
-            subject_id = $SubjectId
-            azure_scope = $AzureScope
-            source_operation = $OperationId
-            collected_at = $collected
-            status = 'UNKNOWN'
-            provenance = @{
-                collection_id = $ApprovedCollectionId
-                page = $page
-                raw_file = $null
-                sha256 = $null
-                reason = 'REQUEST_FAILED'
-            }
-        }
-        $response = $null
-        if ($result -eq 0) {
-            $raw = $stdout -join "`n"
-            try {
-                $response = $raw | ConvertFrom-Json -ErrorAction Stop
-                if ($null -eq $response) { throw 'Empty JSON' }
-            } catch {
-                $entry.provenance.reason = 'INVALID_RESPONSE'
-            }
-            if ($null -ne $response) {
-                $name = '{0}-{1}-{2}.json' -f $OperationId, $page, ([guid]::NewGuid().ToString('N'))
-                $destination = Join-Path $ProtectedEvidenceDirectory $name
-                [IO.File]::WriteAllText($destination, $raw, $utf8)
-                $entry.provenance.raw_file = $name
-                $entry.provenance.sha256 = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
-                $entry.provenance.reason = $null
-                $entry.status = 'COLLECTED'
-            }
-        }
-        $entry | ConvertTo-Json -Depth 6 -Compress |
-            Add-Content -LiteralPath (Join-Path $ProtectedEvidenceDirectory 'evidence-index.jsonl') -Encoding ascii
-        if ($entry.status -ne 'COLLECTED') { break }
-        $continuation = $response.nextLink
-        if (-not $continuation) { $continuation = $response.'@odata.nextLink' }
-        if ($continuation) {
-            $uri = [uri]$continuation
-        } else {
-            $uri = $null
-        }
-    }
+$ReadOnlyGet = {
+    param([uri]$Uri)
+    & az rest --method get --uri $Uri.AbsoluteUri --output json --only-show-errors
+    if ($LASTEXITCODE -ne 0) { throw 'Approved metadata GET failed' }
+}
 }
 ```
 
@@ -338,20 +211,26 @@ directory-wide GETs with an empty Parameters table and the already
 approved target's ARM scope as evidence context.
 
 ```powershell
-Save-ApprovedMetadata -OperationId subscription -TargetId $target -SubjectId $subscription -AzureScope $subscription -Parameters @{subscription_scope=$subscription}
-Save-ApprovedMetadata -OperationId resource_group -TargetId $target -SubjectId $resourceGroup -AzureScope $resourceGroup -Parameters @{resource_group_scope=$resourceGroup}
-Save-ApprovedMetadata -OperationId management_ancestry -TargetId $target -SubjectId $subscription -AzureScope $subscription -Parameters @{tenant_root_group_scope=$approvedTenantRootGroup}
-Save-ApprovedMetadata -OperationId storage_account -TargetId $target -SubjectId $account -AzureScope $account -Parameters @{account_scope=$account}
-Save-ApprovedMetadata -OperationId blob_service -TargetId $target -SubjectId "$account/blobServices/default" -AzureScope $account -Parameters @{account_scope=$account}
-Save-ApprovedMetadata -OperationId container -TargetId $target -SubjectId $container -AzureScope $container -Parameters @{container_scope=$container}
+$common = @{
+    CatalogPath = 'docs/evidence/security/azure-collection-manifest.json'
+    ProtectedEvidenceDirectory = $ProtectedEvidenceDirectory
+    ApprovedCollectionId = $ApprovedCollectionId
+    Request = $ReadOnlyGet
+}
+& scripts/azure_collection_helper.ps1 @common -OperationId subscription -TargetId $target -SubjectId $subscription -AzureScope $subscription -Parameters @{subscription_scope=$subscription}
+& scripts/azure_collection_helper.ps1 @common -OperationId resource_group -TargetId $target -SubjectId $resourceGroup -AzureScope $resourceGroup -Parameters @{resource_group_scope=$resourceGroup}
+& scripts/azure_collection_helper.ps1 @common -OperationId management_ancestry -TargetId $target -SubjectId $subscription -AzureScope $subscription -Parameters @{tenant_root_group_scope=$approvedTenantRootGroup}
+& scripts/azure_collection_helper.ps1 @common -OperationId storage_account -TargetId $target -SubjectId $account -AzureScope $account -Parameters @{account_scope=$account}
+& scripts/azure_collection_helper.ps1 @common -OperationId blob_service -TargetId $target -SubjectId "$account/blobServices/default" -AzureScope $account -Parameters @{account_scope=$account}
+& scripts/azure_collection_helper.ps1 @common -OperationId container -TargetId $target -SubjectId $container -AzureScope $container -Parameters @{container_scope=$container}
 foreach ($scope in $reviewedAuthorizationScopes) {
     foreach ($operation in 'role_assignments','deny_assignments','arm_active_pim','arm_eligible_pim') {
-        Save-ApprovedMetadata -OperationId $operation -TargetId $target -SubjectId $scope -AzureScope $scope -Parameters @{authorization_scope=$scope}
+        & scripts/azure_collection_helper.ps1 @common -OperationId $operation -TargetId $target -SubjectId $scope -AzureScope $scope -Parameters @{authorization_scope=$scope} -SeparateLiveReadOnlyApproval
     }
 }
-Save-ApprovedMetadata -OperationId role_definition -TargetId $target -SubjectId $roleDefinitionId -AzureScope $container -Parameters @{role_definition_id=$roleDefinitionId}
-Save-ApprovedMetadata -OperationId service_principal_by_client -TargetId $target -SubjectId $approvedClientId -AzureScope $container -Parameters @{client_id=$approvedClientId}
-Save-ApprovedMetadata -OperationId group_members -TargetId $target -SubjectId $groupObjectId -AzureScope $container -Parameters @{group_id=$groupObjectId}
+& scripts/azure_collection_helper.ps1 @common -OperationId role_definition -TargetId $target -SubjectId $roleDefinitionId -AzureScope $container -Parameters @{role_definition_id=$roleDefinitionId}
+& scripts/azure_collection_helper.ps1 @common -OperationId service_principal_by_client -TargetId $target -SubjectId $approvedClientId -AzureScope $container -Parameters @{client_id=$approvedClientId}
+& scripts/azure_collection_helper.ps1 @common -OperationId group_members -TargetId $target -SubjectId $groupObjectId -AzureScope $container -Parameters @{group_id=$groupObjectId}
 ```
 
 [ARM inherited role queries](https://learn.microsoft.com/en-us/rest/api/authorization/roleassignments/listforscope)
