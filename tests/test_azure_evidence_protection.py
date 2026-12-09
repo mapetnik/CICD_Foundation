@@ -1,4 +1,6 @@
 from pathlib import Path
+import os
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
@@ -9,11 +11,13 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "azure_evidence_prote
 
 class EvidenceProtectionTests(unittest.TestCase):
     def invoke(self, path, create=False):
-        command = ["powershell", "-NoProfile", "-NonInteractive", "-File", str(SCRIPT), "-Path", str(path)]
+        powershell = shutil.which("powershell") or shutil.which("pwsh")
+        command = [powershell, "-NoProfile", "-NonInteractive", "-File", str(SCRIPT), "-Path", str(path)]
         if create:
             command.append("-Create")
         return subprocess.run(command, capture_output=True, text=True, check=False)
 
+    @unittest.skipUnless(os.name == "nt", "Windows EFS and ACL behavior is Windows-specific")
     def test_efs_and_restrictive_acl(self):
         with TemporaryDirectory() as parent:
             directory = Path(parent) / "evidence"

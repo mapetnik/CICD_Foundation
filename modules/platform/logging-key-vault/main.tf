@@ -34,5 +34,10 @@ resource "azurerm_key_vault" "shared" {
   soft_delete_retention_days = 90
   purge_protection_enabled   = true
 
+  network_acls {
+    bypass         = "AzureServices"
+    default_action = "Deny"
+  }
+
   tags = var.tags
 }

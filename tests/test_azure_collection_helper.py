@@ -4,6 +4,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 import os
+import shutil
 import sys
 
 
@@ -11,6 +12,18 @@ ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / "scripts" / "azure_collection_helper.ps1"
 MANIFEST = ROOT / "docs" / "evidence" / "security" / "azure-collection-manifest.json"
 PROD = "642fc136-9247-4936-b32f-897197eeb1a7"
+POWERSHELL = shutil.which("powershell") or shutil.which("pwsh")
+
+
+def python_launcher(directory, driver):
+    if os.name == "nt":
+        path = directory / "python.cmd"
+        path.write_text(f'@"{sys.executable}" "{driver}" %*\n', encoding="utf-8")
+    else:
+        path = directory / "python-fixture"
+        path.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{driver}" "$@"\n', encoding="utf-8")
+        path.chmod(0o700)
+    return path
 
 
 class AzureCollectionHelperTests(unittest.TestCase):
@@ -19,7 +32,7 @@ class AzureCollectionHelperTests(unittest.TestCase):
             fixture = Path(raw) / "approval.ps1"
             account_id = f"/subscriptions/{PROD}/resourceGroups/fixture-rg/providers/Microsoft.Storage/storageAccounts/prodaccount0"
             fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{HELPER}' -CatalogPath '{MANIFEST}' -ProtectedEvidenceDirectory '{raw}' -ApprovedCollectionId LOCAL -OperationId storage_account_blob_containers -TargetId prod/network -SubjectId '{account_id}' -AzureScope '{account_id}' -Parameters @{{subscriptionId='{PROD}';account_scope='{account_id}'}}", encoding="utf-8")
-            result = subprocess.run(["powershell", "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, check=False)
+            result = subprocess.run([POWERSHELL, "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, check=False)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("approval", result.stderr)
 
@@ -44,8 +57,7 @@ class AzureCollectionHelperTests(unittest.TestCase):
                 page = discovery.evidence(discovery.OPERATION, {"subscription_id": subscription, "accounts": accounts}, 1)
                 hashes[scope] = page["sha256"]
                 (folder / f"LOCAL-{subscription}-1.json").write_text(json.dumps(page), encoding="utf-8")
-            wrapper = folder / "python.cmd"
-            wrapper.write_text(f'@"{sys.executable}" "{ROOT / "tests" / "azure_discovery_fixture_driver.py"}" %*\n', encoding="utf-8")
+            wrapper = python_launcher(folder, ROOT / "tests" / "azure_discovery_fixture_driver.py")
             fixture = folder / "invoke.ps1"
             for account in all_accounts:
                 account_id = account["resource_id"]
@@ -53,7 +65,7 @@ class AzureCollectionHelperTests(unittest.TestCase):
                 scope = "test" if subscription == test else "prod"
                 fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{HELPER}' -CatalogPath '{MANIFEST}' -ProtectedEvidenceDirectory '{folder}' -ApprovedCollectionId LOCAL -OperationId storage_account_blob_containers -TargetId {scope}/network -SubjectId '{account_id}' -AzureScope '{account_id}' -Parameters @{{subscriptionId='{subscription}';account_scope='{account_id}'}} -Operation35Approval -PythonInterpreter '{wrapper}'", encoding="utf-8")
                 env = dict(os.environ, PHASE2B_TEST_SCENARIO="container", PHASE2B_TEST_SUBSCRIPTION=subscription, PHASE2B_TEST_INVENTORY_HASHES=json.dumps(hashes))
-                result = subprocess.run(["powershell", "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, env=env, check=False)
+                result = subprocess.run([POWERSHELL, "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, env=env, check=False)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 exported = json.loads((folder / f"LOCAL-containers-{account['account_name']}-1.json").read_text())
                 self.assertEqual(exported["account_id"], account_id)
@@ -70,13 +82,12 @@ class AzureCollectionHelperTests(unittest.TestCase):
                 (folder / "discovery-collector-config.json").write_text(json.dumps(config), encoding="utf-8")
                 if scenario == "collision":
                     (folder / f"LOCAL-{PROD}-1.json").write_text("preserved", encoding="utf-8")
-                wrapper = folder / "python.cmd"
                 driver = ROOT / "tests" / "azure_discovery_fixture_driver.py"
-                wrapper.write_text(f'@"{sys.executable}" "{driver}" %*\n', encoding="utf-8")
+                wrapper = python_launcher(folder, driver)
                 fixture = folder / "invoke.ps1"
                 fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{HELPER}' -CatalogPath '{MANIFEST}' -ProtectedEvidenceDirectory '{folder}' -ApprovedCollectionId LOCAL -OperationId subscription_storage_accounts -TargetId prod/network -SubjectId /subscriptions/{PROD} -AzureScope /subscriptions/{PROD} -Parameters @{{subscriptionId='{PROD}'}} -SeparateLiveReadOnlyApproval -PythonInterpreter '{wrapper}'", encoding="utf-8")
                 env = dict(os.environ, PHASE2B_TEST_SCENARIO=scenario, PHASE2B_TEST_SUBSCRIPTION=PROD)
-                result = subprocess.run(["powershell", "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, env=env, check=False)
+                result = subprocess.run([POWERSHELL, "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, env=env, check=False)
                 pages = list(folder.glob("LOCAL-*.json"))
                 if scenario == "success":
                     self.assertEqual(result.returncode, 0, result.stderr)
@@ -94,14 +105,14 @@ class AzureCollectionHelperTests(unittest.TestCase):
         with TemporaryDirectory() as raw:
             fixture = Path(raw) / "scope.ps1"
             fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{HELPER}' -CatalogPath '{MANIFEST}' -ProtectedEvidenceDirectory '{raw}' -ApprovedCollectionId LOCAL -OperationId subscription_storage_accounts -TargetId prod/network -SubjectId /subscriptions/{PROD} -AzureScope /subscriptions/00000000-0000-0000-0000-000000000000 -Parameters @{{subscriptionId='{PROD}'}} -SeparateLiveReadOnlyApproval", encoding="utf-8")
-            result = subprocess.run(["powershell", "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, check=False)
+            result = subprocess.run([POWERSHELL, "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, check=False)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("scope or target", result.stderr)
     def run_helper(self, directory, subscription=PROD):
         fixture = directory / "fixture.ps1"
         payload = json.dumps({"value": [{"id": f"/subscriptions/{PROD}/resourceGroups/rg-live/providers/Microsoft.Storage/storageAccounts/liveaccount", "name": "liveaccount", "type": "Microsoft.Storage/storageAccounts", "location": "westeurope"}]})
         fixture.write_text(f"& '{HELPER}' -CatalogPath '{MANIFEST}' -ProtectedEvidenceDirectory '{directory}' -ApprovedCollectionId LOCAL -OperationId subscription_storage_accounts -TargetId prod/network -SubjectId /subscriptions/{subscription} -AzureScope /subscriptions/{subscription} -Parameters @{{subscriptionId='{subscription}'}} -SeparateLiveReadOnlyApproval -Request {{ param($u) '{payload.replace("'", "''")}' }} | ConvertTo-Json -Compress", encoding="utf-8")
-        return subprocess.run(["powershell", "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, check=False)
+        return subprocess.run([POWERSHELL, "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, check=False)
 
     def test_offline_operation_34_exports_actual_metadata(self):
         with TemporaryDirectory() as raw:

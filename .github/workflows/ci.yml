@@ -155,15 +155,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run tfsec with pull request comments
-        if: github.event_name == 'pull_request'
-        uses: aquasecurity/tfsec-pr-commenter-action@v1.3.1
+      - name: Run Terraform security scan
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          tfsec_formats: default
-      - name: Run tfsec
-        if: github.event_name != 'pull_request'
-        uses: aquasecurity/tfsec-action@v1.0.3
+          scan-type: config
+          scan-ref: .
+          exit-code: "1"
+          hide-progress: true
 
   secret-scan:
     runs-on: ubuntu-latest

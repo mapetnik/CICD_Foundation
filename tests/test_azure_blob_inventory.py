@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 import subprocess
 import os
 import io
+import shutil
 from contextlib import redirect_stdout
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -17,6 +18,7 @@ from azure_storage_discovery import DiscoveryError, evidence
 
 TEST = "34fa6ea2-e323-4f68-b5d4-2114f4badc12"
 PROD = "642fc136-9247-4936-b32f-897197eeb1a7"
+POWERSHELL = shutil.which("powershell") or shutil.which("pwsh")
 
 
 def xml(names, marker=""):
@@ -37,11 +39,16 @@ class BlobInventoryTests(unittest.TestCase):
             directory = Path(folder).resolve()
             config = {"phase": "subscription_storage_discovery", "collection_id": "LOCAL", "collector": {"tenant_id": "0a1d4ffe-7385-494a-868f-2e2e048f3c57", "object_id": "5fa65b7e-be7c-4828-880d-5d7a58cd90d7"}, "subscriptions": {"test": TEST, "prod": PROD}, "export_directory": str(directory)}
             (directory / "discovery-collector-config.json").write_text(json.dumps(config))
-            wrapper = directory / "python.cmd"
-            wrapper.write_text(f'@"{sys.executable}" "{root / "tests" / "azure_blob_fixture_driver.py"}" %*\n')
+            if os.name == "nt":
+                wrapper = directory / "python.cmd"
+                wrapper.write_text(f'@"{sys.executable}" "{root / "tests" / "azure_blob_fixture_driver.py"}" %*\n')
+            else:
+                wrapper = directory / "python-fixture"
+                wrapper.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{root / "tests" / "azure_blob_fixture_driver.py"}" "$@"\n')
+                wrapper.chmod(0o700)
             fixture = directory / "invoke.ps1"
             fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{root / 'scripts' / 'azure_collection_helper.ps1'}' -CatalogPath '{root / 'docs' / 'evidence' / 'security' / 'azure-collection-manifest.json'}' -ProtectedEvidenceDirectory '{directory}' -ApprovedCollectionId LOCAL -OperationId storage_container_blob_inventory -TargetId prod/network -SubjectId inventory -AzureScope / -Parameters @{{}} -Operation36Approval -PythonInterpreter '{wrapper}'")
-            result = subprocess.run(["powershell", "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, env=os.environ.copy())
+            result = subprocess.run([POWERSHELL, "-NoProfile", "-File", str(fixture)], capture_output=True, text=True, env=os.environ.copy())
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(len(list(directory.glob("LOCAL-blob-inventory-*.json"))), 6)
             self.assertEqual(len(json.loads((directory / "LOCAL-blob-correlation.json").read_text())), 10)
@@ -73,7 +80,7 @@ class BlobInventoryTests(unittest.TestCase):
             helper = root / "scripts" / "azure_collection_helper.ps1"
             manifest = root / "docs" / "evidence" / "security" / "azure-collection-manifest.json"
             fixture.write_text(f"$ErrorActionPreference='Stop'\n& '{helper}' -CatalogPath '{manifest}' -ProtectedEvidenceDirectory '{folder}' -ApprovedCollectionId LOCAL -OperationId storage_container_blob_inventory -TargetId prod/network -SubjectId inventory -AzureScope / -Parameters @{{}}", encoding="utf-8")
-            result = subprocess.run(["powershell", "-NoProfile", "-File", str(fixture)], capture_output=True, text=True)
+            result = subprocess.run([POWERSHELL, "-NoProfile", "-File", str(fixture)], capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("approval", result.stderr)
 

@@ -1,0 +1,27 @@
+title = "CICD Foundation Gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Terraform test assertion on secureString parameter type"
+regexTarget = "match"
+regexes = [
+  '''adminPassword\.type == "secureString"''',
+]
+
+[[allowlists]]
+description = "Terraform test assertion on deterministic Key Vault name"
+regexTarget = "match"
+regexes = [
+  '''output\.stack_names\.key_vault == "kv-app12345-test-weu-001"''',
+]
+
+[[allowlists]]
+description = "Vendored PyJWT type annotations for private-key classes"
+condition = "AND"
+paths = ['''^\.local-python-deps/jwt/algorithms\.py$''']
+regexTarget = "line"
+regexes = [
+  '''(Ed25519PrivateKey, Ed448PrivateKey|key: Ed25519PrivateKey \| Ed448PrivateKey|private_key: Ed25519PrivateKey \| Ed448PrivateKey)''',
+]
