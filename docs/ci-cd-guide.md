@@ -65,6 +65,17 @@ organization transfer, Enterprise audit evidence, policy inheritance and
 organization-wide governance. The detailed evidence and current local
 limitations are recorded in the [Enterprise validation guide](github-enterprise-cloud-validation-guide.md#phase-4---private-github-free-baseline-validated-2026-12-08).
 
+Phase 5B on 2026-12-09 established a validated development baseline: the
+actual hosted CI run passed, all eight Terraform roots passed local
+`validate`/`test`, complete security scanning passed, and the initial
+TEST target is `westeurope.hub-1` on the Network root. The repository is
+not deployment-ready. The current TEST federated credentials use legacy
+subjects while GitHub requires immutable subjects, the deployment identities
+have no effective RBAC, and independent provisioner/backend-protection
+evidence and protected Environments remain outstanding. The exact read-only
+findings and Phase 7 boundary are recorded in
+[Phase 5B - GitHub Free development-baseline feasibility](github-enterprise-cloud-validation-guide.md#phase-5b---github-free-development-baseline-feasibility).
+
 The complete chronological integration and release procedure is defined in
 the [GitHub Enterprise Cloud integration and validation
 guide](github-enterprise-cloud-validation-guide.md). Every new implementation

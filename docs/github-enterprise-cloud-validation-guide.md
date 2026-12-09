@@ -90,6 +90,103 @@ and [Actions billing and runner use](https://docs.github.com/en/billing/concepts
   Entra FIC/RBAC, Blob read/lease/write behavior, runner registration/network,
   and Azure provider/resource authorization.
 
+## Phase 5B - GitHub Free development-baseline feasibility
+
+Validated on 2026-12-09 against commit
+`59d0fe064ef38d40386c34bc7ebdbc2a4a8dae8b`. This section records a
+development baseline only. It does not authorize a deployment and does not
+relax the protected PLAN/APPLY path.
+
+### Executed and verified
+
+- The real GitHub Actions CI run completed successfully:
+  <https://github.com/mapetnik/CICD_Foundation/actions/runs/48287705732>.
+  `tfsec`, `detect-changes`, `secret-scan`, `yaml-validation`,
+  `fmt-and-lint`, `domain-roots` and `ci-success` passed.
+  `validate-modules` was correctly skipped by the change matrix.
+- The full local Python suites passed with the functional Bash executable
+  selected explicitly: 106 `scripts/tests` tests and 201 repository tests
+  passed, with three expected skips.
+- Terraform 1.9.5 initialized, validated and tested all eight roots. The
+  57 stack-level tests passed, including the Services root.
+- Full Terraform security scanning with Trivy parsed all eight roots,
+  including the Services root and its valid `removed` blocks, with zero
+  findings. The full-history Gitleaks scan passed under Gitleaks 8.30.1.
+- TEST Network resolves only to `westeurope.hub-1` on `stacks/network`,
+  using `greenfield/test/network.tfstate`. All optional workload, AIB,
+  Compute Gallery, runner, AVD, W365 and AI resources remain disabled.
+- The deployment contract remains eight canonical Terraform roots, 13
+  immutable State bindings and centralized Terraform/provider/configuration
+  versions. The only installation-specific completed values are held in the
+  ignored local `values/test.yaml`.
+- The TEST Storage backend exists, permits authenticated container metadata
+  listing to the current authorized operator, reports the `tfstate` container
+  unlocked and available, and has the expected `CanNotDelete` resource lock.
+  This proves only the current operator's read path; it does not prove PLAN,
+  APPLY or provisioner access.
+
+### Stop conditions found
+
+- GitHub reports immutable OIDC subjects with prefix
+  `repo:mapetnik@25727047/CICD_Foundation@1465114546`. The existing TEST PLAN,
+  APPLY and RG-provisioner federated credentials still use legacy
+  `repo:mapetnik/CICD_Foundation:...` subjects. This is a confirmed trust
+  mismatch. Do not add a second authentication path or weaken subject
+  matching; the authorized bootstrap continuation must reconcile the exact
+  immutable subject and all matching Environment variables together.
+- The current TEST PLAN, APPLY and RG-provisioner identities have no effective
+  direct or inherited Azure role assignments. The continuation therefore
+  cannot be authorized as ready for runtime execution.
+- The current private repository has only the unprotected `tenant-drift`
+  Environment. TEST deployment Environments, their secrets/variables and
+  required reviewer protections do not exist. A GitHub Free Environment is
+  not a substitute for the Enterprise protected Environment.
+- The backend deny policy assignment exists in enforcement mode, and the
+  resource lock exists, but no fresh independently collected provisioner
+  evidence or effective-enforcement attestation has been supplied. The
+  `RG_PROVISIONER_EVIDENCE_TEST` gate remains blocked.
+- The 13-binding collector candidate cannot be approved from repository
+  state alone. Required independent inputs remain the collection approval
+  reference, dedicated collector tenant/object mapping, protected encrypted
+  export directory, exact PLAN/APPLY client/object mappings, and fresh
+  complete Azure RBAC/Storage evidence. For the next authorized candidate,
+  collection scope is limited to `test/network`.
+
+### Outstanding actions and phase boundary
+
+Phase 7 remains blocked until all of the following are completed through the
+existing controls:
+
+1. The operator supplies a separately approved TEST continuation artifact and
+   authorizes exact immutable OIDC/FIC reconciliation plus least-privilege
+   assignments for PLAN, APPLY and RG provisioner.
+2. Independent Azure evidence establishes effective RBAC, backend deny and
+   deletion-lock enforcement, no indirect privilege path, and the exact TEST
+   provisioner projection before the no-more-than-15-minute evidence expires.
+3. An independent reviewer authorizes the continuation scope, backend
+   coordinates, identity client/object bindings, the 13-binding catalog
+   restricted to `test/network`, and the protected collector candidate. The
+   bootstrap authorization must have a valid UTC review time and expire no
+   more than one hour after review.
+4. Enterprise Cloud provides protected private Environments, independent
+   required reviewers, artifact attestations and the accepted
+   governance/audit model.
+5. The canonical secured Network PLAN/APPLY executes, verifies saved-plan
+   provenance, exact Environment OIDC, state/dependency fingerprints, native
+   lease behavior, and post-apply state integrity. No unprotected substitute
+   is permitted.
+6. Network connectivity, runner registration and egress, and AIB identity,
+   Gallery, image and runtime prerequisites are validated in their separately
+   authorized phases. All remain disabled for the current baseline.
+
+GitHub Free can continue to provide hosted CI, workflow dispatch for
+credential-free validation, OIDC token issuance and ordinary repository
+operations. Enterprise Cloud remains required for protected private
+Environments, artifact attestation, the target governance/audit model and
+all mandatory acceptance tests that rely on those controls. Those runtime
+validations are deferred to Phase 7. No PLAN or APPLY was executed in this
+phase.
+
 ### OIDC subject compatibility gate
 
 GitHub states that repositories created after 2026-07-15, and repositories
