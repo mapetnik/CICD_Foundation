@@ -50,25 +50,31 @@ This section separates a GitHub subscription gate from an Azure or local-runtime
 gate. It does not authorize a deployment and does not relax any control in this
 runbook. The current repository is private and on GitHub Free.
 
-| Capability / repository path | GitHub Free baseline | Enterprise-dependent gate | Separate runtime prerequisite |
-| --- | --- | --- | --- |
-| Workflow YAML, reusable workflows, `workflow_dispatch`, matrices, hosted `ubuntu-latest` jobs and `actions/checkout` | Available, subject to the private-repository Actions quota | None | A real GitHub run has not been performed. |
-| OIDC token request (`id-token: write`), Azure Login and custom subject configuration | Available; not an Enterprise-only feature | None | Matching Entra application/FIC, exact current subject, tenant and Azure RBAC are required. |
-| Self-hosted runner labels/groups and routing | Available; self-hosted-runner usage is not charged as hosted-runner minutes | None | Registered online runner, matching labels/group, runner image, network egress and the Azure runner identity are required. |
-| Concurrency group and `queue: max` state-writer isolation | Available | None | The actual scheduler behavior has not been exercised. |
-| Private-repository Environments, environment secrets and deployment branches | Not available on GitHub Free | Required protected private-environment approval semantics require Enterprise Cloud for this design (required reviewers are public-repository-only on Free, Pro and Team) | Environment configuration and distinct reviewers still need a live GitHub validation. |
-| Private-repository artifact attestation used by PLAN/APPLY | Not available on GitHub Free | GitHub Enterprise Cloud | A genuine protected PLAN run and verification remain required. |
-| Private branch protection/rulesets | Not available on GitHub Free; available on Pro, Team or Enterprise Cloud | Not Enterprise-only, but the target Enterprise governance/inheritance and audit evidence are Enterprise gates | Repository administration and approved reviewers/CODEOWNERS are required. |
-| Enterprise transfer, enterprise audit log, enterprise policy inheritance and organization-wide governance | Not applicable | GitHub Enterprise Cloud | Enterprise owner authorization and a destination organization are required. |
+| Capability | Current implementation status | GitHub plan dependency | Activation prerequisites and required configuration | Acceptance criterion |
+| --- | --- | --- | --- | --- |
+| Enterprise organization and repository integration | `IMPLEMENTED`, `ENTERPRISE VALIDATION PENDING`; GHE-001 | Enterprise Cloud destination account and approved target organization | Enterprise/organization owners approve transfer; inventory redirects, IDs, SSO, Actions settings, scopes, secrets and variables; preserve history | Repository is in the approved Enterprise organization, immutable IDs/history reconcile, post-transfer access works, and the Enterprise audit log records the transfer |
+| Governance, rulesets and branch protection | `IMPLEMENTED`; GHE-002 pending | Rulesets support private repositories on Pro, Team or Enterprise Cloud; Free support is limited to public repositories | Repository Admin configures the managed ruleset for `ci-success`, pull requests, CODEOWNERS, linear history, deletion/force-push denial and bounded bypass; reconcile inherited Enterprise policy | Read-back matches policy; direct, unchecked, force and delete attempts and missing CODEOWNER review are denied |
+| Protected Environments and required reviewers | `IMPLEMENTED`; GHE-003 pending | Private Environments require Pro, Team or Enterprise. On Free, Pro or Team, reviewer protection is available only for public repositories; this private design requires Enterprise Cloud | Create exact PLAN, APPLY and privileged-runner Environments; independent reviewers, self-review prevention, disabled administrator bypass and trusted deployment branches; scope secrets/variables to each Environment | APPLY remains `waiting` for exact run/SHA approval; credentials are unavailable beforehand; self-review, wrong branch and stale attempts fail |
+| Artifact attestations and saved-plan provenance | `IMPLEMENTED`; GHE-007/GHE-008 pending | Private-repository artifact attestations require Enterprise Cloud | Enable `id-token: write`; attest the protected reusable PLAN bundle; bind its digest, repository, workflow/SHA, artifact ID, manifest, plan and state/dependency fingerprints; verify before APPLY | `gh attestation verify` succeeds for one exact bundle and signer; changed artifact, producer, SHA, manifest or digest is rejected |
+| OIDC trust and identity separation | `IMPLEMENTED`, with confirmed legacy-FIC/immutable-subject mismatch | OIDC is available without Enterprise; protected Environment activation is Enterprise-dependent | Use exact immutable subject, separate FIC/client/object IDs for PLAN, APPLY, RG provisioner and privileged roles, and exact repository/Environment/workflow binding | Expected positive exchange succeeds; swapped role, fork, branch, Environment, workflow or subject fails before credential use |
+| Runner groups and access restrictions | `IMPLEMENTED`/guarded; GHE-013/GHE-014 pending | Organization runner groups are broadly available; enterprise-level groups and organization/workflow restrictions are Enterprise controls when centrally governed | Create approved private admin/workload groups; restrict repositories and reusable workflows; assign group/labels; preserve private egress, image provenance, least privilege and concurrency | An approved workflow reaches the intended group; other repositories/workflows and public jobs are denied; wrong group, image or network path blocks |
+| Actions permissions, secrets and variables | `IMPLEMENTED`; GHE-012 pending | Actions and repository secrets/variables are available on Free; private Environment secrets require a paid plan, and target policy inheritance requires Enterprise | Apply approved action/workflow allowlists and minimum `GITHUB_TOKEN`; restrict runner registration and workflow approval; store IDs/plan key at intended Environment scope; keep installation secrets out of Git | Effective policy matches the allowlist; scoped secrets are unavailable outside the exact Environment; unauthorized actions, fork jobs and token escalation fail |
+| Audit and compliance | `IMPLEMENTED` evidence contracts; activation pending | Organization audit is owner-controlled; aggregated Enterprise audit and cross-organization policy evidence require Enterprise Cloud | Retain/export evidence for transfer, policies, Environments, OIDC/FIC, Actions, runners, attestations, RBAC and State operations; correlate actor, run, SHA, attempt, Environment and target | Independently reviewed evidence traces every activation and denied negative test through its verified result within the approved retention window |
 
 The official feature boundaries are documented by GitHub for
-[environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments),
+[environments](https://docs.github.com/en/actions/reference/environments),
 [artifact attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations),
 [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets),
+[runner groups](https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/managing-access-to-self-hosted-runners-using-groups),
+[OIDC subjects](https://docs.github.com/en/actions/reference/security/oidc),
+[Actions policies](https://docs.github.com/en/enterprise-cloud@latest/organizations/managing-organization-settings/disabling-or-limiting-github-actions-for-your-organization),
+[secrets and variables](https://docs.github.com/en/actions/security-guides/using-secrets-in-github-actions),
 [concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency),
+[organization audit logs](https://docs.github.com/en/enterprise-cloud@latest/github/setting-up-and-managing-organizations-and-teams/reviewing-the-audit-log-for-your-organization),
+[Enterprise audit logs](https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise),
 and [Actions billing and runner use](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 
-### Local result and retained blockers
+### Phase 4 historical result
 
 - Static inspection confirms workflow structure, scope/matrix contracts, the
   centralized Terraform version declaration (`1.9.5`), all eight registered
@@ -76,19 +82,10 @@ and [Actions billing and runner use](https://docs.github.com/en/billing/concepts
   contracts. `tests.test_deployment_contract` passed all 11 tests, including
   binding, root-key, version, lockfile and manifest checks. Live controls
   remain fail-closed where evidence is needed.
-- YAML parsed successfully for 130 files. The local lint invocation reports
-  style findings and CRLF errors in already modified workflow files; no
-  workflow file was changed by this validation.
-- The complete Python/mocked suite and all eight Terraform
-  `init -backend=false`, `validate` and `test` paths could not run on this
-  workstation: `terraform.exe` and `jq.exe` resolve to zero-byte WinGet-link
-  stubs. Matrix/configuration tests consequently stop before repository logic.
-  Restore working local executables and rerun the existing CI commands; do not
-  add a bypass or substitute test path.
-- No GitHub or Azure runtime operation was performed. The remaining blockers
-  are GitHub Environment/attestation availability, exact OIDC issuance and
-  Entra FIC/RBAC, Blob read/lease/write behavior, runner registration/network,
-  and Azure provider/resource authorization.
+- Phase 5B superseded the workstation limitation: the real CI run, all eight
+  Terraform roots and the complete local suites passed. Keep this as a Phase 4
+  snapshot rather than a current blocker.
+- Phase 4 performed no GitHub or Azure deployment/runtime operation.
 
 ## Phase 5B - GitHub Free development-baseline feasibility
 
@@ -186,6 +183,15 @@ Environments, artifact attestation, the target governance/audit model and
 all mandatory acceptance tests that rely on those controls. Those runtime
 validations are deferred to Phase 7. No PLAN or APPLY was executed in this
 phase.
+
+### Subsequent Enterprise validation phases
+
+| Phase | Scope and required inputs | Exit dependency |
+| --- | --- | --- |
+| Security Assurance | Validate GHE-001 through GHE-006: transferred Enterprise ownership, governed rulesets, protected Environments/reviewers, exact OIDC exchange, least-privilege Azure/Blob/Graph RBAC, and write-exclusion protection | Independently reviewed GitHub, Entra, Azure, Storage and audit evidence proves positive access and every denied negative path |
+| Authorization | Establish the approved TEST continuation, 13-binding collector candidate restricted to the selected binding, fresh provisioner/backend evidence, exact identities, commit, state key, Environment and expiring approval artifact | `bootstrap-continuation` and collector preflight pass without widening scope; reviewer, operator and protected change record are complete |
+| Deployment Validation | Execute GHE-007 through GHE-019 in order: attested saved plan, stale/dependency refusal, native lease, writer coordination, bootstrap, runner/image controls, Network runtime, drift and targeted-to-full reconciliation | One exact protected TEST revision completes all mandatory live tests with no bypass, unexpected replacement/delete, uncertain lease or unresolved writer |
+| Production Readiness | Review GHE-020 and every mandatory status as `LIVE VALIDATED`; production identities/Environments/RBAC, governance, rollback, capacity, ownership and audit evidence must match the release commit | Independent four-eyes release approval; no pending/failed gate; `SECURE_TERRAFORM_CUTOVER_READY` remains unset until the approved activation |
 
 ### OIDC subject compatibility gate
 
