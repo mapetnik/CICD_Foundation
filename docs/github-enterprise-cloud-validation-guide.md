@@ -144,6 +144,15 @@ relax the protected PLAN/APPLY path.
   or dedicated administrative isolation.
 - Nonproduction bootstrap validates live policy, RBAC and OIDC state directly.
   The 13-binding collector remains a separate approved security assessment.
+- Identity and Endpoint configuration is structurally ready. Tenant Security
+  remains blocked because no two designated emergency-access accounts were
+  discoverable; ordinary administrators and service accounts were not
+  substituted.
+- Platform, Services, AVD and W365 activation is entirely declarative and
+  disabled by existing `enabled` switches. Disabled paths do not require
+  licenses, VM SKUs, resource groups, Graph assignments or Azure cost-bearing
+  resources. Activation requires only the existing scope fragments and their
+  referenced values.
 
 ### Outstanding actions and phase boundary
 
@@ -156,11 +165,17 @@ existing controls:
    Enterprise Cloud remains required for independent required reviewers,
    artifact attestations and the accepted
    governance/audit model.
-3. Execute the canonical secured Network PLAN/APPLY to verify saved-plan
+3. Designate two existing emergency-access accounts and populate the two
+   `__TENANT_BREAK_GLASS_*_UPN__` tenant values before Security deployment.
+4. When Platform/Services are explicitly enabled, validate their existing
+   logging, Gallery, VM, private-network and image references in the enabled
+   configuration. When AVD/W365 are enabled, provide the required active
+   Microsoft/Intune licenses and approved group IDs before live Graph checks.
+5. Execute the canonical secured Network PLAN/APPLY to verify saved-plan
    provenance, exact Environment OIDC, state/dependency fingerprints, native
    lease behavior, and post-apply state integrity. No unprotected substitute
    is permitted.
-4. Network connectivity, runner registration and egress, and AIB identity,
+6. Network connectivity, runner registration and egress, and AIB identity,
    Gallery, image and runtime prerequisites are validated in their separately
    authorized phases. All remain disabled for the current baseline.
 

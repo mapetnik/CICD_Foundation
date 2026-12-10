@@ -35,6 +35,31 @@ PROVIDERS = {
            "Microsoft.Storage", "Microsoft.Insights", "Microsoft.KeyVault"},
     "05": set(),
 }
+STAGE_ENABLED = {
+    "02": lambda config: any(item.get("enabled") is True
+        for section in ("hubs", "spokes", "security_groups")
+        for region in (config.get("network", {}).get(section) or {}).values()
+        for item in (region or {}).values()),
+    "03": lambda config: (
+        config.get("platform_ops", {}).get("enabled") is True
+        or config.get("compute_gallery", {}).get("enabled") is True
+        or any(vm.get("enabled") is True
+               for group in (config.get("compute_vms") or {}).values()
+               for vm in group.values())
+    ),
+    "04": lambda config: any(
+        item.get("enabled") is True
+        for section in ("hostpools", "appgroups", "workspaces")
+        for region in (config.get("avd", {}).get(section) or {}).values()
+        for item in (region or {}).values()
+    ),
+    "05": lambda config: any(
+        item.get("enabled") is True
+        for section in ("provisioning_policies", "user_settings_policies")
+        for region in (config.get("w365", {}).get(section) or {}).values()
+        for item in (region or {}).values()
+    ),
+}
 
 
 class Report:
@@ -63,9 +88,10 @@ def placeholders(node, path, active=False):
 
 
 def provider_names(config, stages):
-    providers = set().union(*(PROVIDERS[stage] for stage in stages))
+    active = {stage for stage in stages if STAGE_ENABLED[stage](config)}
+    providers = set().union(*(PROVIDERS[stage] for stage in active))
     platform = config.get("platform_ops", {})
-    if "03" in stages:
+    if "03" in active:
         if platform.get("ai", {}).get("search_enabled"):
             providers.add("Microsoft.Search")
         governance = platform.get("governance", {})
@@ -75,7 +101,7 @@ def provider_names(config, stages):
             providers.add("Microsoft.SecurityInsights")
         if any(runner.get("enabled") for runner in platform.get("github_vmss_runners", {}).values()):
             providers.update(("Microsoft.Web", "Microsoft.ManagedIdentity"))
-    if "05" in stages and any(
+    if "05" in active and any(
         policy.get("enabled") and (policy.get("storage") or {}).get("enabled")
         for region in (config.get("w365", {}).get("provisioning_policies") or {}).values()
         for policy in (region or {}).values()

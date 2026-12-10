@@ -177,3 +177,14 @@ class GoLiveReadinessTest(unittest.TestCase):
         self.assertEqual(code, 0, report)
         self.assertIn("No enabled VM workload", report)
         self.assertIn("no enabled model deployments", report)
+
+    def test_provider_prerequisites_follow_enabled_domains(self):
+        self.assertEqual(readiness.provider_names(self.config, ("03", "04", "05")), set())
+        self.config["platform_ops"]["enabled"] = True
+        self.config["avd"] = {"hostpools": {"westeurope": {
+            "pool": {"enabled": True}}}}
+        self.config["w365"] = {"provisioning_policies": {"westeurope": {
+            "policy": {"enabled": True}}}}
+        self.assertIn("Microsoft.Compute", readiness.provider_names(self.config, ("03", "04")))
+        self.assertIn("Microsoft.DesktopVirtualization", readiness.provider_names(self.config, ("04",)))
+        self.assertEqual(readiness.provider_names(self.config, ("05",)), set())
