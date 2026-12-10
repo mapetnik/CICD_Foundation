@@ -152,7 +152,10 @@ relax the protected PLAN/APPLY path.
   disabled by existing `enabled` switches. Disabled paths do not require
   licenses, VM SKUs, resource groups, Graph assignments or Azure cost-bearing
   resources. Activation requires only the existing scope fragments and their
-  referenced values.
+  referenced values. Internally managed Entra groups and Compute Gallery images
+  are resolved dynamically from their configured names or Terraform outputs.
+  Populate explicit object/resource IDs only for external dependencies that
+  Terraform does not own.
 
 ### Outstanding actions and phase boundary
 
@@ -167,15 +170,23 @@ existing controls:
    governance/audit model.
 3. Designate two existing emergency-access accounts and populate the two
    `__TENANT_BREAK_GLASS_*_UPN__` tenant values before Security deployment.
-4. When Platform/Services are explicitly enabled, validate their existing
-   logging, Gallery, VM, private-network and image references in the enabled
-   configuration. When AVD/W365 are enabled, provide the required active
-   Microsoft/Intune licenses and approved group IDs before live Graph checks.
-5. Execute the canonical secured Network PLAN/APPLY to verify saved-plan
+4. Resolve or create only the external identity and licensing prerequisites:
+   two existing emergency-access UPNs, active Intune/AVD/W365 licenses, and
+   approved external assignment group IDs. Internally managed groups and Gallery
+   images continue to use name/output resolution and do not need duplicate IDs.
+5. Execute the canonical secured Network PLAN, review its exact `test/network`
+   state binding and attested saved-plan output, then run the independently
+   approved APPLY.
+6. Apply Platform after Network, then Services after Platform and Network.
+   Apply AVD after Network and the required image/identity prerequisites; apply
+   W365 after its tenant Endpoint and identity prerequisites. Each stage must
+   use its existing protected workflow, PLAN artifact and post-apply State
+   integrity checks.
+7. Verify saved-plan
    provenance, exact Environment OIDC, state/dependency fingerprints, native
    lease behavior, and post-apply state integrity. No unprotected substitute
    is permitted.
-6. Network connectivity, runner registration and egress, and AIB identity,
+8. Network connectivity, runner registration and egress, and AIB identity,
    Gallery, image and runtime prerequisites are validated in their separately
    authorized phases. All remain disabled for the current baseline.
 
