@@ -23,7 +23,7 @@
 #
 # Usage:
 #   ./bootstrap/00-bootstrap-all.sh --scope test --prepare-authorization \
-#     --authorization-file /absolute/path/test-preparation.json [--values-file path-to-tenant-values.yaml]
+#     [--values-file path-to-tenant-values.yaml]
 #
 # Requires: az CLI (az login), GitHub CLI (gh auth login), Python with PyYAML, and jq, all
 # already set up with sufficient privileges - see each script's own header
@@ -34,6 +34,14 @@
 # drift in the bootstrap layer itself, not just for the very first run.
 
 set -euo pipefail
+
+jq() {
+  # ARM resource IDs passed to jq are not Windows filesystem paths.
+  if [[ -n "${MSYSTEM:-}" ]]; then MSYS_NO_PATHCONV=1 command jq "$@"; else command jq "$@"; fi
+}
+if [[ -n "${MSYSTEM:-}" && "$(type -t az)" != function ]]; then
+  az() { MSYS_NO_PATHCONV=1 command az "$@"; }
+fi
 
 PREPARE_AUTHORIZATION=false
 CONTINUE_AUTHORIZATION=false
@@ -59,11 +67,6 @@ if [[ "$PREPARE_AUTHORIZATION" == "$CONTINUE_AUTHORIZATION" ]]; then
   echo "Select exactly one authorization phase." >&2
   exit 2
 fi
-if [[ "$AUTHORIZATION_FILE" != /* || ! -f "$AUTHORIZATION_FILE" ]]; then
-  echo "An absolute environment authorization file is required." >&2
-  exit 2
-fi
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 for tool in az python jq; do
@@ -121,8 +124,8 @@ for required in "${required_values[@]}"; do
     exit 1
   fi
 done
-if [[ "$PREPARE_AUTHORIZATION" != true && ${#PROD_REVIEWERS[@]} -eq 0 ]]; then
-  echo "Error: configure at least one reviewer for the selected bootstrap scope." >&2
+if [[ "$security_profile" == production && ${#PROD_REVIEWERS[@]} -eq 0 ]]; then
+  echo "Error: configure at least one independent production reviewer." >&2
   exit 1
 fi
 if [[ "${TENANT_ID}" != "${TEST_TENANT_ID}" ]]; then
@@ -130,29 +133,35 @@ if [[ "${TENANT_ID}" != "${TEST_TENANT_ID}" ]]; then
   exit 1
 fi
 
-# This operator authorization permits preparation only. It is not evidence of
-# effective Azure policy enforcement and never authorizes privileged roles.
-authorization_now=$(date -u +%s)
-authorization_phase=prepare-authorization
-if [[ "$CONTINUE_AUTHORIZATION" == true ]]; then authorization_phase=bootstrap-continuation; fi
-if ! authorization_valid=$(jq -e --arg scope "$BOOTSTRAP_SCOPE" --arg tenant "$TENANT_ID" --arg subscription "$TEST_SUBSCRIPTION_ID" \
-  --arg group "$TEST_STATE_RG" --arg account "$TEST_STATE_ACCOUNT" --arg container "$TEST_STATE_CONTAINER" \
-  --arg repository "${GITHUB_ORG}/${GITHUB_REPO}" --arg phase "$authorization_phase" --argjson now "$authorization_now" '
-  (keys | sort) == (["approval_id", "backend_container", "backend_resource_group", "backend_storage_account", "expires_at", "phase", "repository", "reviewed_at", "scope", "subscription_id", "tenant_id"] | sort) and
-  .scope == $scope and .phase == $phase and
-  (.approval_id | type == "string" and test("^[A-Z0-9][A-Z0-9-]{2,63}$")) and
-  (.tenant_id | ascii_downcase) == ($tenant | ascii_downcase) and
-  (.subscription_id | ascii_downcase) == ($subscription | ascii_downcase) and
-  (.backend_resource_group | ascii_downcase) == ($group | ascii_downcase) and
-  .backend_storage_account == $account and .backend_container == $container and
-  (.repository | ascii_downcase) == ($repository | ascii_downcase) and
-  (try ((.reviewed_at | fromdateiso8601) as $reviewed | (.expires_at | fromdateiso8601) as $expires |
-       $reviewed <= $now and $now < $expires and $expires <= $reviewed + 3600) catch false)
-' < "$AUTHORIZATION_FILE"); then
-  echo "Bootstrap authorization is invalid, expired or does not match the resolved configuration." >&2
-  exit 2
+# Production retains an independent, time-bound authorization artifact. For
+# nonproduction scopes, Azure and GitHub enforce the authenticated operator's
+# actual authority directly; no repository-local surrogate approval is used.
+if [[ "$security_profile" == production ]]; then
+  [[ "$AUTHORIZATION_FILE" == /* && -f "$AUTHORIZATION_FILE" ]] || {
+    echo "An absolute production authorization file is required." >&2; exit 2;
+  }
+  authorization_now=$(date -u +%s)
+  authorization_phase=prepare-authorization
+  if [[ "$CONTINUE_AUTHORIZATION" == true ]]; then authorization_phase=bootstrap-continuation; fi
+  if ! authorization_valid=$(jq -e --arg scope "$BOOTSTRAP_SCOPE" --arg tenant "$TENANT_ID" --arg subscription "$TEST_SUBSCRIPTION_ID" \
+    --arg group "$TEST_STATE_RG" --arg account "$TEST_STATE_ACCOUNT" --arg container "$TEST_STATE_CONTAINER" \
+    --arg repository "${GITHUB_ORG}/${GITHUB_REPO}" --arg phase "$authorization_phase" --argjson now "$authorization_now" '
+    (keys | sort) == (["approval_id", "backend_container", "backend_resource_group", "backend_storage_account", "expires_at", "phase", "repository", "reviewed_at", "scope", "subscription_id", "tenant_id"] | sort) and
+    .scope == $scope and .phase == $phase and
+    (.approval_id | type == "string" and test("^[A-Z0-9][A-Z0-9-]{2,63}$")) and
+    (.tenant_id | ascii_downcase) == ($tenant | ascii_downcase) and
+    (.subscription_id | ascii_downcase) == ($subscription | ascii_downcase) and
+    (.backend_resource_group | ascii_downcase) == ($group | ascii_downcase) and
+    .backend_storage_account == $account and .backend_container == $container and
+    (.repository | ascii_downcase) == ($repository | ascii_downcase) and
+    (try ((.reviewed_at | fromdateiso8601) as $reviewed | (.expires_at | fromdateiso8601) as $expires |
+         $reviewed <= $now and $now < $expires and $expires <= $reviewed + 3600) catch false)
+  ' < "$AUTHORIZATION_FILE"); then
+    echo "Bootstrap authorization is invalid, expired or does not match the resolved production configuration." >&2
+    exit 2
+  fi
+  [[ "$authorization_valid" == true ]] || { echo "Bootstrap authorization is invalid." >&2; exit 2; }
 fi
-[[ "$authorization_valid" == true ]] || { echo "Bootstrap authorization is invalid." >&2; exit 2; }
 
 if [[ "$CONTINUE_AUTHORIZATION" == true ]]; then
   repository_info=$(gh api "repos/${GITHUB_ORG}/${GITHUB_REPO}")
@@ -174,8 +183,8 @@ fi
 
 if [[ "$PREPARE_AUTHORIZATION" == true ]]; then
   for target in "${workload_targets[@]}"; do
-    network_request=$(jq -cn --arg scope "$target" --argjson config "$workload_config" '{scope:$scope,config:$config}')
-    aib_networks=$(python "${REPO_ROOT}/scripts/state_fingerprint.py" <<<"$network_request")
+    aib_networks=$(jq -c --arg scope "$target" '{scope:$scope,config:.}' <<<"$workload_config" |
+      python "${REPO_ROOT}/scripts/state_fingerprint.py")
     # Services owns these identities today. Report the intended bootstrap
     # coordinates without creating, replacing, or transferring ownership.
     aib_candidates=$(jq -ce --arg scope "$target" '
@@ -304,8 +313,7 @@ ensure_backend_lock() {
 }
 ensure_backend_lock "$TEST_SUBSCRIPTION_ID" "$TEST_STATE_RG"
 
-# Configuration verification is not proof of effective enforcement; live
-# authorization remains blocked until independent Azure validation completes.
+# Verify the exact live policy assignment and absence of policy exemptions.
 test_policy_request=$(jq -cn --arg subscription "$TEST_SUBSCRIPTION_ID" --arg backend "$TEST_STATE_RG" '{subscription:$subscription,backend:$backend}')
 TEST_BACKEND_POLICY_STATUS=$(python "${REPO_ROOT}/scripts/backend_policy_assignment.py" "${SCRIPT_DIR}/backend-resource-group-policy.json" <<<"$test_policy_request")
 
@@ -357,19 +365,19 @@ for target in "${identity_targets[@]}"; do
 
 done
 
-# The evidence file must be independently collected and reviewed before any
-# provisioner role is created or assigned.
 for target in "${workload_targets[@]}"; do
   subscription="$TEST_SUBSCRIPTION_ID"; backend="$TEST_STATE_RG"; policy_status="$TEST_BACKEND_POLICY_STATUS"
-  evidence_var="RG_PROVISIONER_EVIDENCE_${target^^}"
-  evidence_file="${!evidence_var:-}"
-  [[ "$evidence_file" == /* && -f "$evidence_file" ]] || { echo "An absolute provisioner evidence file is required for $target." >&2; exit 1; }
-  request=$(jq -cn --arg scope "$target" --arg subscription "$subscription" --arg backend "$backend" \
-    --arg principal "${PRINCIPAL_IDS[$target/RG_PROVISIONER]}" --arg evidence_file "$evidence_file" \
-    --argjson policy_status "$policy_status" '{scope:$scope,subscription:$subscription,backend:$backend,principal:$principal,evidence_file:$evidence_file,policy_status:$policy_status,lock_verified:true}')
-  authorization=$(python "${REPO_ROOT}/scripts/state_security_evidence.py" --authorize-provisioner <<<"$request")
-  jq -e --arg principal "${PRINCIPAL_IDS[$target/RG_PROVISIONER]}" --arg subscription "$subscription" \
-    '.status == "PROVISIONER_AUTHORIZATION_REVIEWED" and .principal == $principal and .subscription == $subscription' <<<"$authorization" >/dev/null
+  if [[ "$security_profile" == production ]]; then
+    evidence_var="RG_PROVISIONER_EVIDENCE_${target^^}"
+    evidence_file="${!evidence_var:-}"
+    [[ "$evidence_file" == /* && -f "$evidence_file" ]] || { echo "An absolute provisioner evidence file is required for $target." >&2; exit 1; }
+    request=$(jq -cn --arg scope "$target" --arg subscription "$subscription" --arg backend "$backend" \
+      --arg principal "${PRINCIPAL_IDS[$target/RG_PROVISIONER]}" --arg evidence_file "$evidence_file" \
+      --argjson policy_status "$policy_status" '{scope:$scope,subscription:$subscription,backend:$backend,principal:$principal,evidence_file:$evidence_file,policy_status:$policy_status,lock_verified:true}')
+    authorization=$(python "${REPO_ROOT}/scripts/state_security_evidence.py" --authorize-provisioner <<<"$request")
+    jq -e --arg principal "${PRINCIPAL_IDS[$target/RG_PROVISIONER]}" --arg subscription "$subscription" \
+      '.status == "PROVISIONER_AUTHORIZATION_REVIEWED" and .principal == $principal and .subscription == $subscription' <<<"$authorization" >/dev/null
+  fi
   jq -e --arg subscription "$subscription" --arg backend "$backend" \
     '.status == "POLICY_CONFIGURATION_VERIFIED" and (.subscription | ascii_downcase) == ($subscription | ascii_downcase) and (.backend_resource_group | ascii_downcase) == ($backend | ascii_downcase)' <<<"$policy_status" >/dev/null
   role_name="CICD Foundation Resource Group Provisioner"
@@ -521,8 +529,8 @@ for target in "${workload_targets[@]}"; do
       else error("Invalid image definition") end]' <<<"$workload_config")
   aib_pairs='[]'
   if [[ "$(jq 'length' <<<"$aib_entries")" != 0 ]]; then
-    network_request=$(jq -cn --arg scope "$target" --argjson config "$workload_config" '{scope:$scope,config:$config}')
-    aib_networks=$(python "${REPO_ROOT}/scripts/state_fingerprint.py" <<<"$network_request")
+    aib_networks=$(jq -c --arg scope "$target" '{scope:$scope,config:.}' <<<"$workload_config" |
+      python "${REPO_ROOT}/scripts/state_fingerprint.py")
     export MSYS_NO_PATHCONV=1
     while IFS= read -r entry; do
       image=$(jq -er '.image' <<<"$entry"); group=$(jq -er '.group' <<<"$entry"); identity=$(jq -er '.identity' <<<"$entry")
@@ -548,7 +556,7 @@ for target in "${workload_targets[@]}"; do
   aib_desired=$(jq -cn --argjson pairs "$aib_pairs" '
     [$pairs[] | {scope:(.scope | ascii_downcase),principal:(.principal | ascii_downcase),role:(.role | ascii_downcase)}] |
     unique | group_by(.scope) | map({scope:.[0].scope,pairs:(map({principal,role}) | unique)})')
-  aib_existing=$(az role assignment list --subscription "$TEST_SUBSCRIPTION_ID" --scope "/subscriptions/$TEST_SUBSCRIPTION_ID" --all --output json --only-show-errors)
+  aib_existing=$(az role assignment list --subscription "$TEST_SUBSCRIPTION_ID" --all --output json --only-show-errors)
   aib_wanted='[]'
   while IFS= read -r delegation; do
     scope=$(jq -er '.scope' <<<"$delegation")

@@ -102,8 +102,9 @@ if [[ -z "$WORKLOAD_SCOPE" && ${#PROD_REVIEWERS[@]} -eq 0 ]]; then
 fi
 if [[ -n "$WORKLOAD_SCOPE" ]]; then
   registry=$(python "${SCRIPT_DIR}/../scripts/deployment_contract.py" environment "$WORKLOAD_SCOPE")
-  if [[ ${#PROD_REVIEWERS[@]} -eq 0 ]]; then
-    echo "Error: at least one reviewer is required for the provisioner environment." >&2
+  security_profile=$(jq -er '.security_profile' <<<"$registry")
+  if [[ "$security_profile" == production && ${#PROD_REVIEWERS[@]} -eq 0 ]]; then
+    echo "Error: at least one independent reviewer is required for the production provisioner environment." >&2
     exit 1
   fi
 fi
@@ -156,14 +157,12 @@ create_environment() {
     branch_policy="null"
   fi
 
-  gh api --method PUT "repos/${REPO}/environments/${env_name}" --input - <<EOF
-{
-  "wait_timer": 0,
-  "prevent_self_review": ${prevent_self_review},
-  "reviewers": ${reviewers_json},
-  "deployment_branch_policy": ${branch_policy}
-}
-EOF
+  body=$(jq -cn --argjson branch "$branch_policy" '{deployment_branch_policy:$branch}')
+  if [[ "$require_reviewers" == true ]]; then
+    body=$(jq -cn --argjson body "$body" --argjson prevent "$prevent_self_review" \
+      --argjson reviewers "$reviewers_json" '$body + {wait_timer:0,prevent_self_review:$prevent,reviewers:$reviewers}')
+  fi
+  gh api --method PUT "repos/${REPO}/environments/${env_name}" --input - <<<"$body"
 }
 
 # 'tenant' and 'test' have no required reviewers (fast-follow deploys);
@@ -173,10 +172,12 @@ if [[ -n "$WORKLOAD_SCOPE" ]]; then
   plan=$(jq -r '.github_plan_environment' <<<"$registry")
   provisioner=$(jq -r '.github_rg_provisioner_environment' <<<"$registry")
   prevent_self_review=$(jq -r '.allow_self_review | not' <<<"$registry")
-  create_environment "$primary" "true" "$prevent_self_review"
-  [[ "$plan" == "$primary" ]] || create_environment "$plan" "true" "$prevent_self_review"
-  create_environment "$provisioner" "true" "$prevent_self_review"
-  create_environment "${WORKLOAD_SCOPE}-image-build" "true" "true"
+  require_reviewers=false
+  if [[ "$security_profile" == production ]]; then require_reviewers=true; fi
+  create_environment "$primary" "$require_reviewers" "$prevent_self_review"
+  [[ "$plan" == "$primary" ]] || create_environment "$plan" "$require_reviewers" "$prevent_self_review"
+  create_environment "$provisioner" "$require_reviewers" "$prevent_self_review"
+  create_environment "${WORKLOAD_SCOPE}-image-build" "$require_reviewers" "true"
 else
 create_environment "test" "false"
 if [[ "$TEST_ONLY" == false ]]; then

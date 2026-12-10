@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 from resolve_workload_scopes import pending_plan_mappings
@@ -13,7 +14,10 @@ ROLE = "CICD Foundation Terraform Operator"
 
 
 def run(args, data=None):
-    result = subprocess.run(["az", *args, "--only-show-errors", "--output", "json"],
+    executable = shutil.which("az")
+    if not executable:
+        raise OSError("Azure CLI executable was not found")
+    result = subprocess.run([executable, *args, "--only-show-errors", "--output", "json"],
                             input=data, text=True, capture_output=True, check=True)
     return json.loads(result.stdout)
 

@@ -361,6 +361,13 @@ by `01-setup-azure-backend.sh`, `02-setup-github-oidc.sh` and
 `03-setup-github-repo.sh`. Run `04-setup-runner-rbac.sh` separately in the
 authorized runner provisioning process.
 
+For nonproduction scopes, `--prepare-authorization` and
+`--continue-authorization` use the authenticated operator's native Azure and
+GitHub authority. No repository-local approval artifact is required. Production
+retains its independent, time-bound authorization artifact and comprehensive
+evidence gate. Merged configuration is passed to `jq` on standard input,
+avoiding native Windows command-line size limits.
+
 The West Europe test Spoke 1 plan uses `10.10.2.0/24`. Verify the
 currently applied VNet and endpoint subnets before activating the runner.
 

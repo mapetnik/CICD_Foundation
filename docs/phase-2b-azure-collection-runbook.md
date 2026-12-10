@@ -148,7 +148,6 @@ $ReadOnlyGet = {
     & az rest --method get --uri $Uri.AbsoluteUri --output json --only-show-errors
     if ($LASTEXITCODE -ne 0) { throw 'Approved metadata GET failed' }
 }
-}
 ```
 
 An operation can return valid JSON with the wrong scope or a partial

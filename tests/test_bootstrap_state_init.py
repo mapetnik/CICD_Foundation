@@ -20,7 +20,37 @@ def scope(subscription, account):
 
 
 class BootstrapStateTests(unittest.TestCase):
-    def test_test_preparation_gate_and_no_role_assignments(self):
+    def test_runner_approval_gate_follows_security_profile(self):
+        root = Path(__file__).resolve().parents[1]
+        shell = r'''
+python() {
+  printf '%s\n' "{\"security_profile\":\"$MOCK_PROFILE\",\"github_rg_provisioner_environment\":\"scope-rg\",\"github_apply_environment\":\"scope-apply\"}"
+}
+gh() {
+  if [[ "$*" == *"/approvals" ]]; then
+    printf '%s\n' '[{"state":"approved","user":{"login":"reviewer"},"environments":[{"name":"scope-rg"}]}]'
+  elif [[ "$*" == *"/environments/scope-rg" ]]; then
+    if [[ "$MOCK_PROFILE" == production ]]; then
+      printf '%s\n' '{"protection_rules":[{"type":"required_reviewers","prevent_self_review":true,"reviewers":[{"id":1}]}]}'
+    else
+      printf '%s\n' '{"deployment_branch_policy":{"protected_branches":true,"custom_branch_policies":false},"protection_rules":[{"type":"branch_policy"}]}'
+    fi
+  else return 91; fi
+}
+export -f python gh
+export GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/main GITHUB_REF_PROTECTED=true
+export GITHUB_REPOSITORY=org/repo GITHUB_RUN_ID=1 GITHUB_ACTOR=operator SCOPE=scope
+bash scripts/require-runner-approval.sh scope-rg
+'''
+        bash = os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe" if os.name == "nt" else "bash")
+        for profile in ("nonproduction", "production"):
+            with self.subTest(profile=profile):
+                result = subprocess.run([bash, "-c", shell], cwd=root,
+                                        env=dict(os.environ, MOCK_PROFILE=profile),
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_nonproduction_preparation_uses_native_authority_without_role_assignments(self):
         root = Path(__file__).resolve().parents[1]
         bash = os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe" if os.name == "nt" else "bash")
         tenant = "11111111-1111-1111-1111-111111111111"
@@ -33,6 +63,7 @@ class BootstrapStateTests(unittest.TestCase):
             "oidc_plan_app_display_name": "test-plan", "oidc_apply_app_display_name": "test-apply",
             "oidc_rg_provisioner_app_display_name": "test-rg-provisioner", "oidc_image_build_app_display_name": "test-image"}}}
         shell = r'''
+export MSYSTEM=MINGW64
 python() {
   case "$1" in
     */scope_values.py) ;;
@@ -59,7 +90,7 @@ az() {
 }
 gh() { echo 'UNEXPECTED_GH' >&2; return 94; }
 export -f python az gh
-bash "$MOCK_MAIN" --scope "$MOCK_SCOPE" ${MOCK_PREPARE---prepare-authorization} --authorization-file "$MOCK_AUTH_FILE"
+bash "$MOCK_MAIN" --scope "$MOCK_SCOPE" ${MOCK_PREPARE---prepare-authorization}
 '''
         with TemporaryDirectory() as directory:
             folder = Path(directory) / "bootstrap"
@@ -94,6 +125,10 @@ bash "$MOCK_MAIN" --scope "$MOCK_SCOPE" ${MOCK_PREPARE---prepare-authorization} 
             self.assertNotIn("AZ_CALL account set", result.stderr)
             self.assertEqual(json.loads(result.stdout.splitlines()[-1])["scope"], "test")
             self.assertNotIn("UNEXPECTED_", result.stderr)
+            authorization["expires_at"] = stamp(now - timedelta(seconds=1))
+            (folder / "unused").write_text("", encoding="utf-8")
+            result = run()
+            self.assertEqual(result.returncode, 0, result.stderr)
             test_config["global"]["company_code"] = "fixture"
             test_config["compute_gallery"] = {"enabled": True, "name": "gallery", "resource_group": "rg-images", "location": "westeurope"}
             test_config["image_definitions"] = {"golden": {"enabled": True, "image_builder": {"enabled": True}}}
@@ -127,18 +162,13 @@ bash "$MOCK_MAIN" --scope "$MOCK_SCOPE" ${MOCK_PREPARE---prepare-authorization} 
             self.assertEqual(json.loads(result.stdout.splitlines()[-1])["scope"], "qa")
             authorization["scope"] = "test"
             result = run()
-            self.assertNotEqual(result.returncode, 0)
-            self.assertNotIn("AZ_CALL", result.stderr)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("OIDC_NAME", result.stderr)
             env["MOCK_SCOPE"] = "test"
             authorization["subscription_id"] = "33333333-3333-3333-3333-333333333333"
             result = run()
-            self.assertNotEqual(result.returncode, 0)
-            self.assertNotIn("AZ_CALL", result.stderr)
-            authorization["subscription_id"] = subscription
-            authorization["expires_at"] = stamp(now - timedelta(seconds=1))
-            result = run()
-            self.assertNotEqual(result.returncode, 0)
-            self.assertNotIn("AZ_CALL", result.stderr)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("OIDC_NAME", result.stderr)
             env["MOCK_SCOPE"] = "all"
             result = run()
             self.assertNotEqual(result.returncode, 0)
@@ -231,6 +261,12 @@ bash "$MOCK_MAIN" --scope "$MOCK_SCOPE" ${MOCK_PREPARE---prepare-authorization} 
         shell = r'''
 gh() {
   printf 'GH_CALL %s\n' "$*" >&2
+  if [[ "$1" == api && "$*" == *"--input -"* ]]; then
+    request=$(</dev/stdin)
+    if [[ "$*" == *"/environments/qa"* ]]; then
+      jq -e '(has("reviewers") | not) and (has("wait_timer") | not) and (has("prevent_self_review") | not)' <<<"$request" >/dev/null || return 95
+    fi
+  fi
   if [[ "$1" == api && "$2" == users/* ]]; then printf '1\n'; fi
   if [[ "$1" == api && "$2" == repos/org/repo/actions/oidc/customization/sub ]]; then
     printf '%s\n' '{"use_default":false,"include_claim_keys":["repo","environment","job_workflow_ref"]}'
@@ -251,12 +287,18 @@ bash bootstrap/03-setup-github-repo.sh --test-only --role-identities-only -o org
         self.assertNotIn("AZURE_PROD", result.stderr)
         self.assertNotIn("branches/main/protection", result.stderr)
 
-    def test_registered_workload_requires_reviewers_before_github_calls(self):
+    def test_nonproduction_workload_does_not_require_custom_reviewer_input(self):
         root = Path(__file__).resolve().parents[1]
         shell = r'''
 python() { printf '%s\n' '{"security_profile":"nonproduction","github_apply_environment":"qa","github_plan_environment":"qa","github_rg_provisioner_environment":"qa-rg-provisioner"}'; }
 gh() {
   printf 'GH_CALL %s\n' "$*" >&2
+  if [[ "$1" == api && "$*" == *"--input -"* ]]; then
+    request=$(</dev/stdin)
+    if [[ "$*" == *"/environments/qa"* ]]; then
+      jq -e '(has("reviewers") | not) and (has("wait_timer") | not) and (has("prevent_self_review") | not)' <<<"$request" >/dev/null || return 95
+    fi
+  fi
   if [[ "$1" == api && "$2" == users/* ]]; then printf '1\n'; fi
   if [[ "$1" == api && "$2" == repos/org/repo/actions/oidc/customization/sub ]]; then
     printf '%s\n' '{"use_default":false,"include_claim_keys":["repo","environment","job_workflow_ref"]}'
@@ -271,8 +313,9 @@ bash bootstrap/03-setup-github-repo.sh --scope qa --role-identities-only -o org 
         env = dict(os.environ)
         bash = os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe" if os.name == "nt" else "bash")
         result = subprocess.run([bash, "-c", shell], cwd=root, env=env, capture_output=True, text=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertNotIn("GH_CALL", result.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("GH_CALL", result.stderr)
+        self.assertIn("environments/qa-rg-provisioner", result.stderr)
         env["REVIEWER_ARGS"] = "-u reviewer"
         result = subprocess.run([bash, "-c", shell], cwd=root, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)

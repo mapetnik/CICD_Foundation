@@ -140,7 +140,8 @@ az() {
 
     def test_bootstrap_assignment_runs_only_after_authorization(self):
         script = (ROOT / "bootstrap/00-bootstrap-all.sh").read_text(encoding="utf-8")
-        start = script.index("# The evidence file must be independently collected")
+        identity = script.index('PRINCIPAL_IDS["$target/RG_PROVISIONER"]')
+        start = script.index('for target in "${workload_targets[@]}"; do', identity)
         end = script.index("# Existing environment protection setup", start)
         block = script[start:end]
         shell = r'''
@@ -150,6 +151,7 @@ REPO_ROOT="$PWD"
 TEST_SUBSCRIPTION_ID="11111111-1111-1111-1111-111111111111"
 PROD_SUBSCRIPTION_ID="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 TEST_STATE_RG=rg-test-state
+security_profile=production
 SHARED_STATE_RG=rg-prod-state
 TEST_BACKEND_POLICY_STATUS='{"status":"POLICY_CONFIGURATION_VERIFIED","subscription":"11111111-1111-1111-1111-111111111111","backend_resource_group":"rg-test-state"}'
 SHARED_BACKEND_POLICY_STATUS='{}'

@@ -4,6 +4,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 import os
+import re
 import shutil
 import sys
 
@@ -27,6 +28,48 @@ def python_launcher(directory, driver):
 
 
 class AzureCollectionHelperTests(unittest.TestCase):
+    def test_all_original_manifest_placeholders_are_accepted(self):
+        tenant = "0a1d4ffe-7385-494a-868f-2e2e048f3c57"
+        guid = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+        subscription = f"/subscriptions/{PROD}"
+        resource_group = f"{subscription}/resourceGroups/fixture-rg"
+        account = f"{resource_group}/providers/Microsoft.Storage/storageAccounts/fixtureaccount"
+        container = f"{account}/blobServices/default/containers/tfstate"
+        values = {
+            "subscription_scope": subscription,
+            "resource_group_scope": resource_group,
+            "tenant_root_group_scope": f"/providers/Microsoft.Management/managementGroups/{tenant}",
+            "account_scope": account,
+            "container_scope": container,
+            "private_endpoint_id": f"{resource_group}/providers/Microsoft.Network/privateEndpoints/fixture-pe",
+            "private_dns_zone_id": f"{subscription}/providers/Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net",
+            "authorization_scope": container,
+            "role_definition_id": f"{subscription}/providers/Microsoft.Authorization/roleDefinitions/{guid}",
+            "storage_account_name": "fixtureaccount",
+            "client_id": guid,
+            "principal_id": guid,
+            "application_object_id": guid,
+            "group_id": guid,
+        }
+        with TemporaryDirectory() as raw:
+            folder = Path(raw)
+            fixture = folder / "placeholder.ps1"
+            catalog = json.loads(MANIFEST.read_text(encoding="utf-8"))
+            fixtures = []
+            for operation in catalog["operations"][:33]:
+                placeholders = re.findall(r"\{([^}]+)\}", operation["uri_template"])
+                parameters = ";".join(f"{name}='{values[name]}'" for name in placeholders)
+                fixtures.append(
+                    f"& '{HELPER}' -CatalogPath '{MANIFEST}' -ProtectedEvidenceDirectory '{folder}' "
+                    f"-ApprovedCollectionId LOCAL -OperationId {operation['id']} -TargetId prod/network "
+                    f"-SubjectId '{guid}' -AzureScope '{container}' -Parameters @{{{parameters}}} "
+                    f"-Request {{ param($u) '{{\"value\":[]}}' }} -SeparateLiveReadOnlyApproval")
+            fixture.write_text("$ErrorActionPreference='Stop'\n" + "\n".join(fixtures), encoding="utf-8")
+            result = subprocess.run([POWERSHELL, "-NoProfile", "-File", str(fixture)],
+                                    capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(list(folder.glob("*.json"))), 33)
+
     def test_operation35_requires_separate_approval(self):
         with TemporaryDirectory() as raw:
             fixture = Path(raw) / "approval.ps1"

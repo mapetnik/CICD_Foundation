@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 
 from assign_workload_rbac import READER, ROLE, UUID, reconcile as reconcile_roles
@@ -41,7 +42,8 @@ class WorkloadRbacAdapter:
 
     def _az(self, args, data=None):
         env = dict(os.environ, AZURE_CONFIG_DIR=self.azure_config_dir)
-        result = self.invoke(["az", *args, "--only-show-errors", "--output", "json"],
+        executable = shutil.which("az") or "az"
+        result = self.invoke([executable, *args, "--only-show-errors", "--output", "json"],
                              input=data, text=True, capture_output=True, check=True, env=env)
         return json.loads(result.stdout)
 

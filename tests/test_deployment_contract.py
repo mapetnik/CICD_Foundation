@@ -20,6 +20,31 @@ from plan_manifest import strict_json, validate_manifest
 
 
 class DeploymentContractTest(unittest.TestCase):
+    def test_bootstrap_provisioning_uses_public_control_plane_runner(self):
+        import yaml
+
+        workflow = yaml.safe_load((ROOT / ".github/workflows/terraform-provision.yml").read_text(encoding="utf-8"))
+        self.assertEqual(workflow["jobs"]["state-initialization"]["runs-on"], "ubuntu-latest")
+        self.assertEqual(workflow["jobs"]["resource-group-provisioning"]["runs-on"], "ubuntu-latest")
+
+    def test_security_profiles_cannot_be_downgraded(self):
+        import yaml
+
+        document = yaml.safe_load((ROOT / "scopes/registry.yml").read_text(encoding="ascii"))
+        self.assertEqual(document["scopes"]["test"]["security_profile"], "nonproduction")
+        self.assertTrue(document["scopes"]["test"]["allow_self_review"])
+        self.assertEqual(document["scopes"]["prod"]["security_profile"], "production")
+        self.assertFalse(document["scopes"]["prod"]["allow_self_review"])
+        document["scopes"]["prod"]["security_profile"] = "nonproduction"
+        with tempfile.NamedTemporaryFile("w", suffix=".yml", encoding="ascii", delete=False) as stream:
+            yaml.safe_dump(document, stream)
+            path = Path(stream.name)
+        try:
+            with self.assertRaisesRegex(ValueError, "production security profile"):
+                environment_registry(path)
+        finally:
+            path.unlink()
+
     def test_registered_environment_binding_and_disabled_scope(self):
         registry = environment_registry()
         registry["scopes"]["sandbox"] = dict(registry["scopes"]["test"], state_prefix="greenfield/sandbox")

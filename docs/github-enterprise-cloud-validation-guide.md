@@ -122,74 +122,60 @@ relax the protected PLAN/APPLY path.
   This proves only the current operator's read path; it does not prove PLAN,
   APPLY or provisioner access.
 
-### Stop conditions found
+### Validated TEST baseline
 
-- GitHub reports immutable OIDC subjects with prefix
-  `repo:mapetnik@25727047/CICD_Foundation@1465114546`. The existing TEST PLAN,
-  APPLY and RG-provisioner federated credentials still use legacy
-  `repo:mapetnik/CICD_Foundation:...` subjects. This is a confirmed trust
-  mismatch. Do not add a second authentication path or weaken subject
-  matching; the authorized bootstrap continuation must reconcile the exact
-  immutable subject and all matching Environment variables together.
-- The current TEST PLAN, APPLY and RG-provisioner identities have no effective
-  direct or inherited Azure role assignments. The continuation therefore
-  cannot be authorized as ready for runtime execution.
-- The current private repository has only the unprotected `tenant-drift`
-  Environment. TEST deployment Environments, their secrets/variables and
-  required reviewer protections do not exist. A GitHub Free Environment is
-  not a substitute for the Enterprise protected Environment.
-- The backend deny policy assignment exists in enforcement mode, and the
-  resource lock exists, but no fresh independently collected provisioner
-  evidence or effective-enforcement attestation has been supplied. The
-  `RG_PROVISIONER_EVIDENCE_TEST` gate remains blocked.
-- The 13-binding collector candidate cannot be approved from repository
-  state alone. Required independent inputs remain the collection approval
-  reference, dedicated collector tenant/object mapping, protected encrypted
-  export directory, exact PLAN/APPLY client/object mappings, and fresh
-  complete Azure RBAC/Storage evidence. For the next authorized candidate,
-  collection scope is limited to `test/network`.
+- The TEST backend resource group, `Standard_ZRS` Storage Account, `tfstate`
+  container, 30-day blob and container retention, versioning, shared-key
+  denial and `CanNotDelete` lock are reconciled.
+- The backend deny policy uses `Default` enforcement, has no exclusions or
+  exemptions, and targets the exact TEST backend resource group.
+- PLAN has container-scoped Blob read access. APPLY and RG provisioner have the
+  exact reviewed State-writer access; RG provisioner additionally has only
+  resource-group read/write at the TEST subscription.
+- Each TEST application has one exact immutable OIDC federated credential.
+  Its claims bind the immutable repository and owner IDs, Environment,
+  workflow and `main`; obsolete legacy credentials were removed after
+  confirming they cannot match the emitted subject.
+- TEST `test`, `test-rg-provisioner` and `test-image-build` Environments and
+  required variables/secrets are reconciled. They remain intentionally
+  unprotected while the repository is on GitHub Free.
+- Resource-group provisioning and Network PLAN select GitHub-hosted runners.
+  Private runners remain only for workloads that require private connectivity
+  or dedicated administrative isolation.
+- Nonproduction bootstrap validates live policy, RBAC and OIDC state directly.
+  The 13-binding collector remains a separate approved security assessment.
 
 ### Outstanding actions and phase boundary
 
 Phase 7 remains blocked until all of the following are completed through the
 existing controls:
 
-1. The operator supplies a separately approved TEST continuation artifact and
-   authorizes exact immutable OIDC/FIC reconciliation plus least-privilege
-   assignments for PLAN, APPLY and RG provisioner.
-2. Independent Azure evidence establishes effective RBAC, backend deny and
-   deletion-lock enforcement, no indirect privilege path, and the exact TEST
-   provisioner projection before the no-more-than-15-minute evidence expires.
-3. An independent reviewer authorizes the continuation scope, backend
-   coordinates, identity client/object bindings, the 13-binding catalog
-   restricted to `test/network`, and the protected collector candidate. The
-   bootstrap authorization must have a valid UTC review time and expire no
-   more than one hour after review.
-4. Enterprise Cloud provides protected private Environments, independent
-   required reviewers, artifact attestations and the accepted
+1. Transfer the private repository to an eligible GitHub organization and
+   enable protected `main` with the required status check.
+2. Use at least a plan supporting protected private branches and Environments.
+   Enterprise Cloud remains required for independent required reviewers,
+   artifact attestations and the accepted
    governance/audit model.
-5. The canonical secured Network PLAN/APPLY executes, verifies saved-plan
+3. Execute the canonical secured Network PLAN/APPLY to verify saved-plan
    provenance, exact Environment OIDC, state/dependency fingerprints, native
    lease behavior, and post-apply state integrity. No unprotected substitute
    is permitted.
-6. Network connectivity, runner registration and egress, and AIB identity,
+4. Network connectivity, runner registration and egress, and AIB identity,
    Gallery, image and runtime prerequisites are validated in their separately
    authorized phases. All remain disabled for the current baseline.
 
-GitHub Free can continue to provide hosted CI, workflow dispatch for
-credential-free validation, OIDC token issuance and ordinary repository
-operations. Enterprise Cloud remains required for protected private
-Environments, artifact attestation, the target governance/audit model and
-all mandatory acceptance tests that rely on those controls. Those runtime
-validations are deferred to Phase 7. No PLAN or APPLY was executed in this
-phase.
+GitHub Free provides hosted CI, workflow dispatch for credential-free
+validation, OIDC token issuance and ordinary repository operations. It cannot
+enforce protected private branches or the required independent Environment
+reviewers. Therefore Network provisioning and PLAN remain deferred until the
+repository and subscription prerequisites are activated.
 
 ### Subsequent Enterprise validation phases
 
 | Phase | Scope and required inputs | Exit dependency |
 | --- | --- | --- |
 | Security Assurance | Validate GHE-001 through GHE-006: transferred Enterprise ownership, governed rulesets, protected Environments/reviewers, exact OIDC exchange, least-privilege Azure/Blob/Graph RBAC, and write-exclusion protection | Independently reviewed GitHub, Entra, Azure, Storage and audit evidence proves positive access and every denied negative path |
-| Authorization | Establish the approved TEST continuation, 13-binding collector candidate restricted to the selected binding, fresh provisioner/backend evidence, exact identities, commit, state key, Environment and expiring approval artifact | `bootstrap-continuation` and collector preflight pass without widening scope; reviewer, operator and protected change record are complete |
+| Authorization | Use the declarative security profile. Nonproduction validates the authenticated operator, selected coordinates, live policy, RBAC and OIDC; production retains independent approval and comprehensive evidence | Native live TEST checks pass without widening scope; production independent approval remains mandatory |
 | Deployment Validation | Execute GHE-007 through GHE-019 in order: attested saved plan, stale/dependency refusal, native lease, writer coordination, bootstrap, runner/image controls, Network runtime, drift and targeted-to-full reconciliation | One exact protected TEST revision completes all mandatory live tests with no bypass, unexpected replacement/delete, uncertain lease or unresolved writer |
 | Production Readiness | Review GHE-020 and every mandatory status as `LIVE VALIDATED`; production identities/Environments/RBAC, governance, rollback, capacity, ownership and audit evidence must match the release commit | Independent four-eyes release approval; no pending/failed gate; `SECURE_TERRAFORM_CUTOVER_READY` remains unset until the approved activation |
 

@@ -80,7 +80,9 @@ function Invoke-ApprovedMetadata {
         throw 'Unknown operation or target'
     }
     $definition = $definition[0]
-    if ($definition.requires_separate_live_approval -and -not $SeparateLiveReadOnlyApproval) {
+    $requiresSeparateApproval = $null -ne $definition.PSObject.Properties['requires_separate_live_approval'] -and
+        $definition.requires_separate_live_approval
+    if ($requiresSeparateApproval -and -not $SeparateLiveReadOnlyApproval) {
         throw 'Separate live read-only approval is required'
     }
     $guid = '[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
@@ -88,9 +90,22 @@ function Invoke-ApprovedMetadata {
     $subscriptionPath = "/subscriptions/$guid"
     $groupPath = "$subscriptionPath/resourceGroups/$resourceName"
     $accountPath = "$groupPath/providers/Microsoft[.]Storage/storageAccounts/[a-z0-9]{3,24}"
+    $armId = "^/(?:subscriptions/$guid(?:/resourceGroups/$resourceName)?|providers/[^? ]+)(?:/[^? ]+)*$"
     $patterns = @{
-        subscription_scope = "^$subscriptionPath$"; resource_group_scope = "^$groupPath$"
-        account_scope = "^$accountPath$"; container_scope = "^$accountPath/blobServices/default/containers/[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$"
+        subscription_scope = "^$subscriptionPath$"
+        resource_group_scope = "^$groupPath$"
+        tenant_root_group_scope = "^/providers/Microsoft[.]Management/managementGroups/[A-Za-z0-9_.-]{1,90}$"
+        account_scope = "^$accountPath$"
+        container_scope = "^$accountPath/blobServices/default/containers/[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$"
+        private_endpoint_id = $armId
+        private_dns_zone_id = $armId
+        authorization_scope = $armId
+        role_definition_id = $armId
+        storage_account_name = "^[a-z0-9]{3,24}$"
+        client_id = "^$guid$"
+        principal_id = "^$guid$"
+        application_object_id = "^$guid$"
+        group_id = "^$guid$"
         subscriptionId = "^$guid$"
     }
     if ($SubjectId -notmatch '^[A-Za-z0-9_./()-]{1,512}$' -or $AzureScope -notmatch '^/[A-Za-z0-9_./()-]{0,511}$') {

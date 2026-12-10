@@ -27,9 +27,7 @@ jobs:
       group: state-writers-${{ inputs.scope }}
       cancel-in-progress: false
       queue: ${{ inputs.state_writer_queue }}
-    runs-on:
-      group: cicd-foundation-admin
-      labels: [self-hosted, linux]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
@@ -76,9 +74,7 @@ jobs:
       group: state-writers-${{ inputs.scope }}
       cancel-in-progress: false
       queue: ${{ inputs.state_writer_queue }}
-    runs-on:
-      group: cicd-foundation-admin
-      labels: [self-hosted, linux]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
