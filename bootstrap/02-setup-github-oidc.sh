@@ -18,16 +18,13 @@
 #     azure-custom-role.json and assigns it at the target subscription
 #     scope - NOT subscription-wide Contributor.
 #
-# For --target tenant only, additionally grants the following Microsoft
-# Graph application permissions (with admin consent) - no Azure RBAC role
-# is assigned, since this identity never touches Azure Resource Manager:
-#   - Policy.ReadWrite.ConditionalAccess          - stacks/identity
-#   - DeviceManagementConfiguration.ReadWrite.All - stacks/endpoint
-#   - Group.Read.All                              - reads the break-glass group in stacks/identity
+# Tenant PLAN receives read-only Graph permissions. Tenant APPLY receives the
+# reviewed read and write permissions required by Security and Endpoint.
 # For test and prod, grants the CloudPC.ReadWrite.All Graph application role.
 #
 # Usage:
-#   ./bootstrap/02-setup-github-oidc.sh --target {tenant|test|prod} -o <github-org> -r <github-repo> \
+#   ./bootstrap/02-setup-github-oidc.sh --target tenant -o <github-org> -r <github-repo> \
+#       --identity-role {PLAN|APPLY} --federated-subject <exact-subject> -a <app-name> \
 #       [-a <app-display-name>] [-b <default-branch>] [-s <subscription-id>]
 #
 # Requires: az CLI logged in (az login) with:
@@ -55,15 +52,6 @@ FEDERATED_SUBJECT=""
 
 # Microsoft Graph application (client) ID is a well-known constant.
 GRAPH_RESOURCE_ID="00000003-0000-0000-c000-000000000000"
-# App role (application permission) IDs, from Microsoft's Graph permissions
-# reference - verify against `az ad sp show --id ${GRAPH_RESOURCE_ID}
-# --query "appRoles[?value=='<permission>']"` if Microsoft ever rotates them,
-# and cross-check the CloudPC.* vs DeviceManagementConfiguration.* resource
-# family against Microsoft Learn/Entra docs (see the header comment above).
-POLICY_READWRITE_CONDITIONAL_ACCESS_ID="01c0a623-fc9b-48e9-b794-0756f8e8f067"
-DEVICE_MANAGEMENT_CONFIGURATION_READWRITE_ALL_ID="9241abd9-d0e6-425a-bd4f-47ba86e767a4"
-GROUP_READ_ALL_ID="5b567255-7703-4780-807c-7be8301ae99b"
-
 usage() {
   echo "Usage: $0 --target {tenant|test|prod} -o <github-org> -r <github-repo> [-a <app-display-name>] [-b <default-branch>] [-s <subscription-id>]"
   echo "       $0 --target {test|prod} -s <subscription-id> --harden-role-only"
@@ -104,11 +92,18 @@ if [[ "$TARGET" != tenant && "$ROLE_ONLY" != true && -z "$IDENTITY_ROLE" ]]; the
   echo "A role-specific identity is required for workload targets." >&2
   exit 2
 fi
+if [[ "$TARGET" == tenant && "$ROLE_ONLY" != true && -z "$IDENTITY_ROLE" ]]; then
+  echo "Tenant bootstrap requires separate PLAN and APPLY identities." >&2
+  exit 2
+fi
 
 if [[ -n "$IDENTITY_ROLE" ]]; then
   case "$IDENTITY_ROLE" in PLAN|APPLY|IMAGE_BUILD|RG_PROVISIONER) ;; *) echo "Invalid identity role." >&2; exit 1 ;; esac
   if [[ "$IDENTITY_ROLE" == RG_PROVISIONER && "$TARGET" == tenant ]]; then
     echo "RG_PROVISIONER requires a subscription target." >&2; exit 1
+  fi
+  if [[ "$TARGET" == tenant && "$IDENTITY_ROLE" != PLAN && "$IDENTITY_ROLE" != APPLY ]]; then
+    echo "Tenant bootstrap supports only PLAN and APPLY identities." >&2; exit 1
   fi
   if [[ ! "$GITHUB_ORG" =~ ^[A-Za-z0-9_.-]+$ || ! "$GITHUB_REPO" =~ ^[A-Za-z0-9_.-]+$ || ! "$DEFAULT_BRANCH" =~ ^[A-Za-z0-9_./-]+$ ]]; then
     echo "Invalid repository or branch identifier." >&2; exit 1
@@ -269,6 +264,23 @@ if [[ -n "$IDENTITY_ROLE" ]]; then
   else
     create_federated_credential "$credential_name" "$FEDERATED_SUBJECT"
   fi
+  if [[ "$TARGET" == tenant ]]; then
+    permissions=(Policy.Read.All Group.Read.All DeviceManagementConfiguration.Read.All)
+    if [[ "$IDENTITY_ROLE" == APPLY ]]; then
+      permissions+=(Policy.ReadWrite.ConditionalAccess DeviceManagementConfiguration.ReadWrite.All)
+    fi
+    permission_pairs=()
+    for permission in "${permissions[@]}"; do
+      role_id=$(az ad sp show --id "$GRAPH_RESOURCE_ID" \
+        --query "appRoles[?value=='$permission' && contains(allowedMemberTypes, 'Application')].id | [0]" -o tsv)
+      [[ -n "$role_id" && "$role_id" != null ]] || { echo "$permission application role was not found." >&2; exit 1; }
+      permission_pairs+=("${role_id}=Role")
+    done
+    az ad app permission add --id "$APP_ID" --api "$GRAPH_RESOURCE_ID" \
+      --api-permissions "${permission_pairs[@]}" --only-show-errors --output none
+    sleep 15
+    az ad app permission admin-consent --id "$APP_ID" --only-show-errors --output none
+  fi
   jq -cn --arg scope "$TARGET" --arg role "$IDENTITY_ROLE" --arg name "$APP_NAME" \
     --arg client_id "$APP_ID" --arg principal_object_id "$PRINCIPAL_ID" --arg tenant_id "$TENANT_ID" \
     --arg subject "$reported_subject" \
@@ -276,11 +288,10 @@ if [[ -n "$IDENTITY_ROLE" ]]; then
   exit 0
 fi
 
-if [[ "${TARGET}" == "tenant" ]]; then
-  create_federated_credential "gh-${GITHUB_REPO}-tenant-main" \
-    "repo:${GITHUB_ORG}/${GITHUB_REPO}:ref:refs/heads/${DEFAULT_BRANCH}"
-  create_federated_credential "gh-${GITHUB_REPO}-tenant-pull-request" \
-    "repo:${GITHUB_ORG}/${GITHUB_REPO}:pull_request"
+if [[ -n "${CICD_IMMUTABLE_SUBJECT_PREFIX:-}" ]]; then
+  REPOSITORY_SUBJECT_PREFIX="$CICD_IMMUTABLE_SUBJECT_PREFIX"
+else
+  REPOSITORY_SUBJECT_PREFIX="repo:${GITHUB_ORG}/${GITHUB_REPO}"
 fi
 
 # Environment-scoped credential: used by deploy.yml's 'apply' job,
@@ -288,41 +299,20 @@ fi
 # on 'prod').
 create_federated_credential \
   "gh-${GITHUB_REPO}-env-${TARGET}" \
-  "repo:${GITHUB_ORG}/${GITHUB_REPO}:environment:${TARGET}"
+  "${REPOSITORY_SUBJECT_PREFIX}:environment:${TARGET}"
 
 if [[ "${TARGET}" == "prod" ]]; then
   create_federated_credential \
     "gh-${GITHUB_REPO}-env-prod-apply" \
-    "repo:${GITHUB_ORG}/${GITHUB_REPO}:environment:prod-apply"
+    "${REPOSITORY_SUBJECT_PREFIX}:environment:prod-apply"
 fi
 if [[ "${TARGET}" == "test" || "${TARGET}" == "prod" ]]; then
   create_federated_credential \
     "gh-${GITHUB_REPO}-env-${TARGET}-plan" \
-    "repo:${GITHUB_ORG}/${GITHUB_REPO}:environment:${TARGET}-plan"
+    "${REPOSITORY_SUBJECT_PREFIX}:environment:${TARGET}-plan"
 fi
 
-if [[ "${TARGET}" == "tenant" ]]; then
-  echo "==> [tenant] Granting Microsoft Graph application permissions"
-  POLICY_READ_ALL_ID=$(az ad sp show --id "${GRAPH_RESOURCE_ID}" \
-    --query "appRoles[?value=='Policy.Read.All' && contains(allowedMemberTypes, 'Application')].id | [0]" -o tsv)
-  : "${POLICY_READ_ALL_ID:?Policy.Read.All application role was not found}"
-  az ad app permission add \
-    --id "${APP_ID}" \
-    --api "${GRAPH_RESOURCE_ID}" \
-    --api-permissions \
-      "${POLICY_READ_ALL_ID}=Role" \
-      "${POLICY_READWRITE_CONDITIONAL_ACCESS_ID}=Role" \
-      "${DEVICE_MANAGEMENT_CONFIGURATION_READWRITE_ALL_ID}=Role" \
-      "${GROUP_READ_ALL_ID}=Role" \
-    --only-show-errors \
-    --output none
-
-  echo "    Waiting for the permission grant to propagate before admin consent..."
-  sleep 15
-
-  echo "==> [tenant] Granting admin consent for ${APP_NAME}"
-  az ad app permission admin-consent --id "${APP_ID}" --only-show-errors --output none
-else
+if [[ "${TARGET}" != "tenant" ]]; then
   CLOUDPC_READWRITE_ALL_ID=$(az ad sp show --id "${GRAPH_RESOURCE_ID}" \
     --query "appRoles[?value=='CloudPC.ReadWrite.All' && contains(allowedMemberTypes, 'Application')].id | [0]" -o tsv)
   : "${CLOUDPC_READWRITE_ALL_ID:?CloudPC.ReadWrite.All application role was not found}"
@@ -372,12 +362,5 @@ Custom role '${ROLE_NAME}' was assigned at subscription ${SUBSCRIPTION_ID}.
 Use the separate administrator path for role assignments, management locks,
 and resource-group deletion. This role update affects existing assignments of
 this definition. Review inherited and additional assignments independently.
-EOF
-else
-  cat <<EOF
-Microsoft Graph Policy.Read.All, Policy.ReadWrite.ConditionalAccess,
-DeviceManagementConfiguration.ReadWrite.All, and Group.Read.All (all
-application permissions) were granted with admin consent - see
-docs/security-and-permissions.md for what each one is used for.
 EOF
 fi

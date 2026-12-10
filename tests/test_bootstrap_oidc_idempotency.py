@@ -12,7 +12,7 @@ PRINCIPAL = "cccccccc-cccc-cccc-cccc-cccccccccccc"
 
 
 class OidcIdempotencyTests(unittest.TestCase):
-    def invoke(self, apps, credentials):
+    def invoke(self, apps, credentials, immutable=False):
         shell = r'''
 az() {
   case "$1 $2 $3 $4" in
@@ -20,7 +20,7 @@ az() {
     "ad app list --display-name") printf '%s\n' "$TEST_APPS" ;;
     "ad sp list --filter") printf '[{"id":"principal"}]\n' ;;
     "ad app federated-credential list") printf '%s\n' "$TEST_CREDENTIALS" ;;
-    "ad sp show --id") printf 'role-id\n' ;;
+    "ad sp show --id") printf 'MUTATION: %s\n' "$*" >&2; printf 'role-id\n' ;;
     *) printf 'MUTATION: %s\n' "$*" >&2 ;;
   esac
 }
@@ -29,13 +29,15 @@ export -f az sleep
 bash bootstrap/02-setup-github-oidc.sh --target tenant -o org -r repo -a fixture -b main
 '''
         env = dict(os.environ, TEST_APPS=json.dumps(apps), TEST_CREDENTIALS=json.dumps(credentials))
+        if immutable:
+            env["CICD_IMMUTABLE_SUBJECT_PREFIX"] = "repo:org@42/repo@24"
         links = str(Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Links")
         env["PATH"] = links + os.pathsep + env["PATH"]
         return subprocess.run([BASH, "-c", shell], cwd=ROOT, env=env, capture_output=True, text=True)
 
-    def invoke_role(self, role, apps, principals, credentials, immutable=False):
+    def invoke_role(self, role, apps, principals, credentials, immutable=False, target="prod"):
         role_suffix = role.lower().replace("_", "-")
-        environment = f"prod-{role_suffix}"
+        environment = "tenant" if target == "tenant" else f"{target}-{role_suffix}"
         workflow = ("terraform-provision.yml" if role == "RG_PROVISIONER" else
                     "image-build.yml" if role == "IMAGE_BUILD" else f"terraform-{role.lower()}.yml")
         prefix = "repo:org@42/repo@24" if immutable else ""
@@ -44,6 +46,7 @@ bash bootstrap/02-setup-github-oidc.sh --target tenant -o org -r repo -a fixture
             f"repo:org/repo:environment:{environment}:job_workflow_ref:"
             f"org/repo/.github/workflows/{workflow}@refs/heads/main"
         )
+        subscription = "" if target == "tenant" else "-s 11111111-1111-1111-1111-111111111111"
         shell = f'''\
 az() {{
   case "$1 $2 $3 $4" in
@@ -52,6 +55,7 @@ az() {{
     "ad sp list --filter") printf '%s\\n' "$TEST_PRINCIPALS" ;;
     "ad app federated-credential list") printf '%s\\n' "$TEST_CREDENTIALS" ;;
     "ad app show --id") printf '%s\\n' 'dddddddd-dddd-dddd-dddd-dddddddddddd' ;;
+    "ad sp show --id") printf 'PERMISSION-LOOKUP: %s\\n' "$*" >&2; printf 'role-id\\n' ;;
     "rest --method get --url") printf '{{"value":[]}}\\n' ;;
     "ad app create --display-name") printf '%s\\n' '{CLIENT}' ;;
     "ad sp create --id") printf '%s\\n' '{PRINCIPAL}' ;;
@@ -59,7 +63,7 @@ az() {{
   esac
 }}
 export -f az
-bash bootstrap/02-setup-github-oidc.sh --target prod -o org -r repo -a fixture-{role_suffix} --identity-role {role} --federated-subject '{subject}' -b main -s 11111111-1111-1111-1111-111111111111
+bash bootstrap/02-setup-github-oidc.sh --target {target} -o org -r repo -a fixture-{role_suffix} --identity-role {role} --federated-subject '{subject}' -b main {subscription}
 '''
         env = dict(os.environ, TEST_APPS=json.dumps(apps), TEST_PRINCIPALS=json.dumps(principals),
                    TEST_CREDENTIALS=json.dumps(credentials))
@@ -113,24 +117,36 @@ bash bootstrap/02-setup-github-oidc.sh --target prod -o org -r repo -a fixture-{
         self.assertIn("MUTATION: rest --method post", result.stderr)
         self.assertNotIn("federated-credential create", result.stderr)
 
-    def test_existing_app_and_matching_trust_are_reused(self):
-        subjects = {"gh-repo-tenant-main": "repo:org/repo:ref:refs/heads/main",
-                    "gh-repo-tenant-pull-request": "repo:org/repo:pull_request",
-                    "gh-repo-env-tenant": "repo:org/repo:environment:tenant"}
-        credentials = [{"name": name, "issuer": "https://token.actions.githubusercontent.com", "subject": subject,
-                        "audiences": ["api://AzureADTokenExchange"]} for name, subject in subjects.items()]
-        result = self.invoke([{"displayName": "fixture", "appId": CLIENT}], credentials)
-        self.assertEqual(result.returncode, 0, result.stderr)
+    def test_tenant_roleless_bootstrap_is_rejected(self):
+        result = self.invoke([], [])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("separate PLAN and APPLY", result.stderr)
         self.assertNotIn("MUTATION: ad app create", result.stderr)
-        self.assertNotIn("MUTATION: ad sp create", result.stderr)
-        self.assertNotIn("MUTATION: ad app federated-credential create", result.stderr)
+
+    def test_tenant_plan_has_read_only_graph_permissions(self):
+        result = self.invoke_role("PLAN", [{"displayName": "fixture-plan", "appId": CLIENT}],
+                                  [{"id": PRINCIPAL}], [], immutable=True, target="tenant")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("MUTATION: ad app permission add", result.stderr)
+        self.assertNotIn("Policy.ReadWrite.ConditionalAccess", result.stderr)
+        self.assertNotIn("DeviceManagementConfiguration.ReadWrite.All", result.stderr)
+
+    def test_tenant_apply_has_write_graph_permissions(self):
+        result = self.invoke_role("APPLY", [{"displayName": "fixture-apply", "appId": CLIENT}],
+                                  [{"id": PRINCIPAL}], [], immutable=True, target="tenant")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("MUTATION: ad app permission add", result.stderr)
+        self.assertIn("Policy.ReadWrite.ConditionalAccess", result.stderr)
+        self.assertIn("DeviceManagementConfiguration.ReadWrite.All", result.stderr)
 
     def test_ambiguous_application_and_mismatched_trust_fail_closed(self):
-        app = {"displayName": "fixture", "appId": CLIENT}
-        result = self.invoke([app, app], [])
+        app = {"displayName": "fixture-apply", "appId": CLIENT}
+        result = self.invoke_role("APPLY", [app, app], [], [], target="tenant")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("ambiguous", result.stderr)
-        result = self.invoke([app], [{"name": "gh-repo-tenant-main", "issuer": "https://other.invalid", "subject": "wrong", "audiences": []}])
+        result = self.invoke_role("APPLY", [app], [{"id": PRINCIPAL}],
+                                  [{"name": "gh-tenant-apply", "issuer": "https://other.invalid",
+                                    "subject": "wrong", "audiences": []}], target="tenant")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("refusing to replace", result.stderr)
         self.assertNotIn("MUTATION: ad app federated-credential create", result.stderr)
