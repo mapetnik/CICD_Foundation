@@ -13,6 +13,28 @@ import check_go_live_readiness as readiness
 
 
 class GoLiveReadinessTest(unittest.TestCase):
+    def test_tenant_domains_are_validated_independently(self):
+        root = Path(self.root)
+        for domain in ("identity", "security", "endpoint"):
+            directory = root / "scopes/tenant" / domain
+            directory.mkdir(parents=True)
+            enabled = domain != "security"
+            value = {"stacks": {domain: {"enabled": enabled, "stack": domain}}}
+            if domain == "security":
+                value["stacks"][domain]["break_glass_accounts"] = ["__TENANT_BREAK_GLASS_PRIMARY_UPN__"]
+            (directory / f"{domain}.yaml").write_text(json.dumps(value), encoding="ascii")
+        (root / "values").mkdir(exist_ok=True)
+        (root / "values/tenant.yaml").write_text(
+            "schema_version: 1\nscope: tenant\nvalues:\n  __TENANT_ID__: '00000000-0000-0000-0000-000000000001'\n",
+            encoding="ascii")
+        output = StringIO()
+        with contextlib.redirect_stdout(output):
+            result = readiness.main(["--scope", "tenant", "--stage", "00"], root=root)
+        report = output.getvalue()
+        self.assertEqual(result, 1)
+        self.assertIn("Stage 00 identity", report)
+        self.assertIn("Stage 00 security", report)
+
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
@@ -73,6 +95,15 @@ class GoLiveReadinessTest(unittest.TestCase):
         raise AssertionError(f"Unexpected command {args}")
 
     def live(self, azure):
+        self.config["platform_ops"]["enabled"] = True
+        self.config["platform_ops"]["ai"]["enabled"] = True
+        self.config["platform_ops"]["ai"]["deployments"]["gpt-4o-mini"]["enabled"] = True
+        self.config["compute_vms"] = {"default": {
+            "small": {"enabled": True, "hub_ref": "westeurope.hub-1",
+                      "vm_size": "Standard_B2s", "zone": "1"},
+            "general": {"enabled": True, "hub_ref": "westeurope.hub-1",
+                        "vm_size": "Standard_D2s_v5", "zone": "2"},
+        }}
         with patch.object(readiness.shutil, "which", return_value="az"), \
              patch.object(readiness, "azure_cli", return_value=azure), \
              patch.dict(readiness.os.environ, {"AI_RESOURCE_GROUP": "rg-test", "AI_ACCOUNT": "openai-test"}):
@@ -133,3 +164,16 @@ class GoLiveReadinessTest(unittest.TestCase):
         row["restrictions"] = [{"type": "Zone", "restrictionInfo": {"zones": ["1"]}}]
         self.assertFalse(readiness.supports_vm([row], "Standard_B2s", "westeurope", "1"))
         self.assertTrue(readiness.supports_vm([row], "Standard_B2s", "westeurope", "2"))
+
+    def test_live_stage_skips_disabled_vm_and_openai_workloads(self):
+        def azure(*args):
+            if args[:2] == ("provider", "show"):
+                return {"registrationState": "Registered"}
+            raise AssertionError(f"Dormant workload queried Azure: {args}")
+
+        with patch.object(readiness.shutil, "which", return_value="az"), \
+             patch.object(readiness, "azure_cli", return_value=azure):
+            code, report = self.invoke("--stage", "03", "--live-azure")
+        self.assertEqual(code, 0, report)
+        self.assertIn("No enabled VM workload", report)
+        self.assertIn("no enabled model deployments", report)

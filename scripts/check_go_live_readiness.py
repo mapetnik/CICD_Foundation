@@ -11,7 +11,7 @@ from uuid import UUID
 
 import yaml
 
-from scope_values import load_scope_domains, security_gate
+from scope_values import load_scope, load_scope_domains, security_gate
 from gallery_config import validate_managed_gallery
 from network_security import validate_central_private_dns
 from placeholder_inventory import list_placeholders
@@ -20,8 +20,8 @@ from placeholder_inventory import list_placeholders
 ROOT = Path(__file__).resolve().parents[1]
 TOKEN = re.compile(r"__[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*__")
 STAGES = {
-    "00": ("tenant_identity_sec",),
-    "01": ("tenant_intune_mgmt",),
+    "00": ("identity", "security"),
+    "01": ("endpoint",),
     "02": ("network",),
     "03": ("platform_ops", "compute_gallery", "compute_vms"),
     "04": ("avd",),
@@ -131,11 +131,14 @@ def supports_vm(rows, sku, region, zone):
 
 
 def verify_vms(config, region, azure, report):
-    candidates = {(region, sku, None) for sku in ("Standard_B2s", "Standard_D2s_v5")}
+    candidates = set()
     for group in config.get("compute_vms", {}).values():
         for vm in group.values():
-            if vm.get("enabled") or vm.get("role") == "domain_controller":
+            if vm.get("enabled"):
                 candidates.add((vm["hub_ref"].split(".")[0], vm["vm_size"], vm.get("zone")))
+    if not candidates:
+        report.emit("WARN", "No enabled VM workload requires a live SKU check.")
+        return
     results = {}
     for location, sku, zone in sorted(candidates, key=lambda item: (*item[:2], item[2] or "")):
         label = f"VM {sku} in {location}" + (f" zone {zone}" if zone else "")
@@ -155,9 +158,11 @@ def verify_vms(config, region, azure, report):
 
 
 def verify_openai(config, region, azure, report):
-    deployments = config.get("platform_ops", {}).get("ai", {}).get("deployments", {})
+    ai = config.get("platform_ops", {}).get("ai", {})
+    deployments = ai.get("deployments", {}) if ai.get("enabled") else {}
+    deployments = {name: settings for name, settings in deployments.items() if settings.get("enabled")}
     if not deployments:
-        report.emit("WARN", "OpenAI has no configured model candidates.")
+        report.emit("WARN", "OpenAI has no enabled model deployments.")
         return
 
     catalog = None
@@ -261,12 +266,30 @@ def main(argv=None, root=ROOT):
     try:
         if root == ROOT:
             security_gate(root)
+        if args.scope == "tenant":
+            for stage in stages:
+                for domain_name in STAGES[stage]:
+                    try:
+                        config = load_scope(root, args.scope, args.values_file, args.require_values,
+                                            domain=domain_name)
+                        settings = config["stacks"][domain_name]
+                        for path, token in placeholders(settings, (domain_name,)):
+                            report.emit("FAIL", f"Stage {stage} {'.'.join(path)} contains {token}.")
+                        report.emit("PASS", f"Stage {stage} {domain_name} active blocks have no unresolved placeholders.")
+                    except (KeyError, OSError, TypeError, ValueError, yaml.YAMLError) as exc:
+                        report.emit("FAIL", f"Stage {stage} {domain_name}: {exc}.")
+            if args.live_azure:
+                report.emit("WARN", "Tenant stages use Microsoft Graph; CLI validation requires an independently authorized OIDC session.")
+            else:
+                report.emit("WARN", "Azure checks were skipped. Use --live-azure for subscription checks.")
+            status = "FAIL" if report.failed else "PASS"
+            report.emit(status, f"Readiness checks completed with {report.failed} failure(s).")
+            return int(report.failed > 0)
         config = load_scope_domains(root, args.scope, args.values_file, args.require_values)
         if config["global"]["environment"] != args.scope:
             raise ValueError("global.environment must match the selected scope")
-        domain = config["stacks"] if args.scope == "tenant" else config
-        if args.scope != "tenant":
-            attempt(report, "Central Private DNS", lambda: validate_central_private_dns(config, stages))
+        domain = config
+        attempt(report, "Central Private DNS", lambda: validate_central_private_dns(config, stages))
         for stage in stages:
             stage_failures = report.failed
             roots = STAGES[stage]

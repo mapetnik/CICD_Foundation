@@ -42,14 +42,17 @@ fi
 
 scopes=(tenant test prod)
 if [[ "${1:-all}" != all ]]; then scopes=("$1"); fi
+REQUESTED_SCOPE="${1:-all}"
 tenant_needed=false
 prod_backend_needed=false
 load_document() {
   local scope="$1" variable="CONFIG_VALUES_${1^^}_FILE"
+  local preparation=()
+  if [[ "$scope" == tenant && "$REQUESTED_SCOPE" == test ]]; then preparation=(--test-preparation); fi
   if [[ -n "${!variable:-}" || -f "values/$scope.yaml" ]]; then
-    python scripts/environment_config.py --scope "$scope" --all-domains --require-values
+    python scripts/environment_config.py --scope "$scope" --all-domains --require-values "${preparation[@]}"
   else
-    python scripts/environment_config.py --scope "$scope" --all-domains
+    python scripts/environment_config.py --scope "$scope" --all-domains "${preparation[@]}"
   fi
 }
 
@@ -144,11 +147,11 @@ for scope in "${scopes[@]}"; do
   fi
 done
 
-if [[ "$tenant_needed" == true ]]; then
+if [[ "$tenant_needed" == true && "$REQUESTED_SCOPE" != test ]]; then
   tenant_document=$(load_document tenant) || exit 1
   scan scopes/global.yaml global "$tenant_document"
 fi
-if [[ "$prod_backend_needed" == true ]]; then
+if [[ "$prod_backend_needed" == true && "$REQUESTED_SCOPE" != test ]]; then
   prod_document=$(load_document prod) || exit 1
   scan scopes/prod/env.yaml backend "$prod_document"
 fi
