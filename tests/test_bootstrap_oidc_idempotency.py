@@ -127,7 +127,7 @@ bash bootstrap/02-setup-github-oidc.sh --target {target} -o org -r repo -a fixtu
         result = self.invoke_role("PLAN", [{"displayName": "fixture-plan", "appId": CLIENT}],
                                   [{"id": PRINCIPAL}], [], immutable=True, target="tenant")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("MUTATION: ad app permission add", result.stderr)
+        self.assertIn("MUTATION: ad app update", result.stderr)
         self.assertNotIn("Policy.ReadWrite.ConditionalAccess", result.stderr)
         self.assertNotIn("DeviceManagementConfiguration.ReadWrite.All", result.stderr)
 
@@ -135,7 +135,7 @@ bash bootstrap/02-setup-github-oidc.sh --target {target} -o org -r repo -a fixtu
         result = self.invoke_role("APPLY", [{"displayName": "fixture-apply", "appId": CLIENT}],
                                   [{"id": PRINCIPAL}], [], immutable=True, target="tenant")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("MUTATION: ad app permission add", result.stderr)
+        self.assertIn("MUTATION: ad app update", result.stderr)
         self.assertIn("Policy.ReadWrite.ConditionalAccess", result.stderr)
         self.assertIn("DeviceManagementConfiguration.ReadWrite.All", result.stderr)
         self.assertIn("CloudPC.ReadWrite.All", result.stderr)

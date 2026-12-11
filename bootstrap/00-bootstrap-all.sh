@@ -704,17 +704,28 @@ for environment in "${bootstrap_scopes[@]}"; do
 done
 gh secret set CONFIG_VALUES_TENANT --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env tenant < "$tenant_values_file"
 mapfile -t deployment_scopes < <(printf '%s\n' tenant "$plan_environment" "$apply_environment" | sort -u)
+for environment in tenant; do
+  names=$(gh secret list --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" --json name)
+  if ! jq -e 'any(.[]; .name == "TF_PLAN_ENCRYPTION_KEY")' <<<"$names" >/dev/null; then
+    tenant_plan_key=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')
+    printf '%s' "$tenant_plan_key" | gh secret set TF_PLAN_ENCRYPTION_KEY --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment"
+    unset tenant_plan_key
+  fi
+done
+mapfile -t workload_deployment_scopes < <(printf '%s\n' "$plan_environment" "$apply_environment" | sort -u)
 missing_keys=0
-for environment in "${deployment_scopes[@]}"; do
+for environment in "${workload_deployment_scopes[@]}"; do
   names=$(gh secret list --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" --json name)
   if ! jq -e 'any(.[]; .name == "TF_PLAN_ENCRYPTION_KEY")' <<<"$names" >/dev/null; then missing_keys=$((missing_keys+1)); fi
+done
+for environment in "${deployment_scopes[@]}"; do
   gh variable set DEPLOYMENT_REPOSITORY_ID --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" --body "$repository_id"
   gh variable set DEPLOYMENT_REPOSITORY_OWNER_ID --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" --body "$repository_owner_id"
 done
 if [[ "$missing_keys" -gt 0 ]]; then
-  [[ "$missing_keys" -eq "${#deployment_scopes[@]}" ]] || { echo "Plan encryption key must be shared between plan and apply scopes." >&2; exit 1; }
+  [[ "$missing_keys" -eq "${#workload_deployment_scopes[@]}" ]] || { echo "Plan encryption key must be shared between plan and apply scopes." >&2; exit 1; }
   plan_key=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')
-  for environment in "${deployment_scopes[@]}"; do
+  for environment in "${workload_deployment_scopes[@]}"; do
     printf '%s' "$plan_key" | gh secret set TF_PLAN_ENCRYPTION_KEY --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment"
   done
   unset plan_key

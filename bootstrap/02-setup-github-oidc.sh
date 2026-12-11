@@ -269,15 +269,18 @@ if [[ -n "$IDENTITY_ROLE" ]]; then
     if [[ "$IDENTITY_ROLE" == APPLY ]]; then
       permissions+=(Policy.ReadWrite.ConditionalAccess DeviceManagementConfiguration.ReadWrite.All CloudPC.ReadWrite.All)
     fi
-    permission_pairs=()
+    resource_access=()
     for permission in "${permissions[@]}"; do
       role_id=$(az ad sp show --id "$GRAPH_RESOURCE_ID" \
         --query "appRoles[?value=='$permission' && contains(allowedMemberTypes, 'Application')].id | [0]" -o tsv)
       [[ -n "$role_id" && "$role_id" != null ]] || { echo "$permission application role was not found." >&2; exit 1; }
-      permission_pairs+=("${role_id}=Role")
+      resource_access+=("${role_id}")
     done
-    az ad app permission add --id "$APP_ID" --api "$GRAPH_RESOURCE_ID" \
-      --api-permissions "${permission_pairs[@]}" --only-show-errors --output none
+    permission_manifest=$(jq -cn --arg api "$GRAPH_RESOURCE_ID" \
+      --argjson access "$(printf '%s\n' "${resource_access[@]}" | jq -Rsc 'split("\n") | map(select(length > 0)) | unique | map({id:.,type:"Role"})')" \
+      '[{resourceAppId:$api,resourceAccess:$access}]')
+    az ad app update --id "$APP_ID" --required-resource-accesses "$permission_manifest" \
+      --only-show-errors --output none
     sleep 15
     az ad app permission admin-consent --id "$APP_ID" --only-show-errors --output none
   fi
