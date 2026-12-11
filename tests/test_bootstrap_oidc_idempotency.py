@@ -138,6 +138,13 @@ bash bootstrap/02-setup-github-oidc.sh --target {target} -o org -r repo -a fixtu
         self.assertIn("MUTATION: ad app permission add", result.stderr)
         self.assertIn("Policy.ReadWrite.ConditionalAccess", result.stderr)
         self.assertIn("DeviceManagementConfiguration.ReadWrite.All", result.stderr)
+        self.assertIn("CloudPC.ReadWrite.All", result.stderr)
+
+    def test_tenant_plan_does_not_receive_cloud_pc_write_permission(self):
+        result = self.invoke_role("PLAN", [{"displayName": "fixture-plan", "appId": CLIENT}],
+                                  [{"id": PRINCIPAL}], [], immutable=True, target="tenant")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("CloudPC.ReadWrite.All", result.stderr)
 
     def test_ambiguous_application_and_mismatched_trust_fail_closed(self):
         app = {"displayName": "fixture-apply", "appId": CLIENT}

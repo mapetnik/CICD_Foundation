@@ -84,7 +84,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -n "$WORKLOAD_SCOPE" ]]; then
-  required_values=(GITHUB_ORG GITHUB_REPO WORKLOAD_CLIENT_ID WORKLOAD_TENANT_ID WORKLOAD_SUBSCRIPTION_ID)
+  required_values=(GITHUB_ORG GITHUB_REPO WORKLOAD_CLIENT_ID WORKLOAD_TENANT_ID)
+  if [[ "$WORKLOAD_SCOPE" != tenant ]]; then required_values+=(WORKLOAD_SUBSCRIPTION_ID); fi
 else
   required_values=(GITHUB_ORG GITHUB_REPO TEST_CLIENT_ID TEST_TENANT_ID TEST_SUBSCRIPTION_ID)
   if [[ "$TEST_ONLY" == false ]]; then required_values+=(TENANT_CLIENT_ID TENANT_TENANT_ID PROD_CLIENT_ID PROD_TENANT_ID PROD_SUBSCRIPTION_ID); fi
@@ -101,8 +102,12 @@ if [[ -z "$WORKLOAD_SCOPE" && ${#PROD_REVIEWERS[@]} -eq 0 ]]; then
   exit 1
 fi
 if [[ -n "$WORKLOAD_SCOPE" ]]; then
-  registry=$(python "${SCRIPT_DIR}/../scripts/deployment_contract.py" environment "$WORKLOAD_SCOPE")
-  security_profile=$(jq -er '.security_profile' <<<"$registry")
+  if [[ "$WORKLOAD_SCOPE" == tenant ]]; then
+    security_profile="nonproduction"
+  else
+    registry=$(python "${SCRIPT_DIR}/../scripts/deployment_contract.py" environment "$WORKLOAD_SCOPE")
+    security_profile=$(jq -er '.security_profile' <<<"$registry")
+  fi
   if [[ "$security_profile" == production && ${#PROD_REVIEWERS[@]} -eq 0 ]]; then
     echo "Error: at least one independent reviewer is required for the production provisioner environment." >&2
     exit 1
@@ -125,7 +130,9 @@ if [[ -n "$WORKLOAD_SCOPE" ]]; then
   scope_key="${WORKLOAD_SCOPE^^}"
   scope_key="${scope_key//-/_}"
   gh variable set "AZURE_${scope_key}_TENANT_ID" --repo "${REPO}" --body "${WORKLOAD_TENANT_ID}"
-  gh variable set "AZURE_${scope_key}_SUBSCRIPTION_ID" --repo "${REPO}" --body "${WORKLOAD_SUBSCRIPTION_ID}"
+  if [[ "$WORKLOAD_SCOPE" != tenant ]]; then
+    gh variable set "AZURE_${scope_key}_SUBSCRIPTION_ID" --repo "${REPO}" --body "${WORKLOAD_SUBSCRIPTION_ID}"
+  fi
 else
   gh variable set AZURE_TEST_TENANT_ID --repo "${REPO}" --body "${TEST_TENANT_ID}"
   gh variable set AZURE_TEST_SUBSCRIPTION_ID --repo "${REPO}" --body "${TEST_SUBSCRIPTION_ID}"
@@ -168,16 +175,23 @@ create_environment() {
 # 'tenant' and 'test' have no required reviewers (fast-follow deploys);
 # 'prod' is gated by PROD_REVIEWERS - see docs/security-and-permissions.md.
 if [[ -n "$WORKLOAD_SCOPE" ]]; then
-  primary=$(jq -r '.github_apply_environment' <<<"$registry")
-  plan=$(jq -r '.github_plan_environment' <<<"$registry")
-  provisioner=$(jq -r '.github_rg_provisioner_environment' <<<"$registry")
-  prevent_self_review=$(jq -r '.allow_self_review | not' <<<"$registry")
+  if [[ "$WORKLOAD_SCOPE" == tenant ]]; then
+    primary="tenant"; plan="tenant"; provisioner=""
+  else
+    primary=$(jq -r '.github_apply_environment' <<<"$registry")
+    plan=$(jq -r '.github_plan_environment' <<<"$registry")
+    provisioner=$(jq -r '.github_rg_provisioner_environment' <<<"$registry")
+  fi
+  prevent_self_review=true
+  if [[ "$WORKLOAD_SCOPE" != tenant ]]; then
+    prevent_self_review=$(jq -r '.allow_self_review | not' <<<"$registry")
+  fi
   require_reviewers=false
   if [[ "$security_profile" == production ]]; then require_reviewers=true; fi
   create_environment "$primary" "$require_reviewers" "$prevent_self_review"
   [[ "$plan" == "$primary" ]] || create_environment "$plan" "$require_reviewers" "$prevent_self_review"
-  create_environment "$provisioner" "$require_reviewers" "$prevent_self_review"
-  create_environment "${WORKLOAD_SCOPE}-image-build" "$require_reviewers" "true"
+  if [[ -n "$provisioner" ]]; then create_environment "$provisioner" "$require_reviewers" "$prevent_self_review"; fi
+  if [[ "$WORKLOAD_SCOPE" != tenant ]]; then create_environment "${WORKLOAD_SCOPE}-image-build" "$require_reviewers" "true"; fi
 else
 create_environment "test" "false"
 if [[ "$TEST_ONLY" == false ]]; then

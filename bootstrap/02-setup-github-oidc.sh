@@ -267,7 +267,7 @@ if [[ -n "$IDENTITY_ROLE" ]]; then
   if [[ "$TARGET" == tenant ]]; then
     permissions=(Policy.Read.All Group.Read.All DeviceManagementConfiguration.Read.All)
     if [[ "$IDENTITY_ROLE" == APPLY ]]; then
-      permissions+=(Policy.ReadWrite.ConditionalAccess DeviceManagementConfiguration.ReadWrite.All)
+      permissions+=(Policy.ReadWrite.ConditionalAccess DeviceManagementConfiguration.ReadWrite.All CloudPC.ReadWrite.All)
     fi
     permission_pairs=()
     for permission in "${permissions[@]}"; do

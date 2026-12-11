@@ -86,7 +86,7 @@ python "${REPO_ROOT}/scripts/scope_values.py" --security-gate
 tenant_config=$(python "${REPO_ROOT}/scripts/environment_config.py" --scope tenant --all-domains --require-values --test-preparation "$@")
 workload_config=$(python "${REPO_ROOT}/scripts/environment_config.py" --scope "$BOOTSTRAP_SCOPE" --all-domains --require-values)
 workload_targets=("$BOOTSTRAP_SCOPE")
-identity_targets=("$BOOTSTRAP_SCOPE")
+identity_targets=(tenant "$BOOTSTRAP_SCOPE")
 
 # Resolve Terraform-owned groups before any provisioning or role assignment.
 # This is an inventory only; Terraform remains the resource group owner.
@@ -329,15 +329,22 @@ role_subject() {
   fi
 }
 for target in "${identity_targets[@]}"; do
-  config="$workload_config"; subscription="$TEST_SUBSCRIPTION_ID"; state_rg="$TEST_STATE_RG"; state_account="$TEST_STATE_ACCOUNT"; state_container="$TEST_STATE_CONTAINER"
-  container_scope="/subscriptions/${subscription}/resourceGroups/${state_rg}/providers/Microsoft.Storage/storageAccounts/${state_account}/blobServices/default/containers/${state_container}"
+  if [[ "$target" == tenant ]]; then
+    target_prefix="gh-oidc-cicd-foundation-tenant"
+  else
+    target_prefix="$identity_prefix"
+  fi
   for identity_role in PLAN APPLY; do
     role_lower="${identity_role,,}"
-    app_name="${identity_prefix}-${role_lower}"
-    environment=$(jq -er --arg key "github_${role_lower}_environment" '.[$key]' <<<"$environment_config")
+    app_name="${target_prefix}-${role_lower}"
+    if [[ "$target" == tenant ]]; then
+      environment="tenant"
+    else
+      environment=$(jq -er --arg key "github_${role_lower}_environment" '.[$key]' <<<"$environment_config")
+    fi
     subject=$(role_subject "$environment" "terraform-${role_lower}.yml")
     args=(--target "$target" -o "$GITHUB_ORG" -r "$GITHUB_REPO" -a "$app_name" -b "$DEFAULT_BRANCH" --identity-role "$identity_role" --federated-subject "$subject")
-    if [[ "$target" != tenant ]]; then args+=(-s "$subscription"); fi
+    if [[ "$target" != tenant ]]; then args+=(-s "$TEST_SUBSCRIPTION_ID"); fi
     identity=$("${SCRIPT_DIR}/02-setup-github-oidc.sh" "${args[@]}")
     CLIENT_IDS["$target/$identity_role"]=$(jq -er '.client_id' <<<"$identity")
     PRINCIPAL_IDS["$target/$identity_role"]=$(jq -er '.principal_object_id' <<<"$identity")
@@ -355,7 +362,7 @@ for target in "${identity_targets[@]}"; do
     [[ "${provisioner_name,,}" != "${image_name,,}" ]] || { echo "Provisioner app name must be distinct." >&2; exit 1; }
     provisioner_environment=$(python "${REPO_ROOT}/scripts/deployment_contract.py" rg-provisioner-environment "$target")
     subject=$(role_subject "$provisioner_environment" terraform-provision.yml)
-    identity=$("${SCRIPT_DIR}/02-setup-github-oidc.sh" --target "$target" -o "$GITHUB_ORG" -r "$GITHUB_REPO" -a "$provisioner_name" -b "$DEFAULT_BRANCH" -s "$subscription" --identity-role RG_PROVISIONER --federated-subject "$subject")
+    identity=$("${SCRIPT_DIR}/02-setup-github-oidc.sh" --target "$target" -o "$GITHUB_ORG" -r "$GITHUB_REPO" -a "$provisioner_name" -b "$DEFAULT_BRANCH" -s "$TEST_SUBSCRIPTION_ID" --identity-role RG_PROVISIONER --federated-subject "$subject")
     CLIENT_IDS["$target/RG_PROVISIONER"]=$(jq -er '.client_id' <<<"$identity")
     PRINCIPAL_IDS["$target/RG_PROVISIONER"]=$(jq -er '.principal_object_id' <<<"$identity")
     for other in PLAN APPLY; do
@@ -617,7 +624,7 @@ done
 if [[ -n "$aib_original_pathconv" ]]; then export MSYS_NO_PATHCONV="$aib_original_pathconv"; else unset MSYS_NO_PATHCONV; fi
 
 # State initialization is performed separately by the protected workflow.
-for target in "${identity_targets[@]}"; do
+for target in "${workload_targets[@]}"; do
   subscription="$TEST_SUBSCRIPTION_ID"
   container_scope="/subscriptions/${subscription}/resourceGroups/${TEST_STATE_RG}/providers/Microsoft.Storage/storageAccounts/${TEST_STATE_ACCOUNT}/blobServices/default/containers/${TEST_STATE_CONTAINER}"
   writer_definition=$(sed "s|__BOOTSTRAP_SUBSCRIPTION_ID__|${subscription}|g" "${SCRIPT_DIR}/state-writer-role.json")
@@ -669,6 +676,8 @@ for reviewer in "${PROD_REVIEWERS[@]}"; do REVIEWER_ARGS+=(-u "$reviewer"); done
 "${SCRIPT_DIR}/03-setup-github-repo.sh" --role-identities-only -o "$GITHUB_ORG" -r "$GITHUB_REPO" -b "$DEFAULT_BRANCH" \
   --scope "$BOOTSTRAP_SCOPE" --client-id "${CLIENT_IDS[$BOOTSTRAP_SCOPE/APPLY]}" --tenant-id "$ENTRA_TENANT_ID" \
   --subscription-id "$TEST_SUBSCRIPTION_ID" "${REVIEWER_ARGS[@]}"
+"${SCRIPT_DIR}/03-setup-github-repo.sh" --role-identities-only -o "$GITHUB_ORG" -r "$GITHUB_REPO" -b "$DEFAULT_BRANCH" \
+  --scope tenant --client-id "${CLIENT_IDS[tenant/APPLY]}" --tenant-id "$ENTRA_TENANT_ID"
 
 repository_info=$(gh api "repos/${GITHUB_ORG}/${GITHUB_REPO}")
 repository_id=$(jq -er '.id | select(type == "number" and . > 0) | tostring' <<<"$repository_info")
@@ -693,7 +702,8 @@ for environment in "${bootstrap_scopes[@]}"; do
   gh secret set CONFIG_VALUES_TENANT --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" < "$tenant_values_file"
   gh secret set "CONFIG_VALUES_${values_key}" --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" < "$workload_values_file"
 done
-mapfile -t deployment_scopes < <(printf '%s\n' "$plan_environment" "$apply_environment" | sort -u)
+gh secret set CONFIG_VALUES_TENANT --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env tenant < "$tenant_values_file"
+mapfile -t deployment_scopes < <(printf '%s\n' tenant "$plan_environment" "$apply_environment" | sort -u)
 missing_keys=0
 for environment in "${deployment_scopes[@]}"; do
   names=$(gh secret list --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" --json name)
@@ -712,7 +722,11 @@ fi
 
 for target in "${identity_targets[@]}"; do
   for identity_role in PLAN APPLY; do
-    environment=$(python "${REPO_ROOT}/scripts/deployment_contract.py" workflow-environment "$target" "${identity_role,,}")
+    if [[ "$target" == tenant ]]; then
+      environment="tenant"
+    else
+      environment=$(python "${REPO_ROOT}/scripts/deployment_contract.py" workflow-environment "$target" "${identity_role,,}")
+    fi
     gh variable set "ARM_CLIENT_ID_${identity_role}" --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" --body "${CLIENT_IDS[$target/$identity_role]}"
     if [[ "$identity_role" == PLAN ]]; then other_role=APPLY; else other_role=PLAN; fi
     gh variable set "DEPLOYMENT_OTHER_ROLE_CLIENT_ID_${identity_role}" --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" --body "${CLIENT_IDS[$target/$other_role]}"
