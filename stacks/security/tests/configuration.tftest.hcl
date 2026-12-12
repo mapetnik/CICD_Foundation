@@ -15,7 +15,7 @@ run "uses_selected_tenant_break_glass_group" {
   }
 
   assert {
-    condition     = data.azuread_group.break_glass.display_name == local.config.stacks.security.break_glass_group_display_name
+    condition     = data.azuread_group.break_glass[0].display_name == local.config.stacks.security.break_glass_group_display_name
     error_message = "The break-glass group must come from the selected tenant configuration."
   }
 }
@@ -35,8 +35,8 @@ run "uses_resolved_scope_configuration" {
   }
 
   assert {
-    condition     = data.azuread_group.break_glass.display_name == "resolved-test-break-glass"
-    error_message = "Terraform must consume the merged in-memory scope document."
+    condition     = length(data.azuread_group.break_glass) == 0
+    error_message = "Disabled security must not discover emergency-access resources."
   }
 }
 
