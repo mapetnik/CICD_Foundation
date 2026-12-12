@@ -54,15 +54,19 @@ PIM resources are disabled by default and require both verified licensing and
 a separate privileged execution authorization. The normal workload APPLY
 identities do not receive PIM permissions.
 
-When PIM for Groups is enabled, PLAN requires the Microsoft Graph read roles
-for group eligibility, assignments, and role-management policies. The isolated
-privileged identity requires `PrivilegedEligibilitySchedule.ReadWrite.AzureADGroup`,
+When PIM for Groups is enabled, PLAN requires
+`PrivilegedEligibilitySchedule.Read.AzureADGroup`,
+`PrivilegedAssignmentSchedule.Read.AzureADGroup`, and
+`RoleManagementPolicy.Read.AzureADGroup`. The isolated privileged identity requires
+`PrivilegedEligibilitySchedule.ReadWrite.AzureADGroup`,
 `PrivilegedAssignmentSchedule.ReadWrite.AzureADGroup`, and
 `RoleManagementPolicy.ReadWrite.AzureADGroup`.
 
 Directory-role eligibility requires `RoleEligibilitySchedule.Read.Directory`
-for PLAN and `RoleEligibilitySchedule.ReadWrite.Directory` or
-`RoleManagement.ReadWrite.Directory` for the privileged execution identity.
+plus `RoleManagement.Read.Directory` for role-template resolution in PLAN.
+The privileged execution identity requires
+`RoleEligibilitySchedule.ReadWrite.Directory` or
+`RoleManagement.ReadWrite.Directory`.
 AzureAD 3.10.0 cannot declaratively manage time-limited active directory-role
 assignments or directory-role management policies; those declarations fail
 validation rather than being ignored.
@@ -79,7 +83,9 @@ Privileged Role Administrator, or equivalent subscription-wide standing access.
 The ARM reads are `Microsoft.Authorization/roleDefinitions/read`,
 `Microsoft.Authorization/roleAssignments/read`,
 `Microsoft.Authorization/roleEligibilityScheduleInstances/read`,
-`Microsoft.Authorization/roleAssignmentScheduleInstances/read`, and
+`Microsoft.Authorization/roleAssignmentScheduleInstances/read`,
+`Microsoft.Authorization/roleEligibilityScheduleRequests/read`,
+`Microsoft.Authorization/roleAssignmentScheduleRequests/read`, and
 `Microsoft.Authorization/roleManagementPolicies/read`. The approved privileged
 identity additionally requires
 `Microsoft.Authorization/roleEligibilityScheduleRequests/write`,
@@ -89,9 +95,9 @@ scope. Entra directory and PIM-for-Groups writes additionally require an
 appropriate directory role such as Privileged Role Administrator; Graph
 application permissions alone are not the authorization boundary.
 
-The pinned PIM policy resources expose only the eligible-assignment
-notification block. Active-assignment and eligible-activation notification
-categories are rejected explicitly instead of being silently dropped.
+The pinned PIM policy resources support active-assignment,
+eligible-activation, and eligible-assignment notification categories. Each
+category is declarative; unknown categories are rejected.
 
 All PIM configurations identify deployment-controlled principals and groups.
 They reject assignments to the current deployment principal or a controlled
@@ -100,6 +106,12 @@ graph or use Terraform validation as an authorization boundary. Live PIM
 execution requires a separately reviewed identity, effective-access evidence,
 P2 or Entra ID Governance licensing, and explicit approval. Existing
 permanent assignments are neither adopted nor converted automatically.
+
+PIM is dormant by default. Disabled blocks create no PIM resources and perform
+no PIM discovery, licensing, permission, or policy validation beyond parsing
+their explicit enable flag. Enabled blocks are independently validated, so a
+PIM prerequisite blocks only the PIM-dependent work and not unrelated
+domains.
 
 Use required reviewers for production apply and for PR plan scopes that can assume deployment identities. Restrict apply scopes to trusted branches and protect main. Treat Terraform state and saved plans as sensitive, including session host registration tokens and generated credentials. Confirm emergency access and report-only policy behavior before enabling Conditional Access enforcement.
 

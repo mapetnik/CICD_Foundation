@@ -31,6 +31,107 @@ SCHEDULE = {"name", "days_of_week", "ramp_up_start_time", "ramp_up_load_balancin
             "ramp_down_minimum_hosts_percent", "ramp_down_force_logoff_users", "ramp_down_wait_time_minutes",
             "ramp_down_notification_message", "ramp_down_capacity_threshold_percent", "ramp_down_stop_hosts_when",
             "off_peak_start_time", "off_peak_load_balancing_algorithm"}
+GUID_PATTERN = re.compile(GUID)
+
+
+def validate_pim_block(settings, label, *, group=False, directory=False, azure=False):
+    def canonical(value):
+        return value.casefold() if isinstance(value, str) else value
+
+    if "enabled" not in settings:
+        return
+    if settings.get("enabled") is False:
+        return
+    if type(settings.get("enabled")) is not bool:
+        raise ValueError(f"{label}: enabled must be boolean")
+    if settings.get("enabled") is not True:
+        return
+    if not settings.get("license_verified") or not settings.get("authorization_verified"):
+        raise ValueError(f"{label}: verified licensing and privileged authorization are required")
+    for key in ("controlled_principal_ids", "controlled_group_ids"):
+        values = settings.get(key, [])
+        if not isinstance(values, list) or any(not isinstance(value, str) or not GUID_PATTERN.fullmatch(value) for value in values):
+            raise ValueError(f"{label}: {key} must contain Entra object IDs")
+    if directory:
+        if settings.get("unsupported_active_assignments") or settings.get("unsupported_policies"):
+            raise ValueError(f"{label}: active assignments and directory-role policies are unsupported by AzureAD 3.10.0")
+        assignments = settings.get("eligible_assignments", {})
+        for key, assignment in assignments.items():
+            if assignment.get("enabled", True) is not False and not (
+                assignment.get("role_definition_id") or assignment.get("role_definition_ref")
+            ):
+                raise ValueError(f"{label}.{key}: role_definition_id or role_definition_ref is required")
+        return
+    assignments = settings.get("assignments", {})
+    policies = settings.get("policies", {})
+    if not isinstance(assignments, dict) or not isinstance(policies, dict):
+        raise ValueError(f"{label}: assignments and policies must be mappings")
+    owners = []
+    for key, assignment in assignments.items():
+        if assignment.get("enabled", True) is False:
+            continue
+        kind = assignment.get("assignment_kind")
+        if kind not in {"eligible", "active"}:
+            raise ValueError(f"{label}.{key}: assignment_kind must be eligible or active")
+        if group:
+            identity = (
+                str(assignment.get("group_id") or assignment.get("group_ref")),
+                assignment.get("assignment_type"),
+                assignment.get("principal_id"),
+                kind,
+            )
+            if assignment.get("assignment_type") not in {"member", "owner"}:
+                raise ValueError(f"{label}.{key}: assignment_type must be member or owner")
+        elif azure:
+            identity = (
+                assignment.get("scope"),
+                assignment.get("role_definition_id") or assignment.get("role_definition_ref"),
+                assignment.get("principal_id"),
+                kind,
+            )
+        else:
+            identity = ()
+        owners.append(tuple(canonical(value) for value in identity))
+    if len(owners) != len(set(owners)):
+        raise ValueError(f"{label}: duplicate assignment configuration")
+    policy_owners = []
+    for key, policy in policies.items():
+        if policy.get("enabled", True) is False:
+            continue
+        activation = policy.get("activation", {})
+        if activation.get("require_approval") and not activation.get("approvers"):
+            raise ValueError(f"{label}.{key}: approval requires at least one approver")
+        controlled = {
+            value.casefold()
+            for setting in ("controlled_principal_ids", "controlled_group_ids")
+            for value in settings.get(setting, [])
+        }
+        if any(approver.get("object_id", "").casefold() in controlled
+               for approver in activation.get("approvers", [])):
+            raise ValueError(f"{label}.{key}: approval cannot use a controlled principal or group")
+        if activation.get("require_mfa") and activation.get("authentication_context"):
+            raise ValueError(f"{label}.{key}: MFA and authentication context are mutually exclusive")
+        if group:
+            policy_owners.append((
+                canonical(policy.get("group_id") or policy.get("group_ref")),
+                canonical(policy.get("role_id")),
+            ))
+        elif azure:
+            policy_owners.append((
+                canonical(policy.get("scope")),
+                canonical(policy.get("role_definition_id") or policy.get("role_definition_ref")),
+            ))
+    if len(policy_owners) != len(set(policy_owners)):
+        raise ValueError(f"{label}: conflicting role management policies")
+
+
+def validate_pim_configuration(document):
+    identity = document.get("stacks", {}).get("identity", {})
+    security = document.get("stacks", {}).get("security", {})
+    platform = document.get("platform_ops", {}).get("governance", {}).get("pim", {})
+    validate_pim_block(identity.get("pim_for_groups", {}), "identity.pim_for_groups", group=True)
+    validate_pim_block(security.get("pim", {}), "security.pim", directory=True)
+    validate_pim_block(platform, "platform_ops.governance.pim", azure=True)
 
 
 def audit_placeholders(value, path=()):
@@ -229,6 +330,7 @@ def main(resolved=None):
     elif selected:
         tenant = load_scope_domains(ROOT, "tenant", test_preparation=True)
     identity = tenant["stacks"]["identity"].get("identity", {}).get("hybrid_identity", {})
+    validate_pim_configuration(tenant)
     if identity:
         validate_identity(identity)
     naming = tenant["tenant"]["naming_standards"]
@@ -243,6 +345,7 @@ def main(resolved=None):
     for scope, document in documents.items():
         if selected and scope != selected:
             continue
+        validate_pim_configuration(document)
         if document["global"]["region_short_codes"] != naming["subnet_region_short_codes"]:
             raise ValueError(f"{scope} region shortcodes must match the tenant CAF subnet shortcodes")
         validate_avd(document["avd"], identity)

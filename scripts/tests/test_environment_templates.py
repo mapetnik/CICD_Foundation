@@ -14,6 +14,65 @@ CHECKS = runpy.run_path(str(ROOT / "scripts/validate-environment-templates.py"))
 
 
 class EnvironmentTemplatesTest(unittest.TestCase):
+    def test_pim_requires_authorization_and_rejects_conflicts(self):
+        base = {
+            "enabled": True,
+            "license_verified": True,
+            "authorization_verified": True,
+            "controlled_principal_ids": [],
+            "controlled_group_ids": [],
+        }
+        guid = "00000000-0000-0000-0000-000000000001"
+        group = base | {
+            "assignments": {
+                "eligible": {
+                    "assignment_kind": "eligible",
+                    "assignment_type": "member",
+                    "group_id": guid,
+                    "principal_id": guid,
+                }
+            },
+            "policies": {},
+        }
+        CHECKS["validate_pim_block"](group, "identity.pim_for_groups", group=True)
+        with self.assertRaisesRegex(ValueError, "verified licensing"):
+            CHECKS["validate_pim_block"](group | {"license_verified": False}, "identity.pim_for_groups", group=True)
+        duplicate = group | {"assignments": {**group["assignments"], "duplicate": dict(group["assignments"]["eligible"])}}
+        with self.assertRaisesRegex(ValueError, "duplicate assignment"):
+            CHECKS["validate_pim_block"](duplicate, "identity.pim_for_groups", group=True)
+        conflicting = base | {
+            "assignments": {},
+            "policies": {
+                "one": {"group_id": guid, "role_id": "member"},
+                "two": {"group_id": guid.upper(), "role_id": "member"},
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "conflicting role management"):
+            CHECKS["validate_pim_block"](conflicting, "identity.pim_for_groups", group=True)
+        controlled_approver = base | {
+            "controlled_group_ids": [guid],
+            "assignments": {},
+            "policies": {
+                "one": {
+                    "group_id": "00000000-0000-0000-0000-000000000002",
+                    "role_id": "member",
+                    "activation": {
+                        "require_approval": True,
+                        "approvers": [{"object_id": guid}],
+                    },
+                }
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "controlled principal or group"):
+            CHECKS["validate_pim_block"](controlled_approver, "identity.pim_for_groups", group=True)
+        unsupported = base | {
+            "unsupported_active_assignments": {"admin": {}},
+            "unsupported_policies": {},
+            "eligible_assignments": {},
+        }
+        with self.assertRaisesRegex(ValueError, "unsupported by AzureAD"):
+            CHECKS["validate_pim_block"](unsupported, "security.pim", directory=True)
+
     def test_environment_placeholders_and_caf_codes(self):
         for path in (ROOT / "scopes").rglob("*.yaml"):
             CHECKS["audit_placeholders"](yaml.safe_load(path.read_text(encoding="utf-8")))

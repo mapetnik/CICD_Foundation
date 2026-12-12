@@ -21,51 +21,62 @@ run "resolves_multiple_azure_pim_assignments" {
     environment = "test"
     resolved_scope_json = jsonencode({
       global = {
-        environment = "test"
-        tenant_id = "00000000-0000-0000-0000-000000000001"
+        environment     = "test"
+        tenant_id       = "00000000-0000-0000-0000-000000000001"
         subscription_id = "00000000-0000-0000-0000-000000000002"
-        company_code = "fixture"
-        location = "westeurope"
-        tags = { cost_center = "fixture", environment = "test", owner = "fixture@example.org" }
+        company_code    = "fixture"
+        location        = "westeurope"
+        tags            = { cost_center = "fixture", environment = "test", owner = "fixture@example.org" }
       }
       platform_ops = {
         enabled = false
         governance = { pim = {
-          enabled = true
-          license_verified = true
+          enabled                = true
+          license_verified       = true
           authorization_verified = true
           assignments = {
             reader = {
-              assignment_kind = "eligible"
-              scope = "/subscriptions/00000000-0000-0000-0000-000000000002"
+              assignment_kind    = "eligible"
+              scope              = "/subscriptions/00000000-0000-0000-0000-000000000002"
               role_definition_id = "/subscriptions/00000000-0000-0000-0000-000000000002/providers/Microsoft.Authorization/roleDefinitions/00000000-0000-0000-0000-000000000003"
-              principal_id = "00000000-0000-0000-0000-000000000004"
-              justification = "Approved reader access"
-              schedule = { duration_days = 30 }
+              principal_id       = "00000000-0000-0000-0000-000000000004"
+              justification      = "Approved reader access"
+              schedule           = { duration_days = 30 }
             }
             contributor = {
-              assignment_kind = "active"
-              scope = "/subscriptions/00000000-0000-0000-0000-000000000002"
+              assignment_kind    = "active"
+              scope              = "/subscriptions/00000000-0000-0000-0000-000000000002"
               role_definition_id = "/subscriptions/00000000-0000-0000-0000-000000000002/providers/Microsoft.Authorization/roleDefinitions/00000000-0000-0000-0000-000000000005"
-              principal_id = "00000000-0000-0000-0000-000000000006"
-              justification = "Time-limited operator access"
-              schedule = { duration_hours = 8 }
+              principal_id       = "00000000-0000-0000-0000-000000000006"
+              justification      = "Time-limited operator access"
+              schedule           = { duration_hours = 8 }
             }
           }
           policies = {
             reader = {
-              scope = "/subscriptions/00000000-0000-0000-0000-000000000002"
+              scope              = "/subscriptions/00000000-0000-0000-0000-000000000002"
               role_definition_id = "/subscriptions/00000000-0000-0000-0000-000000000002/providers/Microsoft.Authorization/roleDefinitions/00000000-0000-0000-0000-000000000003"
               activation = {
-                maximum_duration = "PT4H"
-                require_approval = true
+                maximum_duration      = "PT4H"
+                require_approval      = true
                 require_justification = true
-                require_ticket_info = true
-                require_mfa = true
-                approvers = [{ object_id = "00000000-0000-0000-0000-000000000020", type = "User" }]
+                require_ticket_info   = true
+                require_mfa           = true
+                approvers             = [{ object_id = "00000000-0000-0000-0000-000000000020", type = "User" }]
               }
-              active_assignment = { expiration_required = true, expire_after = "P90D" }
+              active_assignment   = { expiration_required = true, expire_after = "P90D" }
               eligible_assignment = { expiration_required = true, expire_after = "P30D" }
+              notifications = {
+                active_assignments = {
+                  admin = { default_recipients = true, level = "Critical" }
+                }
+                eligible_activations = {
+                  approver = { default_recipients = true, level = "All" }
+                }
+                eligible_assignments = {
+                  assignee = { default_recipients = true, level = "All" }
+                }
+              }
             }
           }
         } }
@@ -75,8 +86,8 @@ run "resolves_multiple_azure_pim_assignments" {
 
   assert {
     condition = (length(azurerm_pim_eligible_role_assignment.this) == 1 &&
-    length(azurerm_pim_active_role_assignment.this) == 1 &&
-      length(azurerm_role_management_policy.this) == 1)
+      length(azurerm_pim_active_role_assignment.this) == 1 &&
+    length(azurerm_role_management_policy.this) == 1)
     error_message = "Eligible and active Azure PIM assignments must be managed independently."
   }
 }

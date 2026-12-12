@@ -7,6 +7,17 @@ override_data {
   }
 }
 
+override_data {
+  target = data.azuread_directory_role_templates.pim
+  values = {
+    role_templates = [{
+      description  = "Fixture directory role"
+      display_name = "Fixture Administrator"
+      object_id    = "00000000-0000-0000-0000-000000000010"
+    }]
+  }
+}
+
 run "uses_selected_tenant_break_glass_group" {
   command = plan
 
@@ -34,10 +45,10 @@ run "rejects_unsupported_directory_pim_policy" {
       stacks = { security = {
         enabled = false
         pim = {
-          enabled = true
-          license_verified = true
+          enabled                = true
+          license_verified       = true
           authorization_verified = true
-          unsupported_policies = { admin = { role_definition_id = "fixture" } }
+          unsupported_policies   = { admin = { role_definition_id = "fixture" } }
         }
       } }
     })
@@ -65,3 +76,38 @@ run "uses_resolved_scope_configuration" {
   }
 }
 
+run "resolves_directory_role_name" {
+  command = plan
+  variables {
+    environment = "tenant"
+    resolved_scope_json = jsonencode({
+      global = { environment = "tenant" }
+      stacks = { security = {
+        enabled = false
+        pim = {
+          enabled                = true
+          license_verified       = true
+          authorization_verified = true
+          role_definitions = {
+            administrator = { name = "Fixture Administrator" }
+          }
+          eligible_assignments = {
+            administrator = {
+              role_definition_ref = "administrator"
+              principal_id        = "00000000-0000-0000-0000-000000000011"
+              justification       = "Approved test eligibility"
+            }
+          }
+        }
+      } }
+    })
+  }
+
+  assert {
+    condition = (
+      azuread_directory_role_eligibility_schedule_request.this["administrator"].role_definition_id ==
+      "00000000-0000-0000-0000-000000000010"
+    )
+    error_message = "Directory role names must resolve through discovered role templates."
+  }
+}

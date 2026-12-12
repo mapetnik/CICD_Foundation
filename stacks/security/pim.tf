@@ -2,12 +2,28 @@ locals {
   directory_pim         = try(local.config.stacks.security.pim, {})
   directory_pim_enabled = try(local.directory_pim.enabled, false)
   directory_pim_eligible_assignments = {
-    for key, assignment in try(local.directory_pim.eligible_assignments, {}) : key => assignment
+    for key, assignment in try(local.directory_pim.eligible_assignments, {}) : key => merge(assignment, {
+      role_definition_id = try(
+        assignment.role_definition_id,
+        one([
+          for role in data.azuread_directory_role_templates.pim[0].role_templates :
+          role.object_id if role.display_name == try(
+            local.directory_pim.role_definitions[assignment.role_definition_ref].name,
+            assignment.role_definition_ref
+          )
+        ]),
+        null
+      )
+    })
     if try(assignment.enabled, true) == true
   }
 }
 
 data "azuread_client_config" "current" {}
+
+data "azuread_directory_role_templates" "pim" {
+  count = local.directory_pim_enabled ? 1 : 0
+}
 
 resource "terraform_data" "directory_pim_validation" {
   count = local.directory_pim_enabled ? 1 : 0
@@ -31,12 +47,19 @@ resource "terraform_data" "directory_pim_validation" {
         can(regex("^[0-9a-fA-F-]{36}$", assignment.principal_id)) &&
         can(regex("^[0-9a-fA-F-]{36}$", assignment.role_definition_id)) &&
         trimspace(assignment.justification) != "" &&
-        alltrue([for name in keys(assignment) : contains(["enabled", "principal_id", "role_definition_id", "directory_scope_id", "justification"], name)]) &&
+        alltrue([for name in keys(assignment) : contains(["enabled", "principal_id", "role_definition_id", "role_definition_ref", "directory_scope_id", "justification"], name)]) &&
         trimspace(try(assignment.directory_scope_id, "/")) != "" &&
         !contains([for id in try(local.directory_pim.controlled_principal_ids, []) : lower(id)], lower(assignment.principal_id)) &&
         lower(assignment.principal_id) != lower(data.azuread_client_config.current.object_id)
       ])
       error_message = "Directory-role eligibility contains an unresolved or privilege-escalating assignment."
+    }
+    precondition {
+      condition = length(distinct([
+        for assignment in values(local.directory_pim_eligible_assignments) :
+        "${lower(assignment.role_definition_id)}:${lower(assignment.principal_id)}:${lower(try(assignment.directory_scope_id, "/"))}"
+      ])) == length(local.directory_pim_eligible_assignments)
+      error_message = "Each directory-role eligibility assignment must have one declarative owner."
     }
   }
 }
