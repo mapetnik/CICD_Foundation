@@ -17,6 +17,7 @@ locals {
 }
 
 data "azuread_group" "break_glass" {
+  count            = local.is_enabled ? 1 : 0
   display_name     = local.config.stacks.security.break_glass_group_display_name
   security_enabled = true
 }
@@ -25,7 +26,7 @@ module "conditional_access" {
   count  = local.is_enabled ? 1 : 0
   source = "../../modules/security/conditional-access"
 
-  break_glass_group_object_ids    = [data.azuread_group.break_glass.object_id]
+  break_glass_group_object_ids    = try([data.azuread_group.break_glass[0].object_id], [])
   policy_state                    = try(local.config.stacks.security.policy_state, null)
   included_applications           = try(local.config.stacks.security.included_applications, null)
   enable_require_mfa              = try(local.config.stacks.security.enable_require_mfa, null)
