@@ -11,6 +11,13 @@ run "uses_selected_tenant_identity" {
     condition     = local.hybrid_identity.enabled == false && local.hybrid_identity.mode == "cloud_only"
     error_message = "Hybrid identity must come from the selected tenant configuration."
   }
+
+  assert {
+    condition = (length(azuread_privileged_access_group_eligibility_schedule.this) == 0 &&
+      length(azuread_privileged_access_group_assignment_schedule.this) == 0 &&
+    length(azuread_group_role_management_policy.this) == 0)
+    error_message = "PIM resources must remain absent when disabled."
+  }
 }
 
 run "uses_resolved_scope_configuration" {
@@ -37,5 +44,98 @@ run "rejects_incomplete_enabled_hybrid_identity" {
     resolved_scope_json = jsonencode({ stacks = { identity = { identity = { hybrid_identity = { enabled = true } } } } })
   }
   expect_failures = [terraform_data.hybrid_identity_contract]
+}
+
+run "resolves_multiple_group_pim_assignments" {
+  command = plan
+  variables {
+    environment = "tenant"
+    resolved_scope_json = jsonencode({
+      global = { environment = "tenant" }
+      stacks = { identity = {
+        identity = { hybrid_identity = { enabled = false, mode = "cloud_only" } }
+        pim_for_groups = {
+          enabled = true
+          license_verified = true
+          authorization_verified = true
+          groups = {
+            operators = { group_id = "00000000-0000-0000-0000-000000000010" }
+          }
+          assignments = {
+            operator-owner = {
+              assignment_kind = "eligible"
+              assignment_type = "owner"
+              group_ref = "operators"
+              principal_id = "00000000-0000-0000-0000-000000000011"
+              duration = "P30D"
+              justification = "Approved operator access"
+            }
+            operator-member = {
+              assignment_kind = "active"
+              assignment_type = "member"
+              group_ref = "operators"
+              principal_id = "00000000-0000-0000-0000-000000000012"
+              expiration_date = "2030-01-01T00:00:00Z"
+              justification = "Time-limited access"
+            }
+          }
+
+          policies = {
+            operators = {
+              group_ref = "operators"
+              role_id = "owner"
+              activation = {
+                maximum_duration = "PT4H"
+                require_approval = true
+                require_justification = true
+                require_ticket_info = true
+                require_mfa = true
+                approvers = [{ object_id = "00000000-0000-0000-0000-000000000020", type = "singleUser" }]
+              }
+              active_assignment = { expiration_required = true, expire_after = "P90D" }
+              eligible_assignment = { expiration_required = true, expire_after = "P30D" }
+            }
+          }
+
+        }
+      } }
+    })
+  }
+
+  assert {
+    condition = (length(azuread_privileged_access_group_eligibility_schedule.this) == 1 &&
+    length(azuread_privileged_access_group_assignment_schedule.this) == 1 &&
+    length(azuread_group_role_management_policy.this) == 1)
+    error_message = "Eligible and active PIM for Groups assignments must be managed independently."
+  }
+}
+
+run "rejects_controlled_group_policy_with_different_case" {
+  command = plan
+  variables {
+    environment = "tenant"
+    resolved_scope_json = jsonencode({
+      global = { environment = "tenant" }
+      stacks = { identity = {
+        identity = { hybrid_identity = { enabled = false, mode = "cloud_only" } }
+        pim_for_groups = {
+          enabled = true
+          license_verified = true
+          authorization_verified = true
+          controlled_group_ids = ["AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA"]
+          policies = {
+            controlled = {
+              group_id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+              role_id = "owner"
+              activation = {}
+              active_assignment = {}
+              eligible_assignment = {}
+            }
+          }
+        }
+      } }
+    })
+  }
+  expect_failures = [terraform_data.group_pim_validation]
 }
 

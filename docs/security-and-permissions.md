@@ -48,6 +48,59 @@ provisioning and at the new resource group and VMSS before opening admission.
 
 The test and production apps use Microsoft Graph `CloudPC.ReadWrite.All` for Windows 365. This permission is tenant-wide. Separate assignment groups and policy names in a shared tenant, and use separate tenants when you require isolation at the Graph authorization boundary. The tenant app needs the Graph roles used by Conditional Access, emergency access group lookup, and Intune.
 
+## Declarative PIM authorization
+
+PIM resources are disabled by default and require both verified licensing and
+a separate privileged execution authorization. The normal workload APPLY
+identities do not receive PIM permissions.
+
+When PIM for Groups is enabled, PLAN requires the Microsoft Graph read roles
+for group eligibility, assignments, and role-management policies. The isolated
+privileged identity requires `PrivilegedEligibilitySchedule.ReadWrite.AzureADGroup`,
+`PrivilegedAssignmentSchedule.ReadWrite.AzureADGroup`, and
+`RoleManagementPolicy.ReadWrite.AzureADGroup`.
+
+Directory-role eligibility requires `RoleEligibilitySchedule.Read.Directory`
+for PLAN and `RoleEligibilitySchedule.ReadWrite.Directory` or
+`RoleManagement.ReadWrite.Directory` for the privileged execution identity.
+AzureAD 3.10.0 cannot declaratively manage time-limited active directory-role
+assignments or directory-role management policies; those declarations fail
+validation rather than being ignored.
+
+Azure resource PIM is managed through ARM, not Microsoft Graph. The PLAN
+identity requires read access to eligible and active schedule instances,
+requests, role definitions, and role-management policies. The isolated
+privileged identity requires write access to role eligibility and active
+schedule requests, role-management policies, and the target role assignment
+resources, scoped to only the configured management group, subscription,
+resource group, or resource. Do not grant Owner, User Access Administrator,
+Privileged Role Administrator, or equivalent subscription-wide standing access.
+
+The ARM reads are `Microsoft.Authorization/roleDefinitions/read`,
+`Microsoft.Authorization/roleAssignments/read`,
+`Microsoft.Authorization/roleEligibilityScheduleInstances/read`,
+`Microsoft.Authorization/roleAssignmentScheduleInstances/read`, and
+`Microsoft.Authorization/roleManagementPolicies/read`. The approved privileged
+identity additionally requires
+`Microsoft.Authorization/roleEligibilityScheduleRequests/write`,
+`Microsoft.Authorization/roleAssignmentScheduleRequests/write`, and
+`Microsoft.Authorization/roleManagementPolicies/write` at the configured
+scope. Entra directory and PIM-for-Groups writes additionally require an
+appropriate directory role such as Privileged Role Administrator; Graph
+application permissions alone are not the authorization boundary.
+
+The pinned PIM policy resources expose only the eligible-assignment
+notification block. Active-assignment and eligible-activation notification
+categories are rejected explicitly instead of being silently dropped.
+
+All PIM configurations identify deployment-controlled principals and groups.
+They reject assignments to the current deployment principal or a controlled
+principal/group. This repository does not infer the full effective privilege
+graph or use Terraform validation as an authorization boundary. Live PIM
+execution requires a separately reviewed identity, effective-access evidence,
+P2 or Entra ID Governance licensing, and explicit approval. Existing
+permanent assignments are neither adopted nor converted automatically.
+
 Use required reviewers for production apply and for PR plan scopes that can assume deployment identities. Restrict apply scopes to trusted branches and protect main. Treat Terraform state and saved plans as sensitive, including session host registration tokens and generated credentials. Confirm emergency access and report-only policy behavior before enabling Conditional Access enforcement.
 
 See the [deployment runbook](deployment-guide.md) for exact bootstrap commands and operating procedures.

@@ -17,3 +17,12 @@ platform_ops:
     defender_for_cloud:
       enabled: false # Resource switch | Options: false, true
       plans: {} # Defender plans | Options: resource-type-to-tier map such as {VirtualMachines: Standard}; tiers Free, Standard
+    pim:
+      enabled: false # Azure resource-role PIM switch | Options: false, true
+      license_verified: false # Entra licensing verification | Options: false, true
+      authorization_verified: false # Privileged execution authorization verification | Options: false, true
+      controlled_principal_ids: [] # Deployment-controlled principals blocked from elevation | Options: Entra object ID list
+      controlled_group_ids: [] # Deployment-controlled groups blocked from elevation | Options: Entra object ID list
+      role_definitions: {} # Named built-in or custom Azure roles | Options: stable-key-to-role-definition map
+      assignments: {} # Eligible or active Azure role assignments | Options: stable-key-to-assignment map
+      policies: {} # Azure role-management policies | Options: stable-key-to-policy map

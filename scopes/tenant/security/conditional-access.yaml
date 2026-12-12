@@ -8,6 +8,14 @@
 # ------------------------------------------------------------------------------
 stacks:
   security:
+    pim:
+      enabled: false # Entra directory-role PIM switch | Options: false, true
+      license_verified: false # Entra licensing verification | Options: false, true
+      authorization_verified: false # Privileged execution authorization verification | Options: false, true
+      controlled_principal_ids: [] # Deployment-controlled principals blocked from elevation | Options: Entra object ID list
+      eligible_assignments: {} # Eligible directory-role assignment requests | Options: stable-key-to-assignment map
+      unsupported_active_assignments: {} # Rejected with AzureAD 3.10.0; use privileged execution tooling | Options: must remain empty
+      unsupported_policies: {} # Rejected with AzureAD 3.10.0; use reviewed Graph integration | Options: must remain empty
     enable_require_compliant_device: true # Enable require compliant device | Options: false, true
     enable_require_mfa: true # Enable require mfa | Options: false, true
     included_applications: # Included applications | Options: YAML list of configured values
