@@ -280,8 +280,16 @@ class EnterpriseRolloutTest(unittest.TestCase):
         github = load_config(ROOT / ".github/workflows/deploy.yml")
         self.assertEqual(set(github["on"]["workflow_dispatch"]["inputs"]), {"scope", "stack", "region", "component", "action"})
         dispatcher = github["jobs"]
-        for stack in ("identity", "endpoint", "network", "platform", "avd", "w365"):
-            self.assertEqual(dispatcher[f"plan-{stack}"]["uses"], "./.github/workflows/terraform-plan.yml")
-            self.assertEqual(dispatcher[f"apply-{stack}"]["uses"], "./.github/workflows/terraform-apply.yml")
+        plan_jobs = ("tenant-plan-1", "tenant-plan-2", "azure-plan-1", "azure-plan-2")
+        apply_jobs = ("tenant-apply-1", "tenant-apply-2", "azure-apply-1", "azure-apply-2")
+        for name in plan_jobs:
+            self.assertEqual(dispatcher[name]["uses"], "./.github/workflows/terraform-plan.yml")
+        for name in apply_jobs:
+            self.assertEqual(dispatcher[name]["uses"], "./.github/workflows/terraform-apply.yml")
+        for name in plan_jobs:
+            self.assertIn("matrix", dispatcher[name]["strategy"])
+        discovery = next(step["run"] for step in dispatcher["preflight"]["steps"] if step.get("id") == "request")
+        for stack in ("identity", "security", "endpoint", "network", "platform", "services", "avd", "w365"):
+            self.assertIn(stack, discovery)
         apply_text = (ROOT / ".github/workflows/terraform-apply.yml").read_text(encoding="utf-8")
         self.assertIn("steps.plan-artifact.outputs.id", apply_text)
