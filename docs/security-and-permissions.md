@@ -66,10 +66,21 @@ Directory-role eligibility requires `RoleEligibilitySchedule.Read.Directory`
 plus `RoleManagement.Read.Directory` for role-template resolution in PLAN.
 The privileged execution identity requires
 `RoleEligibilitySchedule.ReadWrite.Directory` or
-`RoleManagement.ReadWrite.Directory`.
-AzureAD 3.10.0 cannot declaratively manage time-limited active directory-role
-assignments or directory-role management policies; those declarations fail
-validation rather than being ignored.
+`RoleManagement.ReadWrite.Directory`. Time-limited active directory assignments
+and directory-role policies use the Microsoft Graph v1.0 schedule-request and
+role-management-policy endpoints through the pinned MSGraph provider. PLAN
+requires `RoleAssignmentSchedule.Read.Directory` and
+`RoleManagementPolicy.Read.Directory`; privileged execution additionally
+requires `RoleAssignmentSchedule.ReadWrite.Directory` and
+`RoleManagementPolicy.ReadWrite.Directory`.
+
+Routine GitHub PLAN and APPLY jobs reject enabled PIM before Azure login. The
+checked-in configuration is therefore usable only through a separately reviewed
+privileged execution path with a distinct OIDC application, a protected
+environment, minimum endpoint-specific Graph or ARM write permissions, and
+effective-access evidence. That IAM and environment separation is the privilege
+boundary; configuration flags and Terraform preconditions are validation only.
+No routine PLAN or APPLY identity receives PIM write permission.
 
 Azure resource PIM is managed through ARM, not Microsoft Graph. The PLAN
 identity requires read access to eligible and active schedule instances,
@@ -106,6 +117,10 @@ graph or use Terraform validation as an authorization boundary. Live PIM
 execution requires a separately reviewed identity, effective-access evidence,
 P2 or Entra ID Governance licensing, and explicit approval. Existing
 permanent assignments are neither adopted nor converted automatically.
+Directory policy updates manage the existing policy assigned to a resolved role;
+removing the Terraform declaration intentionally does not reset that tenant
+policy to an unknown prior value. Active assignment destruction submits an
+explicit `adminRemove` schedule request so removal follows the Graph lifecycle.
 
 PIM is dormant by default. Disabled blocks create no PIM resources and perform
 no PIM discovery, licensing, permission, or policy validation beyond parsing

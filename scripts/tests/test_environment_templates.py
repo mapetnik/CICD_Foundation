@@ -65,13 +65,31 @@ class EnvironmentTemplatesTest(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "controlled principal or group"):
             CHECKS["validate_pim_block"](controlled_approver, "identity.pim_for_groups", group=True)
-        unsupported = base | {
-            "unsupported_active_assignments": {"admin": {}},
-            "unsupported_policies": {},
+        valid_directory = base | {
+            "active_assignments": {
+                "admin": {
+                    "role_definition_id": guid,
+                    "principal_id": guid,
+                    "duration": "PT8H",
+                }
+            },
+            "policies": {},
             "eligible_assignments": {},
         }
-        with self.assertRaisesRegex(ValueError, "unsupported by AzureAD"):
-            CHECKS["validate_pim_block"](unsupported, "security.pim", directory=True)
+        CHECKS["validate_pim_block"](valid_directory, "security.pim", directory=True)
+        with self.assertRaisesRegex(ValueError, "exactly one duration"):
+            CHECKS["validate_pim_block"](
+                valid_directory | {
+                    "active_assignments": {
+                        "admin": {
+                            "role_definition_id": guid,
+                            "principal_id": guid,
+                        }
+                    }
+                },
+                "security.pim",
+                directory=True,
+            )
 
     def test_environment_placeholders_and_caf_codes(self):
         for path in (ROOT / "scopes").rglob("*.yaml"):

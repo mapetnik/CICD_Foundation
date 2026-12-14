@@ -6,6 +6,10 @@ terraform {
       source  = "hashicorp/azuread"
       version = "~> 3.0"
     }
+    msgraph = {
+      source  = "microsoft/msgraph"
+      version = "~> 0.6.0"
+    }
   }
 }
 
@@ -14,6 +18,10 @@ terraform {
 # from bootstrap/setup-github-oidc.sh), but talks to Microsoft Graph rather
 # than Azure Resource Manager. No subscription_id is relevant here.
 provider "azuread" {
+  use_oidc = true
+}
+
+provider "msgraph" {
   use_oidc = true
 }
 

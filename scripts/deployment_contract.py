@@ -7,12 +7,28 @@ import re
 import subprocess
 import sys
 
+from environment_config import load_config
+
 
 TERRAFORM_VERSION = "1.9.5"
 STACKS = (
     "identity", "security", "endpoint", "network",
     "platform", "services", "avd", "w365",
 )
+
+
+def routine_pim_enabled(scope, stack):
+    root = Path(__file__).resolve().parents[1] / "scopes"
+    if stack == "identity" and scope == "tenant":
+        config = load_config(root / "global.yaml", root / "tenant")
+        return config.get("stacks", {}).get("identity", {}).get("pim_for_groups", {}).get("enabled") is True
+    if stack == "security" and scope == "tenant":
+        config = load_config(root / "global.yaml", root / "tenant")
+        return config.get("stacks", {}).get("security", {}).get("pim", {}).get("enabled") is True
+    if stack == "platform" and scope in {"test", "prod"}:
+        config = load_config(root / "global.yaml", root / scope)
+        return config.get("platform_ops", {}).get("governance", {}).get("pim", {}).get("enabled") is True
+    return False
 STATE_KEYS = {
     "identity": "00-tenant-identity-sec.tfstate",
     "security": "security.tfstate",
@@ -391,6 +407,9 @@ def main():
     runner_config = commands.add_parser("runner-config")
     runner_config.add_argument("scope")
     runner_config.add_argument("instance", nargs="?")
+    pim_enabled = commands.add_parser("routine-pim-enabled")
+    pim_enabled.add_argument("scope")
+    pim_enabled.add_argument("stack", choices=STACKS)
     execute = commands.add_parser("terraform")
     execute.add_argument("args", nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -430,6 +449,9 @@ def main():
             return 0
         if args.command == "runner-config":
             print(runner_config_path(args.scope, instance=args.instance).relative_to(Path.cwd()).as_posix())
+            return 0
+        if args.command == "routine-pim-enabled":
+            print(str(routine_pim_enabled(args.scope, args.stack)).lower())
             return 0
         if args.command == "binding":
             storage_scope, key = binding(args.scope, args.stack)

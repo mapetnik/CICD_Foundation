@@ -15,11 +15,30 @@ import hcl2
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from deployment_contract import STACKS, STATIC_VERSIONS, binding, check_terraform, check_versions, environment_registry, static_versions, sync_versions
+from deployment_contract import (
+    STACKS,
+    STATIC_VERSIONS,
+    binding,
+    check_terraform,
+    check_versions,
+    environment_registry,
+    routine_pim_enabled,
+    static_versions,
+    sync_versions,
+)
 from plan_manifest import strict_json, validate_manifest
 
 
 class DeploymentContractTest(unittest.TestCase):
+    def test_routine_workflows_block_enabled_pim(self):
+        self.assertFalse(routine_pim_enabled("tenant", "identity"))
+        self.assertFalse(routine_pim_enabled("tenant", "security"))
+        self.assertFalse(routine_pim_enabled("test", "platform"))
+        for name in ("terraform-plan.yml", "terraform-apply.yml"):
+            workflow = (ROOT / ".github/workflows" / name).read_text(encoding="ascii")
+            self.assertIn("routine-pim-enabled", workflow)
+            self.assertIn("separately authorized privileged path", workflow)
+
     def test_bootstrap_provisioning_uses_public_control_plane_runner(self):
         import yaml
 
@@ -161,7 +180,7 @@ class DeploymentContractTest(unittest.TestCase):
     def test_provider_lockfiles_cover_existing_selections(self):
         expected = {
             STACKS[0]: {"hashicorp/azuread": "3.10.0"},
-            STACKS[1]: {"hashicorp/azuread": "3.10.0"},
+            STACKS[1]: {"hashicorp/azuread": "3.10.0", "microsoft/msgraph": "0.6.0"},
             STACKS[2]: {"hashicorp/local": "2.9.1", "hashicorp/null": "3.3.2", "microsoft/msgraph": "0.6.0"},
             STACKS[3]: {"hashicorp/azurerm": "4.81.0"},
             STACKS[4]: {"hashicorp/azurerm": "4.81.0"},

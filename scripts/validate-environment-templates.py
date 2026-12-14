@@ -53,14 +53,53 @@ def validate_pim_block(settings, label, *, group=False, directory=False, azure=F
         if not isinstance(values, list) or any(not isinstance(value, str) or not GUID_PATTERN.fullmatch(value) for value in values):
             raise ValueError(f"{label}: {key} must contain Entra object IDs")
     if directory:
-        if settings.get("unsupported_active_assignments") or settings.get("unsupported_policies"):
-            raise ValueError(f"{label}: active assignments and directory-role policies are unsupported by AzureAD 3.10.0")
-        assignments = settings.get("eligible_assignments", {})
-        for key, assignment in assignments.items():
+        eligible_assignments = settings.get("eligible_assignments", {})
+        active_assignments = settings.get("active_assignments", {})
+        policies = settings.get("policies", {})
+        if not all(isinstance(value, dict) for value in (eligible_assignments, active_assignments, policies)):
+            raise ValueError(f"{label}: assignments and policies must be mappings")
+        for key, assignment in eligible_assignments.items():
             if assignment.get("enabled", True) is not False and not (
                 assignment.get("role_definition_id") or assignment.get("role_definition_ref")
             ):
                 raise ValueError(f"{label}.{key}: role_definition_id or role_definition_ref is required")
+        active_owners = []
+        for key, assignment in active_assignments.items():
+            if assignment.get("enabled", True) is False:
+                continue
+            if not (assignment.get("role_definition_id") or assignment.get("role_definition_ref")):
+                raise ValueError(f"{label}.{key}: role_definition_id or role_definition_ref is required")
+            if bool(assignment.get("duration")) == bool(assignment.get("end_date_time")):
+                raise ValueError(f"{label}.{key}: exactly one duration or end_date_time is required")
+            if bool(assignment.get("ticket_number")) != bool(assignment.get("ticket_system")):
+                raise ValueError(f"{label}.{key}: ticket_number and ticket_system must be supplied together")
+            active_owners.append(tuple(canonical(assignment.get(name)) for name in (
+                "role_definition_id", "role_definition_ref", "principal_id", "directory_scope_id"
+            )))
+        if len(active_owners) != len(set(active_owners)):
+            raise ValueError(f"{label}: duplicate active assignment configuration")
+        policy_owners = []
+        controlled = {
+            value.casefold()
+            for setting in ("controlled_principal_ids", "controlled_group_ids")
+            for value in settings.get(setting, [])
+        }
+        for key, policy in policies.items():
+            if policy.get("enabled", True) is False:
+                continue
+            if not (policy.get("role_definition_id") or policy.get("role_definition_ref")):
+                raise ValueError(f"{label}.{key}: role_definition_id or role_definition_ref is required")
+            activation = policy.get("activation", {})
+            if activation.get("require_approval") and not activation.get("approvers"):
+                raise ValueError(f"{label}.{key}: approval requires at least one approver")
+            if activation.get("require_mfa") and activation.get("authentication_context"):
+                raise ValueError(f"{label}.{key}: MFA and authentication context are mutually exclusive")
+            if any(approver.get("object_id", "").casefold() in controlled
+                   for approver in activation.get("approvers", [])):
+                raise ValueError(f"{label}.{key}: approval cannot use a controlled principal or group")
+            policy_owners.append(canonical(policy.get("role_definition_id") or policy.get("role_definition_ref")))
+        if len(policy_owners) != len(set(policy_owners)):
+            raise ValueError(f"{label}: conflicting role management policies")
         return
     assignments = settings.get("assignments", {})
     policies = settings.get("policies", {})

@@ -101,6 +101,13 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -r scripts/ci-requirements.txt
+      - name: Block routine execution of enabled PIM
+        run: |
+          enabled=$(python scripts/deployment_contract.py routine-pim-enabled "$SCOPE" "$STACK")
+          if [[ "$enabled" == true ]]; then
+            echo "::error::Enabled PIM is prohibited on routine PLAN identities; use the separately authorized privileged path."
+            exit 1
+          fi
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: 1.9.5
