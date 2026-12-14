@@ -60,8 +60,8 @@
     "Microsoft.Network/privateDnsZones/virtualNetworkLinks/delete",
 
     "Microsoft.Storage/storageAccounts/write",
-    "Microsoft.Storage/storageAccounts/fileServices/fileshares/write",
-    "Microsoft.Storage/storageAccounts/fileServices/fileshares/delete",
+    "Microsoft.Storage/storageAccounts/fileServices/shares/write",
+    "Microsoft.Storage/storageAccounts/fileServices/shares/delete",
     "Microsoft.Storage/storageAccounts/blobServices/containers/write",
 
     "Microsoft.OperationalInsights/workspaces/write",
@@ -85,7 +85,6 @@
 
     "Microsoft.DesktopVirtualization/hostpools/write",
     "Microsoft.DesktopVirtualization/hostpools/delete",
-    "Microsoft.DesktopVirtualization/hostpools/registrationinfo/write",
     "Microsoft.DesktopVirtualization/applicationgroups/write",
     "Microsoft.DesktopVirtualization/applicationgroups/delete",
     "Microsoft.DesktopVirtualization/workspaces/write",
