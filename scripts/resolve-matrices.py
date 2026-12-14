@@ -151,12 +151,14 @@ def resolve(root: Path, changed: set[str] | None, scopes: list[str]) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Resolve Terraform CI/CD matrices.")
     parser.add_argument("--base", help="Base revision; omit for all enabled deployments")
+    parser.add_argument("--all-modules", action="store_true",
+                        help="Select every independently locked module")
     parser.add_argument("--output", type=Path, help="Append GitHub Actions outputs to this file")
     parser.add_argument("--scopes", nargs="+", required=True)
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
     changed = None
-    if args.base and args.base != "0" * 40:
+    if args.base and args.base != "0" * 40 and not args.all_modules:
         base = subprocess.check_output(
             ["git", "rev-parse", "--verify", "--end-of-options", f"{args.base}^{{commit}}"],
             cwd=root, text=True,
@@ -166,6 +168,8 @@ def main() -> None:
             cwd=root,
         )
         changed = set(diff.decode("utf-8").split("\0")) - {""}
+    elif not args.all_modules and args.base:
+        changed = set()
     matrices = resolve(root, changed, args.scopes)
     if args.output:
         with args.output.open("a", encoding="utf-8") as file:

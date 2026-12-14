@@ -7,6 +7,9 @@ inputs:
   scopes:
     description: Space-separated list of configured OIDC scopes
     default: tenant
+  full:
+    description: Select the complete independently locked module inventory
+    default: "false"
 outputs:
   stacks:
     description: Stack roots for credential-free validation
@@ -35,9 +38,11 @@ runs:
       env:
         BASE: ${{ inputs.base }}
         ENVIRONMENTS: ${{ inputs.scopes }}
+        FULL: ${{ inputs.full }}
       run: |
         read -r -a scopes <<< "$ENVIRONMENTS"
         args=(--scopes "${scopes[@]}" --output "$GITHUB_OUTPUT")
         [[ -n "$BASE" ]] && args=(--base "$BASE" "${args[@]}")
+        [[ "$FULL" == true ]] && args=(--all-modules "${args[@]}")
         python scripts/resolve-matrices.py "${args[@]}"
       shell: bash
