@@ -31,7 +31,7 @@ jobs:
     outputs:
       queue: ${{ steps.registry.outputs.queue }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -59,7 +59,7 @@ jobs:
       cancel-in-progress: false
       queue: ${{ needs.resolve-queue.outputs.queue }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: azure/login@v2
         with:
           client-id: ${{ vars.RUNNER_ADMIN_CLIENT_ID }}
@@ -109,7 +109,7 @@ jobs:
       cancel-in-progress: false
       queue: ${{ needs.resolve-queue.outputs.queue }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - env:
           GH_TOKEN: ${{ github.token }}
           RUNNER_SCOPE: ${{ inputs.scope }}
@@ -162,7 +162,7 @@ jobs:
       cancel-in-progress: false
       queue: ${{ needs.resolve-queue.outputs.queue }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Require an explicit Environment reviewer rule
         env:
           GH_TOKEN: ${{ github.token }}

@@ -44,7 +44,7 @@ jobs:
     outputs:
       target: ${{ steps.select.outputs.target }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -95,7 +95,7 @@ jobs:
           [[ "$READY" == true && "$EXPECTED_ROLE_CLIENT_ID" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]
           [[ "$EXPECTED_REPOSITORY_ID" == "$GITHUB_REPOSITORY_ID" ]]
           [[ "$EXPECTED_REPOSITORY_OWNER_ID" == "$GITHUB_REPOSITORY_OWNER_ID" ]]
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false

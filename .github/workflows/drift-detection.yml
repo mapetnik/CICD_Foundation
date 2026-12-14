@@ -16,7 +16,7 @@ jobs:
     outputs:
       plans: ${{ steps.matrix.outputs.plans }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: tenant
         uses: ./.github/actions/resolve-matrices
         with:
