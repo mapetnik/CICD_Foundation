@@ -129,11 +129,19 @@ def resolve(root: Path, changed: set[str] | None, scopes: list[str]) -> dict:
 
     return {
         "stacks": [f"stacks/{name}" for name in sorted(validate)],
-        "modules": [
-            f"modules/{name.as_posix()}" for name in sorted(changed_modules)
-            if any(path.is_file() and path.name.endswith((".tf", ".tf.json"))
-                   for path in (module_root / name).glob("*.tf*"))
-        ],
+        "modules": (
+            [
+                path.relative_to(root).as_posix()
+                for path in sorted(module_root.glob("*/*"))
+                if path.is_dir() and (path / ".terraform.lock.hcl").is_file()
+                and any(path.glob("*.tf"))
+            ]
+            if changed is None else [
+                f"modules/{name.as_posix()}" for name in sorted(changed_modules)
+                if any(path.is_file() and path.name.endswith((".tf", ".tf.json"))
+                        for path in (module_root / name).glob("*.tf*"))
+            ]
+        ),
         "plans": plans,
         **{environment: [plan for plan in plans if plan["environment"] == environment]
            for environment in scopes},

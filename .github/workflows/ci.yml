@@ -1,7 +1,5 @@
 name: Continuous Integration / Validation and Security
 
-# Credential-free validation, native Terraform tests, and security scanning.
-
 on:
   pull_request:
     branches: [main]
@@ -18,52 +16,126 @@ env:
   TF_VERSION: "1.9.5"
 
 jobs:
-  yaml-validation:
-    name: CI / Configuration
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: python -m pip install -r scripts/ci-requirements.txt
-      - name: Enforce Terraform state writer policy
-        run: python scripts/state_writer_inventory.py
-      - name: Validate the offline runtime test target
-        run: python scripts/runtime_validation_fixture.py --mode offline
-      - run: bash scripts/validate-domain-config.sh
-
-  detect-changes:
-    name: CI / Changes and Python Tests
+  ci-controller:
+    name: CI Controller / Change Discovery and Selection
     runs-on: ubuntu-latest
     outputs:
-      modules: ${{ steps.detect.outputs.modules }}
+      modules: ${{ steps.discover.outputs.modules }}
+      modules_count: ${{ steps.selection.outputs.modules_count }}
+      modules_reason: ${{ steps.selection.outputs.modules_reason }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout change context
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
-
-      - id: detect
+      - name: Resolve changed roots and modules
+        id: discover
         uses: ./.github/actions/resolve-matrices
         with:
           base: ${{ github.event.pull_request.base.sha }}
-      - name: Test repository hygiene and configuration
+      - name: Record module selection
+        id: selection
+        env:
+          MODULES: ${{ steps.discover.outputs.modules }}
+          EVENT: ${{ github.event_name }}
         run: |
-          python -m unittest discover -s scripts/tests -p "test_*.py"
-          python -m unittest discover -s tests -p "test_*.py"
+          set -euo pipefail
+          printf 'modules_count=%s\n' "$(jq 'length' <<<"$MODULES")" >>"$GITHUB_OUTPUT"
+          if [[ "$EVENT" == pull_request ]]; then
+            reason="Changed modules selected from the pull request diff."
+          else
+            reason="Full locked-module inventory selected for manual or scheduled validation."
+          fi
+          printf 'modules_reason=%s\n' "$reason" >>"$GITHUB_OUTPUT"
 
-  domain-roots:
-    name: CI / Terraform Roots
+  preflight-configuration:
+    name: Preflight / Configuration
+    needs: ci-controller
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - name: Checkout configuration
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install configuration dependencies
+        run: python -m pip install -r scripts/ci-requirements.txt
+      - name: Enforce State writer policy
+        run: python scripts/state_writer_inventory.py
+      - name: Validate offline runtime target
+        run: python scripts/runtime_validation_fixture.py --mode offline
+      - name: Validate domain configuration
+        run: bash scripts/validate-domain-config.sh
+
+  preflight-format:
+    name: Preflight / Format and Lint
+    needs: ci-controller
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Terraform sources
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive
+      - name: Install TFLint
+        uses: terraform-linters/setup-tflint@90f302c255ef959cbfb4bd10581afecdb7ece3e6 # v4
+        with:
+          tflint_version: latest
+      - name: Initialize TFLint
+        run: tflint --init
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Lint Terraform modules and roots
+        run: tflint --config "${{ github.workspace }}/.tflint.hcl" --recursive --force
+
+  preflight-secrets:
+    name: Preflight / Secret Scan
+    needs: ci-controller
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Scan repository secrets
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_VERSION: "8.30.1"
+
+  technical-python:
+    name: Technical Validation / Python Tests
+    needs: [preflight-configuration, preflight-format, preflight-secrets]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Python sources
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install test dependencies
+        run: python -m pip install -r scripts/ci-requirements.txt
+      - name: Run script tests
+        run: python -m unittest discover -s scripts/tests -p "test_*.py"
+      - name: Run repository tests
+        run: python -m unittest discover -s tests -p "test_*.py"
+
+  technical-roots:
+    name: Technical Validation / Terraform Roots
+    needs: [preflight-configuration, preflight-format, preflight-secrets]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Terraform roots
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
-      - name: Test saved plans and state checks with local fixtures
+      - name: Install rollout test dependencies
+        run: python -m pip install -r scripts/ci-requirements.txt
+      - name: Validate saved-plan guards
         run: |
-          python -m pip install -r scripts/ci-requirements.txt
           export SECURE_ROLLOUT_TEST_TERRAFORM="$(command -v terraform)"
-          python -m unittest discover -s tests -p 'test_secure_rollout.py'
-      - name: Validate and test all locked roots
+          python -m unittest discover -s tests -p "test_secure_rollout.py"
+      - name: Initialize, validate, and test all locked roots
         run: |
           set -euo pipefail
           for stack in stacks/*; do
@@ -73,109 +145,92 @@ jobs:
             python scripts/deployment_contract.py terraform -- -chdir="$stack" test
           done
 
-  fmt-and-lint:
-    name: CI / Format and Lint
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-
-      - name: Terraform fmt check
-        run: terraform fmt -check -recursive
-
-      - name: Setup TFLint
-        uses: terraform-linters/setup-tflint@v4
-        with:
-          tflint_version: latest
-
-      - name: TFLint init
-        run: tflint --init
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Run TFLint (modules + stacks)
-        run: tflint --config "${{ github.workspace }}/.tflint.hcl" --recursive --force
-
-  validate-modules:
-    name: CI / Module / ${{ matrix.module }}
-    needs: detect-changes
-    if: needs.detect-changes.outputs.modules != '[]'
+  technical-modules:
+    name: Technical Validation / Module Matrix
+    needs: [ci-controller, preflight-configuration, preflight-format, preflight-secrets]
+    if: needs.ci-controller.outputs.modules != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        module: ${{ fromJson(needs.detect-changes.outputs.modules) }}
+        module: ${{ fromJSON(needs.ci-controller.outputs.modules) }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+      - name: Checkout module source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: ${{ env.TF_VERSION }}
-
-      - name: Terraform init (no backend needed for a module)
+      - name: Initialize module
         run: terraform init -backend=false
         working-directory: ${{ matrix.module }}
-
-      - name: Terraform validate
+      - name: Validate module
         run: terraform validate
         working-directory: ${{ matrix.module }}
-
-      - name: Terraform test
-        # Every module's tests/*.tftest.hcl uses `command = plan` only
-        # (see docs/module-implementation-guide.md), so this needs no
-        # Azure/Entra ID credentials. Skips cleanly if a module has no
-        # tests/ directory yet.
+      - name: Test module when native tests exist
         run: |
-          if [ -d "tests" ]; then
+          if [ -d tests ]; then
             terraform test
           else
-            echo "No tests/ directory - skipping."
+            echo "No native module tests declared; validation completed."
           fi
         working-directory: ${{ matrix.module }}
 
-  # Single aggregate status check for branch protection - matrix job
-  # names vary per changed stack/module and can't be pinned individually
-  # as a required status check.
-  ci-success:
-    name: CI / Summary
-    needs: [yaml-validation, detect-changes, fmt-and-lint, validate-modules, domain-roots, tfsec, secret-scan]
-    if: always()
+  security-infrastructure:
+    name: Security Validation / Infrastructure Scan
+    needs: [preflight-configuration, preflight-format, preflight-secrets]
     runs-on: ubuntu-latest
     steps:
-      - name: Check all required jobs succeeded
-        run: |
-          if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" || "${{ contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
-            echo "One or more required jobs failed or were cancelled."
-            exit 1
-          fi
-          echo "All required jobs passed (or were correctly skipped)."
-
-  tfsec:
-    name: Security / Infrastructure Scan
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Run Terraform security scan
-        uses: aquasecurity/trivy-action@v0.36.0
+      - name: Checkout infrastructure
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Scan Terraform and infrastructure configuration
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: config
           scan-ref: .
           exit-code: "1"
           hide-progress: true
 
-  secret-scan:
-    name: Security / Secret Scan
+  ci-success:
+    name: CI Summary / Quality Gate
+    needs:
+      - ci-controller
+      - preflight-configuration
+      - preflight-format
+      - preflight-secrets
+      - technical-python
+      - technical-roots
+      - technical-modules
+      - security-infrastructure
+    if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
+      - name: Publish quality gate
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_VERSION: "8.30.1"
+          NEEDS: ${{ toJSON(needs) }}
+          MODULE_COUNT: ${{ needs.ci-controller.outputs.modules_count }}
+          MODULE_REASON: ${{ needs.ci-controller.outputs.modules_reason }}
+        run: |
+          set -euo pipefail
+          failed=$(jq '[.[] | select(.result == "failure" or .result == "cancelled")] | length' <<<"$NEEDS")
+          {
+            echo "## CI quality gate"
+            echo
+            echo "| Process phase | Result |"
+            echo "|---|---|"
+            jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"' <<<"$NEEDS"
+            echo
+            echo "| Module matrix | Selection |"
+            echo "|---|---|"
+            if [[ "${MODULE_COUNT:-0}" -eq 0 ]]; then
+              echo "| Modules | Skipped intentionally: no changed independently locked module was selected. |"
+            else
+              echo "| Modules | ${MODULE_COUNT} selected. ${MODULE_REASON:-Selection supplied by controller.} |"
+            fi
+            echo
+          } >>"$GITHUB_STEP_SUMMARY"
+          [[ "$failed" -eq 0 ]] || {
+            echo "One or more required CI process phases failed or were cancelled."
+            exit 1
+          }
+          echo "All required CI process phases passed or were intentionally skipped."

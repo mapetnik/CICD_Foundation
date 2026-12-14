@@ -1,5 +1,5 @@
-name: Resolve Terraform matrices
-description: Select Terraform roots from Git changes, HCL module calls, and environment YAML
+name: CI selection resolver
+description: Resolve changed Terraform roots and independent module validation targets
 inputs:
   base:
     description: Base commit SHA; omit to enumerate all enabled deployments
@@ -23,12 +23,15 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-python@v5
+    - name: Install resolver Python
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
       with:
         python-version: "3.12"
-    - run: python -m pip install -r scripts/ci-requirements.txt
+    - name: Install resolver dependencies
+      run: python -m pip install -r scripts/ci-requirements.txt
       shell: bash
-    - id: resolve
+    - name: Resolve repository selection
+      id: resolve
       env:
         BASE: ${{ inputs.base }}
         ENVIRONMENTS: ${{ inputs.scopes }}

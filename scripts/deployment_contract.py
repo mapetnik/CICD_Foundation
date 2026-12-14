@@ -83,6 +83,7 @@ STATIC_VERSIONS = (
     ("modules/avd/domain-avd-hostpool/session-hosts.tf", r'(type\s*=\s*"AADLoginForWindows"\s*\n\s*type_handler_version\s*=\s*")([0-9.]+)(")', "avd_extension_versions", "entra_join", 1),
     ("modules/avd/domain-avd-hostpool/session-hosts.tf", r'(type\s*=\s*"JsonADDomainExtension"\s*\n\s*type_handler_version\s*=\s*")([0-9.]+)(")', "avd_extension_versions", "domain_join", 1),
     ("modules/avd/domain-avd-hostpool/session-hosts.tf", r'(type\s*=\s*"DSC"\s*\n\s*type_handler_version\s*=\s*")([0-9.]+)(")', "avd_extension_versions", "dsc", 1),
+    (".gitlab-ci.yml", r'(releases[.]hashicorp[.]com/terraform/)([0-9.]+)(/terraform_)', None, "terraform_cli", 2),
 )
 
 
@@ -342,6 +343,14 @@ def check_versions(root):
         for version in re.findall(r'(?m)^\s*python-version:\s*["\']?([0-9]+\.[0-9]+)', text):
             if version != technical["tooling"]["python"]:
                 raise ValueError(f"{path}: Python version differs from scopes/global.yaml")
+        for action, reference in re.findall(
+            r'(?m)^\s*uses:\s+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@([^\s#]+)', text
+        ):
+            expected = technical["github_actions"].get(action)
+            if expected is None:
+                raise ValueError(f"{path}: {action} is missing from the central GitHub Action policy")
+            if reference != expected["sha"] or not re.fullmatch(r"[0-9a-f]{40}", reference):
+                raise ValueError(f"{path}: {action} is not pinned to the reviewed immutable SHA")
 
 
 def sync_versions(root):
@@ -372,10 +381,21 @@ def sync_versions(root):
                 lambda match: match[1] + technical["provider_constraints"].get(match[2], match[3]) + match[4], text))
     version_pattern = re.compile(r'(?m)^(\s*(?:TF_VERSION|terraform_version):\s*["\']?)([0-9]+\.[0-9]+\.[0-9]+)')
     python_pattern = re.compile(r'(?m)^(\s*python-version:\s*["\']?)([0-9]+\.[0-9]+)')
+    action_pattern = re.compile(
+        r'(?m)^(\s*uses:\s+)([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@([^\s#]+)(?:\s+#.*)?$'
+    )
     for path in list((root / ".github/workflows").glob("*.yml")) + list((root / ".github/actions").glob("*/action.yml")):
-        update(path, lambda text: python_pattern.sub(
-            lambda match: match[1] + technical["tooling"]["python"],
-            version_pattern.sub(lambda match: match[1] + technical["terraform_cli"], text)))
+        def workflow_versions(text):
+            text = version_pattern.sub(lambda match: match[1] + technical["terraform_cli"], text)
+            text = python_pattern.sub(lambda match: match[1] + technical["tooling"]["python"], text)
+            return action_pattern.sub(
+                lambda match: match[1] + match[2] + "@" + technical["github_actions"].get(
+                    match[2], {"sha": match[3]}
+                )["sha"] + f' # v{technical["github_actions"][match[2]]["version"]}'
+                if match[2] in technical["github_actions"] else match[0],
+                text,
+            )
+        update(path, workflow_versions)
     for file, key in (("scripts/ci-requirements.txt", "ci_dependencies"),
                       ("modules/services/github-runners/runtime/requirements.txt", "runner_dependencies")):
         update(root / file, lambda text: "".join(f"{name}{spec}\n" for name, spec in technical[key].items()))

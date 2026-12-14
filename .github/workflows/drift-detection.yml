@@ -10,20 +10,24 @@ permissions:
 
 jobs:
   discover:
-    name: Drift / Discovery
+    name: Drift Controller / Selection and Discovery
     if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     outputs:
       plans: ${{ steps.matrix.outputs.plans }}
+      plans_count: ${{ steps.matrix.outputs.plans_count }}
     steps:
-      - uses: actions/checkout@v4
-      - id: tenant
+      - name: Checkout drift selection context
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Resolve tenant drift targets
+        id: tenant
         uses: ./.github/actions/resolve-matrices
         with:
           scopes: tenant
       - name: Validate environment parameters
         run: bash scripts/validate-domain-config.sh
-      - id: matrix
+      - name: Resolve workload drift matrix
+        id: matrix
         env:
           TENANT_PLANS: ${{ steps.tenant.outputs.plans }}
         run: |
@@ -34,9 +38,10 @@ jobs:
               {environment: .env, stack: .path, stack_name: .stack_name,
                github_plan_environment: .github_plan_environment, state_writer_queue: .state_writer_queue}])')
           echo "plans=$plans" >> "$GITHUB_OUTPUT"
+          printf 'plans_count=%s\n' "$(jq 'length' <<<"$plans")" >>"$GITHUB_OUTPUT"
 
   drift:
-    name: Drift / ${{ matrix.request.stack_name }} / ${{ matrix.request.environment }}
+    name: Drift Validation / Domain Matrix
     needs: discover
     if: needs.discover.outputs.plans != '[]'
     strategy:
@@ -56,3 +61,27 @@ jobs:
       github_environment: ${{ matrix.request.github_plan_environment }}
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
       drift: true
+
+  summary:
+    name: Drift Summary / Quality Gate
+    needs: [discover, drift]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish drift summary
+        env:
+          COUNT: ${{ needs.discover.outputs.plans_count }}
+          DISCOVERY: ${{ needs.discover.result }}
+          DRIFT: ${{ needs.drift.result }}
+        run: |
+          {
+            echo "## Drift detection summary"
+            echo
+            echo "| Process | Result |"
+            echo "|---|---|"
+            echo "| Selection and discovery | ${DISCOVERY:-skipped} |"
+            echo "| Drift validation | ${DRIFT:-skipped} |"
+            echo "| Selected domains | ${COUNT:-0} |"
+          } >>"$GITHUB_STEP_SUMMARY"
+          [[ "$DISCOVERY" == success ]] || exit 1
+          [[ "$DRIFT" != failure && "$DRIFT" != cancelled ]] || exit 1

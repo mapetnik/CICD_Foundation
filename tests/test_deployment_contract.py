@@ -43,7 +43,7 @@ class DeploymentContractTest(unittest.TestCase):
         self.assertTrue(expected.issubset(jobs))
         for name in expected:
             self.assertIn("matrix", jobs[name]["strategy"])
-            self.assertIn("${{ matrix.request.domain }}", jobs[name]["name"])
+            self.assertNotIn("${{ matrix.", jobs[name]["name"])
         self.assertFalse(any(name.startswith("plan-identity") for name in jobs))
         summary = jobs["summary"]
         self.assertTrue(summary["if"].endswith("always()"))
@@ -62,8 +62,8 @@ class DeploymentContractTest(unittest.TestCase):
         import yaml
 
         workflow = yaml.safe_load((ROOT / ".github/workflows/terraform-provision.yml").read_text(encoding="utf-8"))
-        self.assertEqual(workflow["jobs"]["state-initialization"]["runs-on"], "ubuntu-latest")
-        self.assertEqual(workflow["jobs"]["resource-group-provisioning"]["runs-on"], "ubuntu-latest")
+        self.assertEqual(set(workflow["jobs"]), {"preparation"})
+        self.assertEqual(workflow["jobs"]["preparation"]["runs-on"], "ubuntu-latest")
 
     def test_security_profiles_cannot_be_downgraded(self):
         import yaml

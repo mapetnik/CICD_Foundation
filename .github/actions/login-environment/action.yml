@@ -1,5 +1,5 @@
-name: Azure login for Terraform environment
-description: Read Azure scope from the environment YAML and authenticate with the supplied OIDC client
+name: Environment authorization and Azure login
+description: Validate one resolved scope, select its Azure context and authenticate the supplied OIDC identity
 inputs:
   environment:
     description: Environment YAML basename
@@ -13,7 +13,8 @@ inputs:
 runs:
   using: composite
   steps:
-    - id: scope
+    - name: Resolve execution authorization context
+      id: scope
       shell: bash
       env:
         ENVIRONMENT: ${{ inputs.environment }}
@@ -58,7 +59,8 @@ runs:
           printf 'ARM_USE_OIDC=true\nARM_CLIENT_ID=%s\nARM_TENANT_ID=%s\n' "$CLIENT_ID" "$tenant_id"
           if [[ -n "$subscription_id" ]]; then printf 'ARM_SUBSCRIPTION_ID=%s\n' "$subscription_id"; fi
         } >> "$GITHUB_ENV"
-    - uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2.3.0
+    - name: Authenticate Azure OIDC identity
+      uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2.3.0
       with:
         client-id: ${{ inputs.client-id }}
         tenant-id: ${{ steps.scope.outputs.tenant-id }}

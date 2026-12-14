@@ -1,5 +1,5 @@
-name: Inject configuration values
-description: Materialize protected scope values in the job temporary directory
+name: Protected scope value materializer
+description: Materialize the tenant, workload and storage-scope values required by one execution
 inputs:
   scope:
     description: Registry workload scope
@@ -10,7 +10,8 @@ inputs:
 runs:
   using: composite
   steps:
-    - shell: bash
+    - name: Materialize scoped values
+      shell: bash
       env:
         SCOPE: ${{ inputs.scope }}
         AVAILABLE_SECRETS: ${{ inputs.secrets }}

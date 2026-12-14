@@ -24,6 +24,16 @@ tenant:
       hashicorp/null: "3.3.2" # Provider lock | Options: 3.3.2
       hashicorp/local: "2.9.1" # Provider lock | Options: 2.9.1
       microsoft/msgraph: "0.6.0" # Provider lock | Options: 0.6.0
+    github_actions:
+      actions/checkout: {version: "4.2.2", sha: "11bd71901bbe5b1630ceea73d27597364c9af683"} # Immutable action ref | Options: reviewed release SHA
+      actions/setup-python: {version: "5.6.0", sha: "a26af69be951a213d495a4c3e4e4022e16d87065"} # Immutable action ref | Options: reviewed release SHA
+      hashicorp/setup-terraform: {version: "3.1.2", sha: "b9cd54a3c349d3f38e8881555d616ced269862dd"} # Immutable action ref | Options: reviewed release SHA
+      azure/login: {version: "2.3.0", sha: "a457da9ea143d694b1b9c7c869ebb04ebe844ef5"} # Immutable action ref | Options: reviewed release SHA
+      terraform-linters/setup-tflint: {version: "4", sha: "90f302c255ef959cbfb4bd10581afecdb7ece3e6"} # Immutable action ref | Options: reviewed major-tag SHA
+      gitleaks/gitleaks-action: {version: "2", sha: "ff98106e4c7b2bc287b24eaf42907196329070c7"} # Immutable action ref | Options: reviewed major-tag SHA
+      aquasecurity/trivy-action: {version: "0.36.0", sha: "ed142fd0673e97e23eac54620cfb913e5ce36c25"} # Immutable action ref | Options: reviewed release SHA
+      actions/attest: {version: "2.4.0", sha: "ce27ba3b4a9a139d9a20a4a07d69fabb52f1e5bc"} # Immutable action ref | Options: reviewed release SHA
+      actions/upload-artifact: {version: "4.6.2", sha: "ea165f8d65b6e75b540449e92b4886f43607fa02"} # Immutable action ref | Options: reviewed release SHA
     graph_api: {device_management: beta, federated_credentials: beta, groups: v1.0} # Graph API versions | Options: v1.0 or beta
     arm_api:
       policy_definitions: "2023-04-01" # Policy definitions | Options: "2023-04-01"

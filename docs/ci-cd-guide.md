@@ -148,7 +148,13 @@ test binding must contain no production state or workload.
 
 | Workflow | Purpose |
 | --- | --- |
-| `ci.yml` | Writer policy, YAML preflight, formatting, lint, validation, mocked Terraform tests, tfsec, and secret scanning |
+| `ci.yml` | Change selection, configuration/format/secret preflight, parallel Python/Terraform/module validation, infrastructure scanning, and the aggregate `ci-success` quality gate |
+
+The CI process separates controller, preflight, technical, security, and
+summary ownership. Manual and scheduled runs select every independently
+locked module; pull requests select changed modules and their dependents.
+The retained `ci-success` job is the stable branch-protection context and
+reports skipped module matrices with the controller's selection reason.
 | `deploy.yml` | Deployment Controller with registry-derived Tenant and Infrastructure matrix waves |
 | `terraform-plan.yml` | Protected saved PLAN execution primitive |
 | `terraform-apply.yml` | Protected saved-plan APPLY execution primitive |
@@ -168,6 +174,14 @@ Pull requests run credential-free validation and mocked Terraform tests.
 Production PLAN produces an attested saved plan from protected main. After
 review in the matching protected Environment, APPLY validates that artifact
 and uses it with backend locking.
+
+Technical versions and immutable action references are synchronized from
+`scopes/global.yaml` by `scripts/deployment_contract.py sync-versions`.
+Dependabot proposes provider, action, and Python manifest updates; the normal
+version check blocks a proposal until the central policy, local declarations,
+lockfiles, and requirement manifests agree. Action references remain
+immutable SHAs. Provider locks and saved-plan compatibility remain reviewed
+local artifacts rather than generated aliases.
 
 See the [deployment runbook](deployment-guide.md) for workflow inputs, authentication, approval gates, and operations.
 

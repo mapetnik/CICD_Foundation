@@ -52,3 +52,13 @@ updates:
     labels:
       - "dependencies"
       - "github-actions"
+
+  - package-ecosystem: "pip"
+    directories:
+      - "/scripts"
+      - "/modules/services/github-runners/runtime"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "python"
