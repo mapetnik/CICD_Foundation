@@ -7,5 +7,10 @@
 # --- 1. Compute Gallery Settings                                            ---
 # ------------------------------------------------------------------------------
 compute_gallery:
-  enabled: false # Manage configured Gallery publications | Options: false, true
-  replication_storage_sku: Standard_LRS # Gallery replicas | Options: Standard_LRS, Standard_ZRS, Premium_LRS
+  enabled: false # Manage the Gallery container | Options: false, true
+  name: caf_test_images # Gallery name | Options: starts with a letter, letters, digits, underscores
+  resource_group: rg-test-compute-gallery # Gallery resource group | Options: Azure resource group name
+  location: westeurope # Gallery region | Options: westeurope, northeurope
+  description: Foundation test compute images # Gallery description | Options: descriptive text
+  sharing: private # Gallery sharing | Options: private
+  tags: {} # Gallery resource tags | Options: Azure tag map

@@ -45,7 +45,7 @@ class EnterpriseRolloutTest(unittest.TestCase):
         self.assertTrue(all(image["image_builder"]["enabled"] is False
                             for image in load_config(
                                 ROOT / "scopes/test/services/shared-images/definitions/win11-avd.yaml"
-                            )["compute_gallery"]["images"].values()))
+                            )["image_definitions"].values()))
 
     def test_aib_identity_stage_selects_only_enabled_regional_identities(self):
         from unittest.mock import patch

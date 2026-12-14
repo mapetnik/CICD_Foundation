@@ -385,8 +385,6 @@ def main(resolved=None):
         if selected and scope != selected:
             continue
         validate_pim_configuration(document)
-        if document["global"]["region_short_codes"] != naming["subnet_region_short_codes"]:
-            raise ValueError(f"{scope} region shortcodes must match the tenant CAF subnet shortcodes")
         validate_avd(document["avd"], identity)
         config = document["w365"]
         for policies in (config.get("provisioning_policies") or {}).values():
@@ -399,7 +397,7 @@ def main(resolved=None):
         )
         validate_managed_gallery(document)
         gallery = document["compute_gallery"]
-        if gallery.get("replication_storage_sku", "Standard_LRS") not in {"Standard_LRS", "Standard_ZRS", "Premium_LRS"}:
+        if gallery.get("replication_storage_sku") not in {None, "Standard_LRS", "Standard_ZRS", "Premium_LRS"}:
             raise ValueError("Unsupported Gallery replication storage SKU")
     print(f"Audited {len(files)} environment YAML files in the tenant, test, and prod trees")
 

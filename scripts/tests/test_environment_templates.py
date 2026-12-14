@@ -113,9 +113,9 @@ class EnvironmentTemplatesTest(unittest.TestCase):
                 self.assertEqual(pool["scaling_plan"]["schedules"][0]["name"], "workdays-standard")
             document = load_config(env / "services/shared-images")
             gallery = document["compute_gallery"]
-            self.assertEqual(gallery.get("replication_storage_sku", "Standard_LRS"), "Standard_LRS")
             self.assertIs(gallery["enabled"], False)
-            self.assertTrue(all(not version["enabled"] for image in (document.get("image_definitions") or gallery["images"]).values()
+            self.assertEqual(gallery["sharing"], "private")
+            self.assertTrue(all(not version["enabled"] for image in document["image_definitions"].values()
                                 for version in image["versions"].values()))
 
     def test_enterprise_ai_caf_subnet_and_zero_trust_defaults(self):
