@@ -94,10 +94,13 @@ class EnvironmentTreeTest(unittest.TestCase):
                 config = load_config(scope)
                 self.assertIn("ai", config["platform_ops"])
                 self.assertEqual(set(config), {
-                    "global", "network", "platform_ops", "compute_gallery", "compute_vms", "avd", "w365",
-                } | ({"image_definitions"} if scope.name == "prod" else set()))
-                self.assertEqual(config["global"]["region_short_codes"],
-                                 {"westeurope": "we", "northeurope": "ne", "germanywestcentral": "gwc"})
+                    "global", "network", "platform_ops", "compute_gallery", "image_definitions",
+                    "compute_vms", "avd", "w365",
+                })
+                self.assertEqual(
+                    load_config(ROOT / "scopes/global.yaml")["tenant"]["naming_standards"]["subnet_region_short_codes"],
+                    {"westeurope": "we", "northeurope": "ne", "germanywestcentral": "gwc"},
+                )
                 hub = config["network"]["hubs"]["westeurope"]["hub-1"]
                 self.assertTrue({"subnets", "route_tables", "azure_firewall", "nat_gateway"} <= hub.keys())
                 for region, code, base in zip(

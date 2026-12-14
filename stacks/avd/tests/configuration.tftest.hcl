@@ -146,7 +146,7 @@ run "loads_split_environment" {
     environment = "test"
   }
   assert {
-    condition     = local.config.global.environment == "test" && can(local.config.avd.hostpools.westeurope) && can(local.config.compute_gallery.images) && can(local.config.avd.defaults.registration_token_expiration)
+    condition     = local.config.global.environment == "test" && can(local.config.avd.hostpools.westeurope) && can(local.config.image_definitions.office-worker) && can(local.config.avd.defaults.registration_token_expiration)
     error_message = "The default loader must merge global, AVD and the shared image catalog."
   }
 }
