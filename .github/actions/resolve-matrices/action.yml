@@ -41,12 +41,11 @@ runs:
         FULL: ${{ inputs.full }}
       run: |
         read -r -a scopes <<< "$ENVIRONMENTS"
-        args=(--scopes "${scopes[@]}" --output "$GITHUB_OUTPUT")
+        args=(--scopes "${scopes[@]}")
         [[ -n "$BASE" ]] && args=(--base "$BASE" "${args[@]}")
         [[ "$FULL" == true ]] && args=(--all-modules "${args[@]}")
-        python scripts/resolve-matrices.py "${args[@]}"
-        if [[ "$FULL" == true ]]; then
-          modules=$(python -c 'import json,pathlib; print(json.dumps(sorted(str(p.parent) for p in pathlib.Path("modules").glob("*/*/.terraform.lock.hcl") if any(p.parent.glob("*.tf")))))')
-          printf 'modules=%s\n' "$modules" >>"$GITHUB_OUTPUT"
-        fi
+        selection=$(python scripts/resolve-matrices.py "${args[@]}")
+        for name in stacks modules plans tenant; do
+          printf '%s=%s\n' "$name" "$(jq -c --arg name "$name" '.[$name]' <<<"$selection")" >>"$GITHUB_OUTPUT"
+        done
       shell: bash
