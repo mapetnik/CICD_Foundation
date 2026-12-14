@@ -133,8 +133,7 @@ def resolve(root: Path, changed: set[str] | None, scopes: list[str]) -> dict:
             [
                 path.relative_to(root).as_posix()
                 for path in sorted(module_root.glob("*/*"))
-                if path.is_dir() and (path / ".terraform.lock.hcl").is_file()
-                and any(path.glob("*.tf"))
+                if path.is_dir() and any(path.glob("*.tf"))
             ]
             if changed is None else [
                 f"modules/{name.as_posix()}" for name in sorted(changed_modules)

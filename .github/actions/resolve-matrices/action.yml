@@ -46,8 +46,8 @@ runs:
         [[ "$FULL" == true ]] && args=(--all-modules "${args[@]}")
         selection=$(python scripts/resolve-matrices.py "${args[@]}")
         if [[ "$FULL" == true ]]; then
-          modules=$(git ls-files 'modules/*/*/.terraform.lock.hcl' |
-            sed 's#/.terraform.lock.hcl$##' | sort -u | jq -Rsc 'split("\n") | map(select(length > 0))')
+          modules=$(git ls-files 'modules/**/*.tf' |
+            sed 's#/[^/]*$##' | sort -u | jq -Rsc 'split("\n") | map(select(length > 0))')
           selection=$(jq -c --argjson modules "$modules" '.modules = $modules' <<<"$selection")
         fi
         for name in stacks modules plans tenant; do
