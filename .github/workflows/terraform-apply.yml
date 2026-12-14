@@ -1,4 +1,4 @@
-name: Secure Terraform apply
+name: Terraform / APPLY
 
 on:
   workflow_call:
@@ -36,6 +36,7 @@ concurrency:
 
 jobs:
   runner:
+    name: Preparation / Select Runner
     runs-on: ubuntu-latest
     outputs:
       target: ${{ steps.select.outputs.target }}
@@ -58,6 +59,7 @@ jobs:
             echo "target=$target" >> "$GITHUB_OUTPUT"
           fi
   execute:
+    name: APPLY / ${{ inputs.stack }} / ${{ inputs.scope }}
     needs: runner
     if: >-
       github.run_attempt == 1 && github.event_name != 'pull_request' &&

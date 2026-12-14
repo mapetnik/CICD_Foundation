@@ -1,4 +1,4 @@
-name: Protected image build
+name: Protected Image Build
 
 on:
   workflow_dispatch:
@@ -23,6 +23,7 @@ permissions:
 
 jobs:
   resolve-queue:
+    name: Image Build / Preparation
     runs-on: ubuntu-latest
     outputs:
       queue: ${{ steps.registry.outputs.queue }}
@@ -40,6 +41,7 @@ jobs:
           printf 'queue=%s\n' "$queue" >> "$GITHUB_OUTPUT"
 
   build:
+    name: Image Build / ${{ inputs.image }} / ${{ inputs.scope }}
     needs: resolve-queue
     if: github.ref == 'refs/heads/main' && github.ref_protected
     environment: ${{ format('{0}-image-build', inputs.scope) }}

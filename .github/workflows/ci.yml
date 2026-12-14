@@ -1,4 +1,4 @@
-name: Continuous integration and security
+name: Continuous Integration / Validation and Security
 
 # Credential-free validation, native Terraform tests, and security scanning.
 
@@ -19,6 +19,7 @@ env:
 
 jobs:
   yaml-validation:
+    name: CI / Configuration
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +31,7 @@ jobs:
       - run: bash scripts/validate-domain-config.sh
 
   detect-changes:
+    name: CI / Changes and Python Tests
     runs-on: ubuntu-latest
     outputs:
       modules: ${{ steps.detect.outputs.modules }}
@@ -48,6 +50,7 @@ jobs:
           python -m unittest discover -s tests -p "test_*.py"
 
   domain-roots:
+    name: CI / Terraform Roots
     needs: yaml-validation
     runs-on: ubuntu-latest
     steps:
@@ -72,6 +75,7 @@ jobs:
           done
 
   fmt-and-lint:
+    name: CI / Format and Lint
     needs: yaml-validation
     runs-on: ubuntu-latest
     steps:
@@ -99,6 +103,7 @@ jobs:
         run: tflint --config "${{ github.workspace }}/.tflint.hcl" --recursive --force
 
   validate-modules:
+    name: CI / Module / ${{ matrix.module }}
     needs: [detect-changes, yaml-validation]
     if: needs.detect-changes.outputs.modules != '[]'
     runs-on: ubuntu-latest
@@ -139,6 +144,7 @@ jobs:
   # names vary per changed stack/module and can't be pinned individually
   # as a required status check.
   ci-success:
+    name: CI / Summary
     needs: [yaml-validation, detect-changes, fmt-and-lint, validate-modules, domain-roots, tfsec, secret-scan]
     if: always()
     runs-on: ubuntu-latest
@@ -152,6 +158,7 @@ jobs:
           echo "All required jobs passed (or were correctly skipped)."
 
   tfsec:
+    name: Security / Infrastructure Scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -164,6 +171,7 @@ jobs:
           hide-progress: true
 
   secret-scan:
+    name: Security / Secret Scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

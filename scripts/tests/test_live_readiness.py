@@ -158,14 +158,16 @@ class DeploymentGateTest(unittest.TestCase):
     def test_readiness_gates_matrix_and_terraform_jobs(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
         jobs = workflow["jobs"]
-        steps = jobs["discover"]["steps"]
+        steps = jobs["preflight"]["steps"]
         check = next(index for index, step in enumerate(steps) if step.get("run") == "bash scripts/validate-domain-config.sh")
         matrix = next(index for index, step in enumerate(steps) if step.get("id") == "request")
         self.assertLess(check, matrix)
         self.assertFalse(steps[check].get("continue-on-error", False))
         login = (ROOT / ".github/actions/login-environment/action.yml").read_text(encoding="ascii")
         self.assertLess(login.index("validate-domain-config.sh --scope"), login.index("uses: azure/login@"))
-        sequence = ("identity", "security", "endpoint", "network", "platform", "avd", "w365")
-        for previous, current in zip(sequence, sequence[1:]):
-            self.assertIn(f"apply-{previous}", jobs[f"plan-{current}"]["needs"])
-        self.assertIn("plan-identity", jobs["apply-identity"]["needs"])
+        self.assertIn("tenant-apply-1", jobs["tenant-plan-2"]["needs"])
+        self.assertIn("azure-apply-1", jobs["azure-plan-2"]["needs"])
+        self.assertIn("tenant-plan-1", jobs["tenant-apply-1"]["needs"])
+        self.assertIn("tenant-plan-2", jobs["tenant-apply-2"]["needs"])
+        self.assertIn("azure-plan-1", jobs["azure-apply-1"]["needs"])
+        self.assertIn("azure-plan-2", jobs["azure-apply-2"]["needs"])

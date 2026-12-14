@@ -446,14 +446,24 @@ def main():
         plan_model = strict_json(terraform(execution, ["show", "-json", str(plan)]).stdout)
         if args.stack == "services" and args.component == "aib-identities":
             require_aib_identity_plan(plan_model, targets)
-        changes = [{"address": item["address"], "actions": item["change"]["actions"]}
-                   for item in plan_model.get("resource_changes", [])
+        actions = [item["change"]["actions"] for item in plan_model.get("resource_changes", [])
                    if item["change"]["actions"] != ["no-op"]]
-        summary = json.dumps({"scope": args.scope, "stack": args.stack, "resource_changes": changes}, separators=(",", ":"))
+        counts = {
+            "create": sum("create" in value for value in actions),
+            "update": sum("update" in value for value in actions),
+            "delete": sum("delete" in value for value in actions),
+            "replace": sum("create" in value and "delete" in value for value in actions),
+        }
+        summary = json.dumps({"scope": args.scope, "stack": args.stack, "resource_counts": counts}, separators=(",", ":"))
         print(summary)
         if os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
-                output.write("### Terraform resource changes\n\n```json\n" + summary + "\n```\n")
+                output.write(
+                    f"### Terraform / {args.stack}\n\n"
+                    f"| Create | Update | Delete | Replace |\n"
+                    f"|---:|---:|---:|---:|\n"
+                    f"| {counts['create']} | {counts['update']} | {counts['delete']} | {counts['replace']} |\n"
+                )
         now = datetime.now(timezone.utc)
         manifest = dict(
             fields, **before, schema_version=1, plan_sha256=digest(plan.read_bytes()),

@@ -1,4 +1,4 @@
-name: Terraform State and resource group provisioning
+name: Deployment Preparation / State and Resource Groups
 
 on:
   workflow_call:
@@ -21,6 +21,7 @@ permissions:
 
 jobs:
   state-initialization:
+    name: State / Initialize
     if: inputs.operation == 'initialize-state' && github.ref == 'refs/heads/main' && github.ref_protected
     environment: ${{ inputs.github_environment }}
     concurrency:
@@ -68,6 +69,7 @@ jobs:
           case "$VALUES_DIRECTORY" in "$RUNNER_TEMP"/values.*) rm -rf -- "$VALUES_DIRECTORY" ;; esac
 
   resource-group-provisioning:
+    name: State / Provision Resource Groups
     if: inputs.operation == 'provision-resource-groups' && github.ref == 'refs/heads/main' && github.ref_protected
     environment: ${{ inputs.github_environment }}
     concurrency:

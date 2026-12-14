@@ -1,4 +1,4 @@
-name: Runner pool administration
+name: Runner Administration / Privileged Operations
 
 on:
   workflow_dispatch:
@@ -26,6 +26,7 @@ env:
 
 jobs:
   resolve-queue:
+    name: Runner Operations / Preparation
     runs-on: ubuntu-latest
     outputs:
       queue: ${{ steps.registry.outputs.queue }}
@@ -43,6 +44,7 @@ jobs:
           printf 'queue=%s\n' "$queue" >> "$GITHUB_OUTPUT"
 
   administer:
+    name: Runner / ${{ inputs.action }} / ${{ inputs.instance }}
     needs: resolve-queue
     if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.action != 'destroy' && inputs.action != 'initialize'
     environment: ${{ format('{0}-runner-admin', inputs.scope) }}
@@ -91,6 +93,7 @@ jobs:
           bash scripts/with-runner-admin-audit.sh bash scripts/runner-admin.sh "$RUNNER_ACTION"
 
   initialize:
+    name: Recovery / Initialize / ${{ inputs.instance }}
     needs: resolve-queue
     if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.action == 'initialize'
     environment: ${{ format('{0}-runner-initialize', inputs.scope) }}
@@ -143,6 +146,7 @@ jobs:
         run: bash scripts/with-runner-admin-audit.sh bash scripts/runner-initialize.sh
 
   destroy:
+    name: Recovery / Destroy / ${{ inputs.instance }}
     needs: resolve-queue
     if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.action == 'destroy'
     environment: ${{ format('{0}-runner-destroy', inputs.scope) }}

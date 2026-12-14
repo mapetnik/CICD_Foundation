@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import hcl2
+import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +31,24 @@ from plan_manifest import strict_json, validate_manifest
 
 
 class DeploymentContractTest(unittest.TestCase):
+    def test_deployment_workflow_uses_registry_waves_and_domain_matrices(self):
+        workflow = yaml.safe_load(
+            (ROOT / ".github/workflows/deploy.yml").read_text(encoding="ascii")
+        )
+        jobs = workflow["jobs"]
+        expected = {
+            "tenant-plan-1", "tenant-apply-1", "tenant-plan-2", "tenant-apply-2",
+            "azure-plan-1", "azure-apply-1", "azure-plan-2", "azure-apply-2",
+        }
+        self.assertTrue(expected.issubset(jobs))
+        for name in expected:
+            self.assertIn("matrix", jobs[name]["strategy"])
+            self.assertIn("${{ matrix.request.domain }}", jobs[name]["name"])
+        self.assertFalse(any(name.startswith("plan-identity") for name in jobs))
+        summary = jobs["summary"]
+        self.assertTrue(summary["if"].endswith("always()"))
+        self.assertIn("GITHUB_STEP_SUMMARY", summary["steps"][0]["run"])
+
     def test_routine_workflows_block_enabled_pim(self):
         self.assertFalse(routine_pim_enabled("tenant", "identity"))
         self.assertFalse(routine_pim_enabled("tenant", "security"))

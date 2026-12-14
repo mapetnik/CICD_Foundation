@@ -1,4 +1,4 @@
-name: Drift Detection
+name: Drift Detection / Scheduled
 
 on:
   schedule:
@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   discover:
+    name: Drift / Discovery
     if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     outputs:
@@ -35,6 +36,7 @@ jobs:
           echo "plans=$plans" >> "$GITHUB_OUTPUT"
 
   drift:
+    name: Drift / ${{ matrix.request.stack_name }} / ${{ matrix.request.environment }}
     needs: discover
     if: needs.discover.outputs.plans != '[]'
     strategy:
