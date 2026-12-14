@@ -6,6 +6,10 @@ updates:
   # "~>" constraint; a major-version bump (e.g. azurerm 4.x -> 5.x) still
   # requires manual review per that doc before merging.
   - package-ecosystem: "terraform"
+    groups:
+      terraform-provider-policy:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
     # Dependabot's terraform ecosystem only scans the root directory of
     # each configured entry - list every modules/*/ and stacks/*/ folder
     # that declares its own required_providers block.
@@ -43,17 +47,31 @@ updates:
     labels:
       - "dependencies"
       - "terraform"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   # Pinned-action SHAs/versions in .github/workflows/*.yml.
   - package-ecosystem: "github-actions"
+    groups:
+      reviewed-actions:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
     directory: "/"
     schedule:
       interval: "weekly"
     labels:
       - "dependencies"
       - "github-actions"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "pip"
+    groups:
+      runtime-python:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
     directories:
       - "/scripts"
       - "/modules/services/github-runners/runtime"
@@ -62,3 +80,6 @@ updates:
     labels:
       - "dependencies"
       - "python"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

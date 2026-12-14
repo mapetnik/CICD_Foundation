@@ -8,14 +8,14 @@ inputs:
     description: Space-separated list of configured OIDC scopes
     default: tenant
   full:
-    description: Select the complete independently locked module inventory
+    description: Select the complete tracked Terraform module inventory
     default: "false"
 outputs:
   stacks:
     description: Stack roots for credential-free validation
     value: ${{ steps.resolve.outputs.stacks }}
   modules:
-    description: Changed reusable modules for credential-free validation
+    description: Selected reusable modules for credential-free validation
     value: ${{ steps.resolve.outputs.modules }}
   plans:
     description: Selected stack and environment pairs

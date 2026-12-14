@@ -151,7 +151,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Resolve Terraform CI/CD matrices.")
     parser.add_argument("--base", help="Base revision; omit for all enabled deployments")
     parser.add_argument("--all-modules", action="store_true",
-                        help="Select every independently locked module")
+                        help="Select every tracked Terraform module directory")
     parser.add_argument("--output", type=Path, help="Append GitHub Actions outputs to this file")
     parser.add_argument("--scopes", nargs="+", required=True)
     args = parser.parse_args()

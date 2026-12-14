@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       modules: ${{ steps.discover.outputs.modules }}
+      module_targets: ${{ steps.selection.outputs.module_targets }}
       modules_count: ${{ steps.selection.outputs.modules_count }}
       modules_reason: ${{ steps.selection.outputs.modules_reason }}
     steps:
@@ -42,10 +43,13 @@ jobs:
         run: |
           set -euo pipefail
           printf 'modules_count=%s\n' "$(jq 'length' <<<"$MODULES")" >>"$GITHUB_OUTPUT"
+          targets="$MODULES"
+          [[ "$targets" != '[]' ]] || targets='["__NO_MODULES_SELECTED__"]'
+          printf 'module_targets=%s\n' "$targets" >>"$GITHUB_OUTPUT"
           if [[ "$EVENT" == pull_request ]]; then
             reason="Changed modules selected from the pull request diff."
           else
-            reason="Full locked-module inventory selected for manual or scheduled validation."
+            reason="Full tracked-module inventory selected for manual or scheduled validation."
           fi
           printf 'modules_reason=%s\n' "$reason" >>"$GITHUB_OUTPUT"
 
@@ -149,26 +153,29 @@ jobs:
   technical-modules:
     name: Technical Validation / Module Matrix
     needs: [ci-controller, preflight-configuration, preflight-format, preflight-secrets]
-    if: needs.ci-controller.outputs.modules != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        module: ${{ fromJSON(needs.ci-controller.outputs.modules) }}
+        module: ${{ fromJSON(needs.ci-controller.outputs.module_targets) }}
     steps:
       - name: Checkout module source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Install Terraform
+        if: matrix.module != '__NO_MODULES_SELECTED__'
         uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: ${{ env.TF_VERSION }}
       - name: Initialize module
+        if: matrix.module != '__NO_MODULES_SELECTED__'
         run: terraform init -backend=false
         working-directory: ${{ matrix.module }}
       - name: Validate module
+        if: matrix.module != '__NO_MODULES_SELECTED__'
         run: terraform validate
         working-directory: ${{ matrix.module }}
       - name: Test module when native tests exist
+        if: matrix.module != '__NO_MODULES_SELECTED__'
         run: |
           if [ -d tests ]; then
             terraform test
@@ -176,6 +183,11 @@ jobs:
             echo "No native module tests declared; validation completed."
           fi
         working-directory: ${{ matrix.module }}
+      - name: Report intentional matrix skip
+        if: matrix.module == '__NO_MODULES_SELECTED__'
+        run: |
+          echo "No changed Terraform module selected for this pull request."
+          echo "The CI controller intentionally supplied a no-op matrix entry." >>"$GITHUB_STEP_SUMMARY"
 
   security-infrastructure:
     name: Security Validation / Infrastructure Scan
@@ -224,7 +236,7 @@ jobs:
             echo "| Module matrix | Selection |"
             echo "|---|---|"
             if [[ "${MODULE_COUNT:-0}" -eq 0 ]]; then
-              echo "| Modules | Skipped intentionally: no changed independently locked module was selected. |"
+              echo "| Modules | Intentional no-op matrix entry: no changed Terraform module was selected. |"
             else
               echo "| Modules | ${MODULE_COUNT} selected. ${MODULE_REASON:-Selection supplied by controller.} |"
             fi
