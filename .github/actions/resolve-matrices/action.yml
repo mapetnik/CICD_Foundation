@@ -37,5 +37,7 @@ runs:
         ENVIRONMENTS: ${{ inputs.scopes }}
       run: |
         read -r -a scopes <<< "$ENVIRONMENTS"
-        python scripts/resolve-matrices.py --base "$BASE" --scopes "${scopes[@]}" --output "$GITHUB_OUTPUT"
+        args=(--scopes "${scopes[@]}" --output "$GITHUB_OUTPUT")
+        [[ -n "$BASE" ]] && args=(--base "$BASE" "${args[@]}")
+        python scripts/resolve-matrices.py "${args[@]}"
       shell: bash
