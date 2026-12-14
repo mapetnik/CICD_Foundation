@@ -4,19 +4,25 @@ See the [placeholder inventory](placeholder-inventory.md) and [granular CI/CD ro
 
 Use the [go-live checklist](go-live-checklist.md) to track prerequisites, state ownership, and phase approvals.
 
-Engineers configure the platform through pull requests to `scopes/tenant/**/*.yaml` and `scopes/<env>/**/*.yaml`. The main deployment workflow calls the tenant workflow for Conditional Access and Intune first, then runs Network before the subscription roots that consume its outputs. Each Terraform root has its own state.
+Engineers configure the platform through pull requests to
+`scopes/tenant/**/*.yaml` and `scopes/<env>/**/*.yaml`. The Deployment
+Controller resolves the request, emits registry-derived Tenant and Azure
+Infrastructure matrix waves, and calls the existing reusable PLAN/APPLY
+workflows. Each Terraform root keeps its existing State binding.
 
 | Parameter file | Edit here |
 | --- | --- |
-| `scopes/global.yaml` | Tenant naming and bootstrap settings |
+| `scopes/global.yaml` | Tenant standards, tool/provider versions, naming and bootstrap settings |
+| `scopes/registry.yml` | Domains, dependencies, scopes, backends and matrix bindings |
 | `scopes/tenant/identity/` | Conditional Access and emergency access |
 | `scopes/tenant/endpoint/` | Intune templates and update rings |
-| `scopes/<env>/00-global.yaml` | Subscription, tags, state backend, bootstrap metadata, and monthly budget |
+| `scopes/tenant/security/` | Entra security policies and directory PIM templates |
+| `scopes/<env>/env.yaml` | Subscription, tags, State backend and bootstrap metadata |
 | `scopes/<env>/network/` | Hubs, spokes, egress profiles, route tables, appliances, and gateways |
 | `scopes/<env>/platform/` | GitHub runners, logging, monitoring, policy, Defender, and Sentinel |
-| `scopes/<env>/services/shared-images/` | Shared Compute Gallery image catalog |
+| `scopes/<env>/services/shared-images/` | Managed Compute Gallery container, definitions and versions |
 | `scopes/<env>/services/compute/` | Domain controllers and management hosts |
-| `scopes/<env>/platform/ai-services/` | Private OpenAI, model deployments, and Search |
+| `scopes/<env>/services/ai-services/` | Private OpenAI, model deployments, and Search |
 | `scopes/<env>/avd/` | Host pools, application groups, workspaces, and registration-token expiration |
 | `scopes/<env>/w365/` | Cloud PC provisioning policies |
 
@@ -29,15 +35,18 @@ Run bootstrap in order. The bootstrap scripts prepare shared prerequisites for t
 
 | Bootstrap | Terraform root | Environment YAML | State key stem |
 | --- | --- | --- | --- |
-| `00-bootstrap-all.sh` orchestrates steps 01-03 | All roots | `tenant/00-global.yaml`, `{test,prod}/00-global.yaml` | Per root |
+| `00-bootstrap-all.sh` orchestrates steps 01-03 | Shared bootstrap prerequisites | `global.yaml`, `tenant/env.yaml`, `{test,prod}/env.yaml` | Per registry binding |
 | `01-setup-azure-backend.sh` | `stacks/identity` | `tenant/identity/` | `identity` |
 | `02-setup-github-oidc.sh` | `stacks/endpoint` | `tenant/endpoint/` | `endpoint` |
-| `03-setup-github-repo.sh` | `stacks/network` | `{test,prod}/network/` | `network` |
-| `04-setup-runner-rbac.sh` for the optional runner pool | `stacks/platform` | `platform/`, `services/shared-images/`, `services/compute/`, and `services/ai-services/` | `platform-ops` |
+| `03-setup-github-repo.sh` | GitHub repository controls | Scope registry and trusted environments | Existing bindings |
+| `04-setup-runner-rbac.sh` for the optional runner pool | `stacks/platform`, `stacks/services` | `platform/`, `services/` | `platform-ops`, `services` |
 | Shared bootstrap prerequisites | `stacks/avd` | `{test,prod}/avd/` | `avd` |
 | Shared bootstrap prerequisites | `stacks/w365` | `{test,prod}/w365/` | `w365` |
 
-Bootstrap numbers express script order. Root numbers express deployment order. Platform operations, shared images, VMs, and AI use the same `platform` state. The subscription keys retain `greenfield/<domain>.tfstate` in prod and `greenfield/test/<domain>.tfstate` in test.
+Bootstrap numbers express script order. Deployment order comes from
+`scopes/registry.yml`, not file numbering. Current roots are Identity,
+Security, Endpoint, Network, Platform, Services, AVD, and W365. The 13 State
+bindings and existing backend keys are immutable.
 
 ### Windows VM state cutover
 
@@ -236,13 +245,11 @@ Populate entries in the matching ignored file under `values/`. Keep the source t
 | `__GITHUB_ORG__` | tenant | GitHub organization or owner from the repository URL. |
 | `__GITHUB_REPO__` | tenant | Repository name from the repository URL. |
 | `__TENANT_PROD_REVIEWER_USERNAME__` | tenant | GitHub login for an authorized production reviewer. |
-| `__TEST_OFFICE_WORKER_IMAGE_DEFINITION_ID__` | test | ARM resource ID of the existing office-worker Compute Gallery image definition. |
-| `__TEST_HEAVY_DEV_IMAGE_DEFINITION_ID__` | test | ARM resource ID of the existing heavy-dev Compute Gallery image definition. |
 | `__TEST_CLOUD_PC_IMAGE_ID__`, `__PROD_CLOUD_PC_IMAGE_ID__` | test, prod | Enabled Windows 365 image ID from Intune or Microsoft Graph under `deviceManagement/virtualEndpoint/galleryImages`. |
 
 Resolve the emergency account UPN placeholders and review the enabled tenant stacks independently. Use Entra group object IDs in `assigned_group_ids` and `assignment_group_ids`. For Microsoft-hosted Windows 365 networking, use an Entra join configuration with the supported `regionName` instead of an ANC ID. The region key controls Terraform naming and Azure resource locations. Graph policy placement follows the join configuration in `body`. [Microsoft Graph domain join configuration](https://learn.microsoft.com/en-us/graph/api/resources/cloudpcdomainjoinconfiguration?view=graph-rest-1.0).
 
-## C. Roll out in three waves
+## C. Deploy through the Controller
 
 For cost alerts before workload testing, set the budget alert mailbox in the scope values file and set `global.platform_management.budgets.enabled: true` in the environment's `platform/budgets.yaml`. Plan and apply **platform-ops** before enabling AVD or W365. The budget can run independently of the optional platform add-ons. An existing deployment identity needs the updated budget permissions from the custom role.
 
@@ -250,9 +257,21 @@ The default subscription budget is 500 monthly with actual-spend email alerts at
 
 Before Wave 1, run `bash scripts/verify-live-readiness.sh` from the repository root. It checks Azure CLI 2.30.0 or later, Terraform 1.9.5 or later, and reports unresolved placeholders with their YAML paths for enabled stacks and their shared settings. Disabled feature templates may retain placeholders. Deployment jobs validate the merged scope and stop on unresolved enabled-scope values before Terraform initialization. Pass `test` to check just the test rollout and its shared tenant settings. Use `all` or omit the argument to check all scopes. This is a local check of tool versions and configuration values. Azure authentication and permissions are exercised by the first live plan. [Azure CLI OIDC minimum](https://github.com/Azure/login/blob/master/README.md).
 
-1. Enable the West Europe hub and spoke in `scopes/test/network/`. Review address ranges and resolve each `hub_ref`. Merge and wait for both peerings and baseline subnet NSGs. Check diagnostic delivery if you set `diagnostic_workspace_id`. A subnet with `route_via_firewall: true` requires a local firewall or an enabled referenced hub firewall. Validate next hops and firewall policy before onboarding hosts.
-2. In `scopes/test/avd/`, enable the test AVD host pool, app group and workspace together. Set a valid future UTC registration expiration and review start-on-connect and scaling permissions for the Azure Virtual Desktop service principal. For optional session hosts, supply a subnet reference and `session_hosts.image_source` with either the Compute Gallery image version resource ID (`type: gallery`) or complete Marketplace coordinates (`type: marketplace`). For FSLogix, supply a globally unique Premium Files account name, share identity settings, an endpoint subnet reference, and a linked private DNS zone ID. Verify DNS, SMB, share permissions, profile creation and login with a pilot account. In `scopes/test/w365/`, enable W365 with a validated image and join configuration, then add the pilot group after checking the policy in Intune. Verify licensing, Cloud PC provisioning, and SSO.
-3. Repeat the rollout using the corresponding files in `scopes/prod/`, with production IDs, CIDRs, and group assignments. Review the credential-free PR checks and the intended changes in YAML. The `prod-apply` gate controls access to the production job, which plans against main and applies that saved plan. Confirm successful runs and smoke-test both regions before expanding access.
+Run **Coordinated Deployment** from protected `main`. For a single domain,
+select its registered scope and stack with `action=plan`. Review the PLAN
+summary and, when authorized, dispatch `action=apply`; the reusable workflow
+verifies the matching protected Environment approval and exact saved plan.
+
+For a coordinated run, select `scope=all`, `stack=all`, and `action=plan`.
+Discovery places the selected domains into the registry-derived foundation and
+dependent waves. APPLY advances each dependent wave only after its upstream
+APPLY succeeds. Tenant and Azure Infrastructure stages remain independent.
+
+Before enabling workloads, configure the Network, Platform, and W365 foundation
+inputs selected for the target scope. Resolve external identifiers through the
+scope values file; keep managed Gallery, subnet, DNS, workspace, and image
+references declarative. Follow the same sequence in production with its
+separate identities and protected approval environments.
 
 ## D. Operate the platform
 
@@ -270,22 +289,31 @@ Before enabling the corresponding services, register the required providers in t
 
 ### Pin, publish, and roll back VM images
 
-An image key identifies an existing Azure Compute Gallery image definition. Put the definition ARM ID in `compute_gallery.images.<key>.definition_id` in `services/shared-images/` and enable the catalog. Existing `avd.gallery_images` entries remain compatible. Set `session_hosts.image_source.type: gallery`, `gallery_image_key: office-worker` and `version: "1.0.2"` on the host pool. With `version: latest`, Terraform selects the latest eligible Gallery version. A Marketplace image uses `type: marketplace`, `publisher`, `offer`, `sku`, and `version`. [AzureRM Gallery version selection](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/shared_image_version).
+An image key identifies an `image_definitions` entry owned by the managed
+Compute Gallery. The Gallery definition ID is derived from the configured
+gallery name and stable image identifier; do not supply an external definition
+ID placeholder. Set `session_hosts.image_source.type: gallery`,
+`gallery_image_key: office-worker` and `version: "1.0.2"` on the host pool.
+With `version: latest`, Terraform selects the latest eligible Gallery version.
+Existing `avd.gallery_images` entries remain compatible. [AzureRM Gallery version selection](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/shared_image_version).
 
 To publish and control eligibility in YAML, add a version below the definition:
 
 ```yaml
-compute_gallery:
-  enabled: true
-  images:
-    office-worker:
-      definition_id: /subscriptions/.../resourceGroups/.../providers/Microsoft.Compute/galleries/.../images/...
-      versions:
-        "1.0.2":
-          enabled: true
-          managed_image_id: /subscriptions/.../resourceGroups/.../providers/Microsoft.Compute/images/...
-          target_regions: [westeurope, northeurope]
-          exclude_from_latest: true
+image_definitions:
+  office-worker:
+    enabled: true
+    image_builder: {enabled: false}
+    identifier:
+      publisher: foundation
+      offer: windows-avd
+      sku: office-worker
+    versions:
+      "1.0.2":
+        enabled: true
+        managed_image_id: /subscriptions/.../resourceGroups/.../providers/Microsoft.Compute/images/...
+        target_regions: [westeurope, northeurope]
+        exclude_from_latest: true
 ```
 
 Set `exclude_from_latest` on the managed publication. You can still select an excluded version explicitly. Publish in a separate apply before selecting `latest` so the version has replicated. The deployment identity needs write access to any gallery it manages. To roll back, set the host pool to the previously approved exact version, review the planned VM replacements, drain sessions, and apply in a maintenance window. Keep versions referenced by any deployed image source available. [AzureRM Gallery version resource](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/shared_image_version).
@@ -294,7 +322,12 @@ Entra join is the default and uses the two RDP properties shown in the YAML. For
 
 ### Target one instance
 
-In **Actions > Deploy greenfield domains > Run workflow**, select `environment=prod`, `domain=avd`, `resource_type=hostpools`, `target_key=westeurope.pool-finance`, and `operation=plan`. After review, dispatch the same selection from `main` with `operation=apply`. The production approval gates the job. That job runs Terraform with `-target=module.hostpools["westeurope.pool-finance"]` and applies the resulting saved plan in the same job. A manual workload target assumes Tier 1 has already been deployed. Use a full domain plan for dependent root resources such as peering, locks, scaling plans, and FSLogix, and reconcile with a full plan after targeting.
+In **Actions > Coordinated Deployment**, select `scope=prod`, `stack=avd`,
+`region=westeurope`, `component=hostpools.westeurope.pool-finance`, and
+`action=plan`. After review, dispatch the same selection with `action=apply`.
+The protected production Environment gates APPLY. A manual workload target
+requires the registry prerequisites to be ready. Use a full domain plan for
+cross-resource reconciliation, then review the matching saved plan.
 
 Existing slash-key states are recognized automatically. The workflow reads state and generates temporary `moved` declarations, which the normal saved plan records. Run a full domain plan for the first upgrade. Review moves and replacements before applying. Existing VNets can preserve their previous name segment by setting `name_segment: hubs` or `name_segment: spokes` on the corresponding YAML instance. Changes to instance keys represent removal and creation. Azure names and references that use the key follow it.
 
@@ -326,7 +359,7 @@ done
 
 ## Runner operational settings
 
-Set environment defaults in `00-global.yaml` under `global.runner_defaults`.
+Set environment defaults in `env.yaml` under `global.runner_defaults`.
 Override a threshold for the pool under `platform_ops.github_vmss_runners`
 in `platform/`. Defaults are five instances in test and fifteen in
 production, a 15-minute queue threshold, a 30-day pinned-image age limit and

@@ -1,17 +1,37 @@
 # Platform architecture
 
-Platform Ops owns shared Gallery publications, Windows VMs, and private AI. AVD resolves versions from the Gallery. Prod includes disabled domain controllers in zones 1 and 2 with separate static addresses. [Foundation deployment order](deployment-guide.md#foundation-deployment-order)
+Platform Ops owns shared Gallery publications; Services owns Windows VMs and
+private AI; AVD resolves versions through Platform State. Prod includes
+disabled domain controllers in zones 1 and 2 with separate static addresses.
+[Foundation deployment order](deployment-guide.md#foundation-deployment-order)
 
-Each subscription environment has four Terraform roots and independent state for Network, AVD, Windows 365, and optional Platform Operations. The tenant roots own Conditional Access and Intune. For the bootstrap, backend keys, and deployment sequence, see the [deployment runbook](deployment-guide.md).
+Each subscription environment has five roots: Network, Platform, Services,
+AVD, and W365. The tenant has Identity, Security, and Endpoint. Each root keeps
+an independent State binding. See the [deployment runbook](deployment-guide.md).
+
+```mermaid
+flowchart LR
+    G[Global standards] --> R[Registry]
+    S[Scope templates] --> L[Selection and resolver]
+    V[Installation values] --> L
+    R --> L
+    L --> P1[PLAN wave 1]
+    P1 --> A1[Approval / APPLY wave 1]
+    A1 --> P2[PLAN wave 2]
+    P2 --> A2[Approval / APPLY wave 2]
+    A2 --> M[Deployment summary]
+```
 
 | Root | Responsibilities |
 | --- | --- |
-| `identity` | Entra emergency access groups and Conditional Access |
+| `identity` | Hybrid identity and PIM-for-Groups configuration |
+| `security` | Conditional Access, emergency access and directory-role PIM |
 | `endpoint` | Intune configuration, compliance and update rings |
 | `network` | Regional hub and spoke VNets, subnet NSGs, peerings, optional firewall routing, diagnostics and scoped delete locks |
 | `avd` | Host pools, application groups, workspaces, session hosts, optional scaling and FSLogix |
 | `w365` | Cloud PC provisioning policies and group assignments via Graph, with optional Azure Files storage |
-| `platform-ops` | Optional logging, Key Vault, policy guardrails, Defender pricing, DCRs, Sentinel, Gallery publications, Windows VMs, and private AI |
+| `platform` | Logging, policy guardrails, Defender pricing, DCRs, Sentinel and managed Gallery |
+| `services` | Private Windows VMs, runner infrastructure and private AI |
 
 The YAML region key drives regional ARM placement and the naming short code. Each domain owns its own Azure resource groups. Windows 365 Graph policies are tenant resources, and their optional Azure storage is scoped to a regional resource group.
 

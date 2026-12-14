@@ -204,7 +204,7 @@ and subnet names under `network.external_runner_spokes`, keyed by
 `spokes.region.name`. This exports references and does not create peering.
 
 Set `platform_ops.subscription_budget.enabled: true`. Supply its mailboxes in
-`global.contacts.budget_alert_emails` in `00-global.yaml`. Maintain
+`global.contacts.budget_alert_emails` in `env.yaml`. Maintain
 `cost_center` and `owner` in `global.tags` and the region in `global.location`.
 Keep the subscription budget configured when deactivating
 the pool so its shared alerting survives the runner destroy.

@@ -1,8 +1,12 @@
 # CICD Foundation
 
-See the [placeholder inventory](docs/placeholder-inventory.md) and [granular CI/CD rollout guide](docs/ci-cd-rollout-guide.md).
+See the [placeholder inventory](docs/placeholder-inventory.md) and
+[Deployment Controller rollout guide](docs/ci-cd-rollout-guide.md).
 
-The foundation deploys in root order 00-05. Platform operations, shared images, Windows VMs, and private AI share the `03-platform` state. [Bootstrap, root, YAML, and state mapping](docs/deployment-guide.md#foundation-deployment-order)
+The foundation preserves eight independent roots and 13 registry State
+bindings. Platform operations, shared images, VMs, and private AI are
+selected through configuration-driven matrix waves rather than a numbered
+workflow chain. [Bootstrap, root, YAML, and State mapping](docs/deployment-guide.md#foundation-deployment-order)
 
 A Terraform platform for Azure hub-and-spoke networking, Azure Virtual Desktop, Windows 365, and tenant-wide Entra ID and Intune configuration. Use the [go-live checklist](docs/go-live-checklist.md) for rollout and repository change controls.
 
@@ -12,8 +16,8 @@ Operational changes go through the recursive YAML trees under `scopes/tenant/`, 
 
 | Configuration | Roots | Deployment |
 | --- | --- | --- |
-| `scopes/tenant/**/*.yaml` | `stacks/identity`, `stacks/security`, `stacks/endpoint` | Tenant workflow |
-| `scopes/test/**/*.yaml`, `scopes/prod/**/*.yaml` | `stacks/network`, `stacks/platform`, `stacks/services`, `stacks/avd`, `stacks/w365` | Domain workflow, Network before its consumers |
+| `scopes/global.yaml`, `scopes/tenant/**/*.yaml` | `stacks/identity`, `stacks/security`, `stacks/endpoint` | Tenant matrix waves |
+| `scopes/test/**/*.yaml`, `scopes/prod/**/*.yaml` | `stacks/network`, `stacks/platform`, `stacks/services`, `stacks/avd`, `stacks/w365` | Infrastructure matrix waves with registry dependencies |
 
 The repository includes [architecture](docs/architecture-guide.md), [CI/CD](docs/ci-cd-guide.md), [permissions](docs/security-and-permissions.md), and [module development](docs/module-implementation-guide.md) references. [Bootstrap scripts](bootstrap/) provision the state backends and federated identities.
 

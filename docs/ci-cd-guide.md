@@ -1,5 +1,18 @@
 # CI and CD
 
+## Deployment Controller
+
+`deploy.yml` is the only coordinated deployment entry point. Its Preflight /
+Discovery job selects domains from the registry and emits Tenant and Azure
+Infrastructure matrices. Foundation and dependent waves retain their registry
+dependencies while independent domains run in parallel. Preparation covers
+State initialization and resource-group provisioning. The always-run
+Deployment Summary reports actual GitHub results, selections, authorization
+gates, skip reasons, and aggregate resource counts.
+
+See the [rollout guide](ci-cd-rollout-guide.md) for selection examples and the
+PLAN/Approval/APPLY lifecycle.
+
 ## Terraform execution baseline
 
 The eight stack roots use Terraform 1.9.5 and one committed dependency
@@ -134,7 +147,7 @@ test binding must contain no production state or workload.
 | Workflow | Purpose |
 | --- | --- |
 | `ci.yml` | Writer policy, YAML preflight, formatting, lint, validation, mocked Terraform tests, tfsec, and secret scanning |
-| `deploy.yml` | Single protected entry point for all six stacks and every registered environment |
+| `deploy.yml` | Deployment Controller with registry-derived Tenant and Infrastructure matrix waves |
 | `terraform-plan.yml` | Protected saved PLAN execution primitive |
 | `terraform-apply.yml` | Protected saved-plan APPLY execution primitive |
 | `terraform-provision.yml` | Independently approved State initialization and Resource Group provisioning |
@@ -142,9 +155,17 @@ test binding must contain no production state or workload.
 | `drift-detection.yml` | Scheduled read-only drift plans for enabled tenant, test, and prod stacks |
 | `runner-admin.yml` | Protected runner lifecycle administration |
 
-A YAML change selects the affected domains, including instances being removed or disabled. Changes to tenant naming standards select all domains. A changed domain file selects its domain. A changed subscription global file selects enabled domains in that environment. Enabling, changing or disabling the subscription budget also selects Platform Ops. The tenant global file selects enabled tenant stacks and subscription domains. Identity and Intune files select their own tenant stack. When both tiers are selected, workloads wait for Network. Targeted workload dispatches assume Network is already deployed and operate in just the selected domain.
+A YAML change selects the affected domains, including instances being removed
+or disabled. The resolver reads module references, tenant fragments, workload
+configuration, the domain registry, and configured State dependencies.
+Foundation and dependent domains are placed into the native matrix waves
+defined by that registry. Targeted dispatches do not invent additional
+dependencies beyond the registry.
 
-Pull requests run credential-free validation and mocked Terraform tests. Production PLAN produces an attested saved plan from protected main. After review in `prod-apply`, APPLY validates that artifact and uses it with backend locking.
+Pull requests run credential-free validation and mocked Terraform tests.
+Production PLAN produces an attested saved plan from protected main. After
+review in the matching protected Environment, APPLY validates that artifact
+and uses it with backend locking.
 
 See the [deployment runbook](deployment-guide.md) for workflow inputs, authentication, approval gates, and operations.
 

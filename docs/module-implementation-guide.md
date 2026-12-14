@@ -7,7 +7,8 @@ Use the numbered root paths for CI discovery and preserve the established backen
 Network, AVD, and Windows 365 each have one Terraform root. Reusable child modules live under modules/ and accept normalized inputs from their domain root. Keep references, region mappings, operational defaults, and instance declarations in the environment YAML.
 
 Maintain shared tenant metadata in `scopes/global.yaml`.
-Each workload root reads its environment's `00-global.yaml` for subscription,
+Each workload root resolves its environment through `env.yaml` and scoped
+domain fragments for subscription,
 tenant, naming prefix, primary location, tags, contacts and backend names.
 The other YAML files describe domain resources and references. Regional map
 keys select intentional per-resource placement. Platform Ops and Gallery
