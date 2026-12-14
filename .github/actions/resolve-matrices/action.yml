@@ -45,4 +45,8 @@ runs:
         [[ -n "$BASE" ]] && args=(--base "$BASE" "${args[@]}")
         [[ "$FULL" == true ]] && args=(--all-modules "${args[@]}")
         python scripts/resolve-matrices.py "${args[@]}"
+        if [[ "$FULL" == true ]]; then
+          modules=$(python -c 'import json,pathlib; print(json.dumps(sorted(str(p.parent) for p in pathlib.Path("modules").glob("*/*/.terraform.lock.hcl") if any(p.parent.glob("*.tf")))))')
+          printf 'modules=%s\n' "$modules" >>"$GITHUB_OUTPUT"
+        fi
       shell: bash
