@@ -51,7 +51,6 @@ jobs:
 
   domain-roots:
     name: CI / Terraform Roots
-    needs: yaml-validation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -76,7 +75,6 @@ jobs:
 
   fmt-and-lint:
     name: CI / Format and Lint
-    needs: yaml-validation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -104,7 +102,7 @@ jobs:
 
   validate-modules:
     name: CI / Module / ${{ matrix.module }}
-    needs: [detect-changes, yaml-validation]
+    needs: detect-changes
     if: needs.detect-changes.outputs.modules != '[]'
     runs-on: ubuntu-latest
     strategy:

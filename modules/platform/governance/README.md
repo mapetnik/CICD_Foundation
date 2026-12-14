@@ -1,4 +1,4 @@
-# core-governance
+# governance
 
 Provisions subscription/management-group-scoped governance guardrails on
 top of the custom-policy support already in

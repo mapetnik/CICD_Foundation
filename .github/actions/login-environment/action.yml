@@ -23,7 +23,7 @@ runs:
         domain_args=()
         if [[ -n "$DOMAIN" ]]; then domain_args=(--domain "$DOMAIN"); fi
         bash scripts/validate-domain-config.sh --scope "$ENVIRONMENT" "${domain_args[@]}"
-        if [[ "$ENVIRONMENT" == tenant && ( "$DOMAIN" == identity || "$DOMAIN" == endpoint ) ]]; then
+        if [[ "$ENVIRONMENT" == tenant && -n "$DOMAIN" ]]; then
           config=$(python scripts/environment_config.py --scope tenant --domain "$DOMAIN" --require-values)
         else
           config=$(python scripts/environment_config.py --scope "$ENVIRONMENT" --all-domains --require-values)

@@ -1,4 +1,4 @@
-# core-operations
+# operations
 
 Provisions SecOps and observability building blocks for the central Log
 Analytics workspace created in `stacks/02-platform-core`:

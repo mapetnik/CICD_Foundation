@@ -1,7 +1,7 @@
 # endpoint
 
 Pushes JSON-defined Microsoft Intune configuration to Microsoft Graph via
-[modules/endpoint/ep-intune-policies](/modules/endpoint/ep-intune-policies):
+[modules/endpoint/intune-policies](../../modules/endpoint/intune-policies):
 
 | Template                      | Graph endpoint                                                              | Purpose                                             | Required Graph permission |
 | ------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------- |
@@ -27,7 +27,7 @@ This stack is skipped entirely (zero resources) when
 Each `null_resource` issues a Graph **POST** (create), not a PATCH/upsert.
 Re-applying after editing a template creates a **new** object rather than
 updating the existing one. Before merging a change to any file under
-`modules/endpoint/ep-intune-policies/templates/`, check the `terraform plan` diff
+`modules/endpoint/intune-policies/templates/`, check the `terraform plan` diff
 and the Intune portal, and manually delete/retire the superseded object
 if necessary. This is a known limitation of the `null_resource` + CLI
 approach - if this becomes painful, consider the Microsoft-maintained

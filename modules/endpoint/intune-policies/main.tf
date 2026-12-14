@@ -1,4 +1,4 @@
-# modules/endpoint/ep-intune-policies
+# modules/endpoint/intune-policies
 #
 # Pushes JSON-defined Intune configuration (compliance policy, update
 # ring, security baseline, and the Windows 365 provisioning policy) to

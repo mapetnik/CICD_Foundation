@@ -30,8 +30,11 @@ resource "terraform_data" "steering" {
       error_message = "Cloud PC policies of the same kind must target distinct groups."
     }
     precondition {
-      condition = try(local.config.w365.policy_steering.enabled && local.host_configuration.enabled && local.host_configuration.trusted_launch_enabled &&
-      local.host_configuration.encryption_at_host_enabled && local.host_configuration.credential_guard_enabled, false)
+      condition = !try(local.config.w365.policy_steering.enabled, false) || try(
+        local.host_configuration.enabled &&
+        local.host_configuration.trusted_launch_enabled &&
+        local.host_configuration.encryption_at_host_enabled &&
+        local.host_configuration.credential_guard_enabled, false)
       error_message = "Policy steering requires the enabled Cloud PC host baseline and its mandatory security flags."
     }
     precondition {

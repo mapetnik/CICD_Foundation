@@ -68,12 +68,14 @@ normal runtime prerequisites: a registered runner where selected, a matching
 Entra federated credential and Azure RBAC, and the private-repository Actions
 quota.
 
-The deployment path intentionally remains blocked on GitHub Free. Private
-Environments and their secrets are unavailable there; reviewer protection for
-private repositories requires Enterprise Cloud for this design. GitHub Free
-also cannot generate artifact attestations for a private repository. Private
-branch protection/rulesets require a paid plan but are not, by themselves,
-Enterprise-only. Enterprise-only acceptance additionally covers the target
+The deployment path intentionally remains blocked on the current private
+repository. Environment secrets require Pro, Team or Enterprise Cloud, while
+Environment variables require Pro or Team for private repositories and are
+included with Enterprise Cloud. Private-repository branch protection is
+available from Pro; required reviewers, wait timers and custom deployment
+protection rules for private repositories require Enterprise Cloud. GitHub
+Free also cannot generate artifact attestations for a private repository.
+Enterprise-only acceptance additionally covers the target
 organization transfer, Enterprise audit evidence, policy inheritance and
 organization-wide governance. The detailed evidence and current local
 limitations are recorded in the [Enterprise validation guide](github-enterprise-cloud-validation-guide.md#phase-4---private-github-free-baseline-validated-2026-12-08).
@@ -176,8 +178,10 @@ The workflow runs at 03:00 UTC and accepts manual dispatch from protected
 main. It enumerates enabled roots through the tenant and domain matrix
 tools. Each matrix row invokes the reusable PLAN in drift mode using
 `ARM_CLIENT_ID_PLAN` and the canonical PLAN OIDC subject for its scope.
-Production uses `prod-plan`. The deployment cutover gate applies here,
-too. The previous drift-specific identities are retirement candidates in
+Independent registry scopes can run concurrently; each reused PLAN remains
+serialized by its State writer concurrency group. Production uses `prod-plan`.
+The deployment cutover gate applies here, too. The previous drift-specific
+identities are retirement candidates in
 the separately approved cutover.
 
 PLAN checks that the exact state blob and active Network dependencies

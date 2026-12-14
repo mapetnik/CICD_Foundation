@@ -1,4 +1,4 @@
-# core-logging-kv
+# logging-key-vault
 
 Central Log Analytics workspace and a shared Key Vault, the always-on
 platform prerequisites consumed by `stacks/02-platform-core`.

@@ -26,7 +26,7 @@ impact. Never set `policy_state = "enabled"` for a first-time rollout.
 
 ```hcl
 module "conditional_access" {
-  source = "../../modules/identity/sec-conditional-access"
+  source = "../../modules/security/conditional-access"
 
   break_glass_group_object_ids = [data.azuread_group.break_glass.object_id]
   policy_state                 = "enabledForReportingButNotEnforced"

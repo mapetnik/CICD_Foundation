@@ -2,7 +2,7 @@
 #
 # Pushes JSON-defined Intune configuration (compliance policy, update
 # ring, security baseline, and the Windows 365 provisioning policy) to
-# Microsoft Graph via modules/endpoint/ep-intune-policies (az rest, following the
+# Microsoft Graph via modules/endpoint/intune-policies (az rest, following the
 # same pattern as the Windows 365 Azure Network Connection in
 # modules/w365/mw-w365).
 #
@@ -14,8 +14,6 @@
 locals {
   # Single Source of Truth - see
   # docs/architecture-guide.md
-  # and stacks/platform-connectivity/main.tf for the same pattern
-  # applied to Azure resources.
   environment_dir = "${path.module}/../../scopes/${var.environment}"
   fragments = concat([
     for name in sort(concat(["env.yaml"], tolist(fileset(local.environment_dir, "endpoint/**/*.yaml")))) :

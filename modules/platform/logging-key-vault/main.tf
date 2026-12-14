@@ -1,4 +1,4 @@
-# modules/platform/core-logging-kv
+# modules/platform/logging-key-vault
 #
 # Central Log Analytics workspace + shared Key Vault, extracted from the
 # formerly-inline resources in the old 02-platform-core root module so

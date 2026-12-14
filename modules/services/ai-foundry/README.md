@@ -1,4 +1,4 @@
-# ai-foundry-secure
+# ai-foundry
 
 Deploys a secure, private-only Azure AI platform:
 
@@ -23,7 +23,7 @@ depth rather than relying on this module alone.
 
 ```hcl
 module "ai_platform" {
-  source = "../../modules/platform/ai-foundry-secure"
+  source = "../../modules/services/ai-foundry"
 
   name_prefix         = "${local.config.global.naming.workloads.data_and_ai}-${local.config.global.environment}-${local.config.global.location_short}-${local.config.global.naming.instances.data_and_ai}"
   resource_group_name = azurerm_resource_group.ai.name
