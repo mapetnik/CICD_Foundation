@@ -1,5 +1,6 @@
 mock_provider "azurerm" {}
 mock_provider "msgraph" {}
+mock_provider "azuread" {}
 
 run "plans_both_policy_families" {
   command = plan
