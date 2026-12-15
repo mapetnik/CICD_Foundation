@@ -77,6 +77,26 @@ configuration_scopes() {
   ' <<<"$registry" | sed 's/\r$//'
 }
 
+domain_enabled() {
+  local env="$1" domain="$2" config="${3:-}"
+  [[ -n "$config" ]] || config=$(head_config "$env")
+  jq -e --arg domain "$domain" '
+    .[$domain] // {} |
+    any(.. | objects; .enabled? == true)
+  ' <<<"$config" >/dev/null
+}
+
+base_fragment_domain_enabled() {
+  local revision="$1" path="$2" domain="$3"
+  git cat-file -e "$revision:$path" 2>/dev/null || return 1
+  git show "$revision:$path" |
+    "$python_bin" -c 'import json,sys,yaml; print(json.dumps(yaml.safe_load(sys.stdin) or {}))' |
+      jq -e --arg domain "$domain" '
+        .[$domain] // {} |
+        any(.. | objects; .enabled? == true)
+      ' >/dev/null
+}
+
 case "${1:-}" in
   --enabled)
     [[ $# -eq 1 ]] || exit 1
@@ -162,6 +182,11 @@ case "${1:-}" in
         if [[ "$path" == scopes/* ]]; then
           mapfile -t aliases < <(configuration_scopes "$config_scope")
           for env in "${aliases[@]}"; do
+            if [[ "$domain" == avd || "$domain" == w365 ]] &&
+              ! domain_enabled "$env" "$domain" &&
+              ! base_fragment_domain_enabled "$base" "$path" "$domain"; then
+              continue
+            fi
             if [[ "$domain" == platform ]]; then select_runner_network "$env"; fi
             if [[ "$domain" == network ]]; then
               config=$(head_config "$env")

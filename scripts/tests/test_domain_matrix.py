@@ -96,6 +96,21 @@ class DomainMatrixTest(unittest.TestCase):
             "tier1": [], "tier2": [("prod", "avd")]
         })
 
+    def test_changed_disabled_desktop_domain_is_not_selected(self):
+        path = self.root / "scopes/prod/avd/we/hp-01/hostpools.yaml"
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data["avd"]["hostpools"]["westeurope"]["pool"]["enabled"] = False
+        path.write_text(yaml.safe_dump(data), encoding="utf-8")
+        self.commit("already disabled")
+        disabled_base = self.git("rev-parse", "HEAD")
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data["avd"]["hostpools"]["westeurope"]["pool"]["friendly_name"] = "Disabled fixture"
+        path.write_text(yaml.safe_dump(data), encoding="utf-8")
+        self.commit("metadata only")
+        self.assertEqual(self.matrix("--base", disabled_base), {
+            "tier1": [], "tier2": []
+        })
+
     def test_changed_module_and_global_changes(self):
         module = self.root / "modules" / "network" / "network" / "net-hub-boundary"
         module.mkdir(parents=True)
