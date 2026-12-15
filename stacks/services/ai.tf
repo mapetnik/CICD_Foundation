@@ -14,10 +14,14 @@ locals {
     for key, instance in local.ai_instances : key => instance
     if local.enabled && try(instance.enabled, false)
   }
+  ai_search_enabled = {
+    for key, instance in local.enabled_ai_instances :
+    key => instance.kind == "search" || (instance.kind == "combined" && try(instance.search_enabled, true))
+  }
   ai_regions = {
     for key, instance in local.enabled_ai_instances :
     key => coalesce(try(instance.location, null), strcontains(key, "/") ? lookup(
-      { for region, code in local.tenant.naming_standards.region_short_codes : code => region },
+      { for region, code in local.tenant.naming_standards.subnet_region_short_codes : code => region },
       split("/", key)[0],
       local.location
     ) : local.location)
@@ -77,7 +81,7 @@ resource "terraform_data" "ai_guard" {
         each.value.kind == "search" ||
         (local.ai_subnets[each.key].openai != null && local.ai_virtual_networks[each.key].openai != null)
         ) && (
-        each.value.kind == "openai" ||
+        !local.ai_search_enabled[each.key] ||
         (local.ai_subnets[each.key].search != null && local.ai_virtual_networks[each.key].search != null)
       )
       error_message = "Each enabled AI instance needs a valid kind and private endpoint subnet/VNet for every service it creates."
@@ -85,7 +89,7 @@ resource "terraform_data" "ai_guard" {
     precondition {
       condition = !try(each.value.require_central_private_dns, false) || (
         (each.value.kind == "search" || local.ai_central_dns[each.key].openai != null) &&
-        (each.value.kind == "openai" || local.ai_central_dns[each.key].search != null)
+        (!local.ai_search_enabled[each.key] || local.ai_central_dns[each.key].search != null)
       )
       error_message = "Apply Network central DNS zones before enabling the AI instance."
     }
@@ -93,7 +97,7 @@ resource "terraform_data" "ai_guard" {
       condition = alltrue([
         for field in ["public_network_access_enabled", "local_auth_enabled"] :
         try(each.value[field], false) == false
-        ]) && (each.value.kind == "openai" || alltrue([
+        ]) && (!local.ai_search_enabled[each.key] || alltrue([
           for field in ["search_public_network_access_enabled", "search_local_auth_enabled"] :
           try(each.value[field], false) == false
       ]))
@@ -107,11 +111,11 @@ resource "terraform_data" "ai_guard" {
       error_message = "Specify Entra object IDs for the Cognitive Services OpenAI User role."
     }
     precondition {
-      condition     = each.value.kind == "openai" || contains(["basic", "standard", "standard2", "standard3", "storage_optimized_l1", "storage_optimized_l2"], try(each.value.search_sku, "basic"))
+      condition     = !local.ai_search_enabled[each.key] || contains(["basic", "standard", "standard2", "standard3", "storage_optimized_l1", "storage_optimized_l2"], try(each.value.search_sku, "basic"))
       error_message = "Select a Search tier supporting private endpoints."
     }
     precondition {
-      condition     = each.value.kind == "openai" || !try(each.value.search_diagnostics_enabled, false) || local.logging
+      condition     = !local.ai_search_enabled[each.key] || !try(each.value.search_diagnostics_enabled, false) || local.logging
       error_message = "Azure AI Search diagnostics require Platform Ops logging."
     }
   }

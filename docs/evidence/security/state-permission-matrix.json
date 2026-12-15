@@ -68,7 +68,7 @@
       "assessed_at": "2026-11-26T15:47:48Z",
       "backend": {
         "container_name": "UNKNOWN",
-        "key": "identity-identity-sec.tfstate",
+        "key": "00-tenant-identity-sec.tfstate",
         "resource_group_name": "UNKNOWN",
         "storage_account_name": "UNKNOWN",
         "subscription_id": "UNKNOWN"
@@ -97,6 +97,177 @@
         "versioning": null
       },
       "id": "tenant/identity",
+      "principals": [
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "PLAN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "APPLY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RECOVERY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "UNLOCK"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "STORAGE_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "SUBSCRIPTION_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RESOURCE_GROUP_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "EXTERNAL_UNRESOLVED"
+          ],
+          "type": "Unknown"
+        }
+      ],
+      "scope": "UNKNOWN",
+      "source": "repository_only",
+      "unresolved": [
+        "APPLY",
+        "COVERAGE_ANCESTRY",
+        "COVERAGE_ASSIGNMENTS",
+        "COVERAGE_DENIES",
+        "COVERAGE_GROUPS",
+        "COVERAGE_PRIVILEGED_PATHS",
+        "DEPENDENCY_APPLY",
+        "DEPENDENCY_PLAN",
+        "EXACT_TARGET_EXPORT",
+        "PLAN",
+        "POSTURE_ACCOUNT_SAS",
+        "POSTURE_DEFAULT_ALLOW",
+        "POSTURE_HIERARCHICAL_NAMESPACE",
+        "POSTURE_LIFECYCLE_CAN_MUTATE_STATE",
+        "POSTURE_LOCAL_USERS_SFTP",
+        "POSTURE_NFS",
+        "POSTURE_OBJECT_REPLICATION_STATE_WRITES",
+        "POSTURE_PRIVATE_DNS",
+        "POSTURE_PRIVATE_ENDPOINT",
+        "POSTURE_PUBLIC_CONTAINER",
+        "POSTURE_PUBLIC_NETWORK_ACCESS",
+        "POSTURE_SERVICE_SAS",
+        "POSTURE_SHARED_KEY",
+        "POSTURE_SOFT_DELETE",
+        "POSTURE_STORED_ACCESS_POLICY",
+        "POSTURE_TRUSTED_SERVICE_EXCEPTION",
+        "POSTURE_USER_DELEGATION_SAS",
+        "POSTURE_VERSIONING",
+        "PRINCIPAL_APPLY",
+        "PRINCIPAL_EXTERNAL_UNRESOLVED",
+        "PRINCIPAL_PLAN",
+        "PRINCIPAL_RECOVERY",
+        "PRINCIPAL_RESOURCE_GROUP_ADMIN",
+        "PRINCIPAL_STORAGE_ADMIN",
+        "PRINCIPAL_SUBSCRIPTION_ADMIN",
+        "PRINCIPAL_UNLOCK",
+        "RECOVERY",
+        "UNLOCK"
+      ]
+    },
+    {
+      "assessed_at": "2026-11-26T15:47:48Z",
+      "backend": {
+        "container_name": "UNKNOWN",
+        "key": "security.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "blocked": true,
+      "collected_at": null,
+      "dependencies": [
+        {
+          "id": "tenant/identity",
+          "key": "00-tenant-identity-sec.tfstate"
+        }
+      ],
+      "external_paths": {
+        "account_sas": null,
+        "default_allow": null,
+        "hierarchical_namespace": null,
+        "lifecycle_can_mutate_state": null,
+        "local_users_sftp": null,
+        "nfs": null,
+        "object_replication_state_writes": null,
+        "private_dns": null,
+        "private_endpoint": null,
+        "public_container": null,
+        "public_network_access": null,
+        "service_sas": null,
+        "shared_key": null,
+        "soft_delete": null,
+        "stored_access_policy": null,
+        "trusted_service_exception": null,
+        "user_delegation_sas": null,
+        "versioning": null
+      },
+      "id": "tenant/security",
       "principals": [
         {
           "blockers": [
@@ -239,7 +410,12 @@
       },
       "blocked": true,
       "collected_at": null,
-      "dependencies": [],
+      "dependencies": [
+        {
+          "id": "tenant/identity",
+          "key": "00-tenant-identity-sec.tfstate"
+        }
+      ],
       "external_paths": {
         "account_sas": null,
         "default_allow": null,
@@ -524,6 +700,8 @@
         "COVERAGE_DENIES",
         "COVERAGE_GROUPS",
         "COVERAGE_PRIVILEGED_PATHS",
+        "DEPENDENCY_APPLY",
+        "DEPENDENCY_PLAN",
         "EXACT_TARGET_EXPORT",
         "PLAN",
         "POSTURE_ACCOUNT_SAS",
@@ -710,6 +888,8 @@
         "COVERAGE_DENIES",
         "COVERAGE_GROUPS",
         "COVERAGE_PRIVILEGED_PATHS",
+        "DEPENDENCY_APPLY",
+        "DEPENDENCY_PLAN",
         "EXACT_TARGET_EXPORT",
         "PLAN",
         "POSTURE_ACCOUNT_SAS",
@@ -750,6 +930,179 @@
       "assessed_at": "2026-11-26T15:47:48Z",
       "backend": {
         "container_name": "UNKNOWN",
+        "key": "greenfield/test/services.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "blocked": true,
+      "collected_at": null,
+      "dependencies": [
+        {
+          "id": "test/network",
+          "key": "greenfield/test/network.tfstate"
+        },
+        {
+          "id": "test/platform",
+          "key": "greenfield/test/platform-ops.tfstate"
+        }
+      ],
+      "external_paths": {
+        "account_sas": null,
+        "default_allow": null,
+        "hierarchical_namespace": null,
+        "lifecycle_can_mutate_state": null,
+        "local_users_sftp": null,
+        "nfs": null,
+        "object_replication_state_writes": null,
+        "private_dns": null,
+        "private_endpoint": null,
+        "public_container": null,
+        "public_network_access": null,
+        "service_sas": null,
+        "shared_key": null,
+        "soft_delete": null,
+        "stored_access_policy": null,
+        "trusted_service_exception": null,
+        "user_delegation_sas": null,
+        "versioning": null
+      },
+      "id": "test/services",
+      "principals": [
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "PLAN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "APPLY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RECOVERY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "UNLOCK"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "STORAGE_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "SUBSCRIPTION_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RESOURCE_GROUP_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "EXTERNAL_UNRESOLVED"
+          ],
+          "type": "Unknown"
+        }
+      ],
+      "scope": "UNKNOWN",
+      "source": "repository_only",
+      "unresolved": [
+        "APPLY",
+        "COVERAGE_ANCESTRY",
+        "COVERAGE_ASSIGNMENTS",
+        "COVERAGE_DENIES",
+        "COVERAGE_GROUPS",
+        "COVERAGE_PRIVILEGED_PATHS",
+        "EXACT_TARGET_EXPORT",
+        "PLAN",
+        "POSTURE_ACCOUNT_SAS",
+        "POSTURE_DEFAULT_ALLOW",
+        "POSTURE_HIERARCHICAL_NAMESPACE",
+        "POSTURE_LIFECYCLE_CAN_MUTATE_STATE",
+        "POSTURE_LOCAL_USERS_SFTP",
+        "POSTURE_NFS",
+        "POSTURE_OBJECT_REPLICATION_STATE_WRITES",
+        "POSTURE_PRIVATE_DNS",
+        "POSTURE_PRIVATE_ENDPOINT",
+        "POSTURE_PUBLIC_CONTAINER",
+        "POSTURE_PUBLIC_NETWORK_ACCESS",
+        "POSTURE_SERVICE_SAS",
+        "POSTURE_SHARED_KEY",
+        "POSTURE_SOFT_DELETE",
+        "POSTURE_STORED_ACCESS_POLICY",
+        "POSTURE_TRUSTED_SERVICE_EXCEPTION",
+        "POSTURE_USER_DELEGATION_SAS",
+        "POSTURE_VERSIONING",
+        "PRINCIPAL_APPLY",
+        "PRINCIPAL_EXTERNAL_UNRESOLVED",
+        "PRINCIPAL_PLAN",
+        "PRINCIPAL_RECOVERY",
+        "PRINCIPAL_RESOURCE_GROUP_ADMIN",
+        "PRINCIPAL_STORAGE_ADMIN",
+        "PRINCIPAL_SUBSCRIPTION_ADMIN",
+        "PRINCIPAL_UNLOCK",
+        "RECOVERY",
+        "UNLOCK"
+      ]
+    },
+    {
+      "assessed_at": "2026-11-26T15:47:48Z",
+      "backend": {
+        "container_name": "UNKNOWN",
         "key": "greenfield/test/avd.tfstate",
         "resource_group_name": "UNKNOWN",
         "storage_account_name": "UNKNOWN",
@@ -757,7 +1110,16 @@
       },
       "blocked": true,
       "collected_at": null,
-      "dependencies": [],
+      "dependencies": [
+        {
+          "id": "test/network",
+          "key": "greenfield/test/network.tfstate"
+        },
+        {
+          "id": "test/platform",
+          "key": "greenfield/test/platform-ops.tfstate"
+        }
+      ],
       "external_paths": {
         "account_sas": null,
         "default_allow": null,
@@ -921,7 +1283,16 @@
       },
       "blocked": true,
       "collected_at": null,
-      "dependencies": [],
+      "dependencies": [
+        {
+          "id": "test/network",
+          "key": "greenfield/test/network.tfstate"
+        },
+        {
+          "id": "test/platform",
+          "key": "greenfield/test/platform-ops.tfstate"
+        }
+      ],
       "external_paths": {
         "account_sas": null,
         "default_allow": null,
@@ -1206,6 +1577,8 @@
         "COVERAGE_DENIES",
         "COVERAGE_GROUPS",
         "COVERAGE_PRIVILEGED_PATHS",
+        "DEPENDENCY_APPLY",
+        "DEPENDENCY_PLAN",
         "EXACT_TARGET_EXPORT",
         "PLAN",
         "POSTURE_ACCOUNT_SAS",
@@ -1392,6 +1765,8 @@
         "COVERAGE_DENIES",
         "COVERAGE_GROUPS",
         "COVERAGE_PRIVILEGED_PATHS",
+        "DEPENDENCY_APPLY",
+        "DEPENDENCY_PLAN",
         "EXACT_TARGET_EXPORT",
         "PLAN",
         "POSTURE_ACCOUNT_SAS",
@@ -1432,6 +1807,179 @@
       "assessed_at": "2026-11-26T15:47:48Z",
       "backend": {
         "container_name": "UNKNOWN",
+        "key": "greenfield/services.tfstate",
+        "resource_group_name": "UNKNOWN",
+        "storage_account_name": "UNKNOWN",
+        "subscription_id": "UNKNOWN"
+      },
+      "blocked": true,
+      "collected_at": null,
+      "dependencies": [
+        {
+          "id": "prod/network",
+          "key": "greenfield/network.tfstate"
+        },
+        {
+          "id": "prod/platform",
+          "key": "greenfield/platform-ops.tfstate"
+        }
+      ],
+      "external_paths": {
+        "account_sas": null,
+        "default_allow": null,
+        "hierarchical_namespace": null,
+        "lifecycle_can_mutate_state": null,
+        "local_users_sftp": null,
+        "nfs": null,
+        "object_replication_state_writes": null,
+        "private_dns": null,
+        "private_endpoint": null,
+        "public_container": null,
+        "public_network_access": null,
+        "service_sas": null,
+        "shared_key": null,
+        "soft_delete": null,
+        "stored_access_policy": null,
+        "trusted_service_exception": null,
+        "user_delegation_sas": null,
+        "versioning": null
+      },
+      "id": "prod/services",
+      "principals": [
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "PLAN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "APPLY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RECOVERY"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "UNLOCK"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "STORAGE_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "SUBSCRIPTION_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "RESOURCE_GROUP_ADMIN"
+          ],
+          "type": "Unknown"
+        },
+        {
+          "blockers": [
+            "PRINCIPAL_UNRESOLVED"
+          ],
+          "object_id": "UNKNOWN",
+          "operations_profile": "unresolved_principal",
+          "responsibilities": [
+            "EXTERNAL_UNRESOLVED"
+          ],
+          "type": "Unknown"
+        }
+      ],
+      "scope": "UNKNOWN",
+      "source": "repository_only",
+      "unresolved": [
+        "APPLY",
+        "COVERAGE_ANCESTRY",
+        "COVERAGE_ASSIGNMENTS",
+        "COVERAGE_DENIES",
+        "COVERAGE_GROUPS",
+        "COVERAGE_PRIVILEGED_PATHS",
+        "EXACT_TARGET_EXPORT",
+        "PLAN",
+        "POSTURE_ACCOUNT_SAS",
+        "POSTURE_DEFAULT_ALLOW",
+        "POSTURE_HIERARCHICAL_NAMESPACE",
+        "POSTURE_LIFECYCLE_CAN_MUTATE_STATE",
+        "POSTURE_LOCAL_USERS_SFTP",
+        "POSTURE_NFS",
+        "POSTURE_OBJECT_REPLICATION_STATE_WRITES",
+        "POSTURE_PRIVATE_DNS",
+        "POSTURE_PRIVATE_ENDPOINT",
+        "POSTURE_PUBLIC_CONTAINER",
+        "POSTURE_PUBLIC_NETWORK_ACCESS",
+        "POSTURE_SERVICE_SAS",
+        "POSTURE_SHARED_KEY",
+        "POSTURE_SOFT_DELETE",
+        "POSTURE_STORED_ACCESS_POLICY",
+        "POSTURE_TRUSTED_SERVICE_EXCEPTION",
+        "POSTURE_USER_DELEGATION_SAS",
+        "POSTURE_VERSIONING",
+        "PRINCIPAL_APPLY",
+        "PRINCIPAL_EXTERNAL_UNRESOLVED",
+        "PRINCIPAL_PLAN",
+        "PRINCIPAL_RECOVERY",
+        "PRINCIPAL_RESOURCE_GROUP_ADMIN",
+        "PRINCIPAL_STORAGE_ADMIN",
+        "PRINCIPAL_SUBSCRIPTION_ADMIN",
+        "PRINCIPAL_UNLOCK",
+        "RECOVERY",
+        "UNLOCK"
+      ]
+    },
+    {
+      "assessed_at": "2026-11-26T15:47:48Z",
+      "backend": {
+        "container_name": "UNKNOWN",
         "key": "greenfield/avd.tfstate",
         "resource_group_name": "UNKNOWN",
         "storage_account_name": "UNKNOWN",
@@ -1439,7 +1987,16 @@
       },
       "blocked": true,
       "collected_at": null,
-      "dependencies": [],
+      "dependencies": [
+        {
+          "id": "prod/network",
+          "key": "greenfield/network.tfstate"
+        },
+        {
+          "id": "prod/platform",
+          "key": "greenfield/platform-ops.tfstate"
+        }
+      ],
       "external_paths": {
         "account_sas": null,
         "default_allow": null,
@@ -1603,7 +2160,16 @@
       },
       "blocked": true,
       "collected_at": null,
-      "dependencies": [],
+      "dependencies": [
+        {
+          "id": "prod/network",
+          "key": "greenfield/network.tfstate"
+        },
+        {
+          "id": "prod/platform",
+          "key": "greenfield/platform-ops.tfstate"
+        }
+      ],
       "external_paths": {
         "account_sas": null,
         "default_allow": null,

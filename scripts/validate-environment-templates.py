@@ -243,7 +243,7 @@ def validate_avd(avd, identity):
                     raise ValueError("Incomplete AVD autoscale schedule")
 
 
-def validate_enterprise_ai(platform, network, region):
+def validate_enterprise_ai(platform, network, region, subnet_region_short_codes=None):
     defaults = platform["ai"]
     instances = defaults.get("instances")
     services = (
@@ -251,7 +251,11 @@ def validate_enterprise_ai(platform, network, region):
         if instances else {"default": defaults}
     )
     for key, ai in services.items():
-        validate_ai_service(platform, network, region, key, ai)
+        instance_region = region
+        if "/" in key and subnet_region_short_codes:
+            instance_region = next((candidate for candidate, code in subnet_region_short_codes.items()
+                                    if code == key.split("/", 1)[0]), region)
+        validate_ai_service(platform, network, instance_region, key, ai)
 
 
 def validate_ai_service(platform, network, region, key, ai):
@@ -260,12 +264,12 @@ def validate_ai_service(platform, network, region, key, ai):
         if type(ai.get(name)) is not bool:
             raise ValueError(f"ai.{name} must be a boolean")
     if kind == "combined":
-        search_enabled = ai.get("search_enabled", False)
+        search_enabled = ai.get("search_enabled", True)
         if type(search_enabled) is not bool:
             raise ValueError("ai.search_enabled must be a boolean")
     else:
         search_enabled = kind == "search"
-    if any(ai.get(key, False) is not False for key in (
+    if any(ai.get(setting, False) is not False for setting in (
             "public_network_access_enabled", "local_auth_enabled",
             "search_public_network_access_enabled", "search_local_auth_enabled")):
         raise ValueError("Enterprise AI requires private access and Microsoft Entra authentication")
@@ -274,7 +278,8 @@ def validate_ai_service(platform, network, region, key, ai):
         ai.get("search_private_endpoint_subnet_ref", ai.get("private_endpoint_subnet_ref")),
     ]
     for reference_name, reference in enumerate(references):
-        if (kind == "openai" and reference_name == 1) or (kind == "search" and reference_name == 0):
+        if ((kind == "openai" and reference_name == 1) or (kind == "search" and reference_name == 0)
+                or (reference_name == 1 and not search_enabled)):
             continue
         if not isinstance(reference, str) or reference.count(".") != 1:
             raise ValueError("Each AI endpoint subnet reference must be spoke.subnet")
@@ -286,8 +291,8 @@ def validate_ai_service(platform, network, region, key, ai):
         if ai["enabled"] and (not platform["enabled"] or not (
                 managed["enabled"] or subnet in external.get("subnets", []))):
             raise ValueError("Active AI requires active Platform Ops and an available Network state subnet")
-    if ai.get("openai_sku_name", "S0") != "S0" or ai.get("search_sku", "basic") not in {
-            "basic", "standard", "standard2", "standard3", "storage_optimized_l1", "storage_optimized_l2"}:
+    if ai.get("openai_sku_name", "S0") != "S0" or (search_enabled and ai.get("search_sku", "basic") not in {
+            "basic", "standard", "standard2", "standard3", "storage_optimized_l1", "storage_optimized_l2"}):
         raise ValueError("Select a supported OpenAI tier and a Search tier with Private Link")
     if ai.get("search_semantic_sku") not in {None, "free", "standard"}:
         raise ValueError("Invalid Search semantic ranker tier")
@@ -396,7 +401,12 @@ def main(resolved=None):
     subnet_codes = naming.get("subnet_region_short_codes")
     if not isinstance(codes, dict) or not codes or not isinstance(subnet_codes, dict) or not subnet_codes:
         raise ValueError("Regional naming shortcodes must be configured")
-    documents = {scope: load_config(root / scope) for scope in ("test", "prod")}
+    from deployment_contract import environment_registry
+    registry = environment_registry()
+    documents = {
+        scope: load_config(root / entry["configuration_scope"])
+        for scope, entry in registry["scopes"].items() if entry["enabled"]
+    }
     if selected in documents:
         documents[selected] = resolved
     validate_vnet_overlap(documents)
@@ -413,6 +423,7 @@ def main(resolved=None):
             document["platform_ops"],
             document["network"],
             document["global"]["location"],
+            subnet_codes,
         )
         validate_managed_gallery(document)
         gallery = document["compute_gallery"]

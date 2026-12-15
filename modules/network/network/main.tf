@@ -25,8 +25,7 @@ variable "kind" {
 }
 
 variable "environment" {
-  type    = string
-  default = "prod"
+  type = string
 }
 
 variable "company" { type = string }

@@ -111,7 +111,7 @@ module "ai" {
     search = local.ai_central_dns[each.key].search
   }
   custom_subdomain_name             = try(each.value.custom_subdomain_name, null)
-  search_enabled                    = each.value.kind != "openai"
+  search_enabled                    = local.ai_search_enabled[each.key]
   search_semantic_sku               = try(each.value.search_semantic_sku, null)
   search_index_reader_principal_ids = try(each.value.search_index_reader_principal_ids, [])
   search_diagnostics_enabled        = try(each.value.search_diagnostics_enabled, false)

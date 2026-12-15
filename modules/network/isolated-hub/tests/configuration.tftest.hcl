@@ -4,6 +4,7 @@ run "first_hub_has_its_own_names" {
   command = plan
   variables {
     region              = "westeurope"
+    environment         = "prod"
     company             = jsondecode(file("../../../tests/fixtures/module-identities.json")).company
     region_code         = "weu"
     resource_group_name = "rg-${jsondecode(file("../../../tests/fixtures/module-identities.json")).company}-network-prod-weu-001"
@@ -25,6 +26,7 @@ run "other_region_has_different_group" {
   command = plan
   variables {
     region              = "eastus"
+    environment         = "prod"
     company             = jsondecode(file("../../../tests/fixtures/module-identities.json")).company
     region_code         = "eus"
     resource_group_name = "rg-${jsondecode(file("../../../tests/fixtures/module-identities.json")).company}-network-prod-eus-001"

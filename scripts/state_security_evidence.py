@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import sys
 
-from deployment_contract import STACKS, binding
+from deployment_contract import STACKS, binding, environment_registry, workflow_environment
 from environment_config import load_config
 from plan_manifest import strict_json, timestamp
 from scope_values import load_scope_domains
@@ -84,12 +84,22 @@ def matches(patterns, action):
     return any(fnmatchcase(action.lower(), pattern.lower()) for pattern in patterns)
 
 
-def inventory(root=ROOT, values_dir=None, *, documents=None, scopes=("tenant", "test", "prod")):
-    if scopes not in (("tenant", "test", "prod"), ("test",)):
+def inventory_scopes():
+    registry = environment_registry()
+    return ("tenant", *(name for name, entry in registry["scopes"].items() if entry["enabled"]))
+
+
+def inventory(root=ROOT, values_dir=None, *, documents=None, scopes=None):
+    all_scopes = inventory_scopes()
+    scopes = all_scopes if scopes is None else tuple(scopes)
+    if scopes != all_scopes and (len(scopes) != 1 or scopes[0] not in all_scopes[1:]):
         raise ValueError("Unsupported inventory scope")
+    registry = environment_registry()
     documents = documents if documents is not None else {
         scope: load_scope_domains(root, scope, values_file=values_dir / f"{scope}.yaml", require_values=True)
-        if values_dir else load_config(root / "scopes" / scope)
+        if values_dir else load_config(root / "scopes" / (
+            scope if scope == "tenant" else registry["scopes"][scope]["configuration_scope"]
+        ))
         for scope in scopes
     }
     patterns = {"subscription_id": UUID, "resource_group_name": r"[A-Za-z0-9_.()-]{1,90}",
@@ -113,8 +123,8 @@ def inventory(root=ROOT, values_dir=None, *, documents=None, scopes=("tenant", "
                 "network_cohort": f"network-dependencies-{scope}"
                 if stack in {"network", "platform", "avd"} else None,
                 "state_lock": f"tfstate-{scope}-{stack}",
-                "identity_references": {"PLAN": f"{'prod-plan' if scope == 'prod' else scope}/ARM_CLIENT_ID_PLAN",
-                                        "APPLY": f"{'prod-apply' if scope == 'prod' else scope}/ARM_CLIENT_ID_APPLY",
+                "identity_references": {"PLAN": f"{workflow_environment(scope, 'plan')}/ARM_CLIENT_ID_PLAN",
+                                        "APPLY": f"{workflow_environment(scope, 'apply')}/ARM_CLIENT_ID_APPLY",
                                         "RUNNER_INITIALIZE": f"{scope}-runner-initialize/RUNNER_INITIALIZE_CLIENT_ID"
                                         if stack == "platform" else None,
                                         "RUNNER_DESTROY": f"{scope}-runner-destroy/RUNNER_DESTROY_CLIENT_ID"
@@ -591,7 +601,7 @@ def main():
     parser.add_argument("--authorize-provisioner", action="store_true", help="Review the provisioner request from stdin")
     parser.add_argument("--export", type=Path, help="Sanitized Azure evidence, supplied as a local JSON file")
     parser.add_argument("--values-dir", type=Path, help="Explicit directory of authorized local scope values")
-    parser.add_argument("--scope", choices=("test",), help="Assess only the four TEST bindings")
+    parser.add_argument("--scope", help="Assess one enabled workload scope")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--at", help="UTC evaluation time, required for reproducible CI checks")
     parser.add_argument("--check", action="store_true", help="Verify the repository-only baseline byte for byte")
@@ -612,15 +622,15 @@ def main():
     if args.check and (args.export or args.values_dir or not args.at):
         parser.error("--check requires --at and the repository-only baseline")
     if args.scope and (args.check or not args.values_dir):
-        parser.error("--scope test requires --values-dir and cannot check the baseline")
-    baseline = ROOT / "security" / "evidence"
+        parser.error("--scope requires --values-dir and cannot check the baseline")
+    baseline = ROOT / "docs" / "evidence" / "security"
     if (args.export or args.values_dir) and (args.output is None or args.output.resolve() == baseline.resolve()):
         parser.error("Resolved assessment requires an explicit non-baseline output directory")
     output = args.output or baseline
     try:
         moment = args.at or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         timestamp(moment)
-        data = inventory(values_dir=args.values_dir, scopes=("test",) if args.scope else ("tenant", "test", "prod"))
+        data = inventory(values_dir=args.values_dir, scopes=(args.scope,) if args.scope else None)
         export = empty_export()
         if args.export:
             export = strict_json(args.export.read_bytes())

@@ -138,6 +138,28 @@ class EnvironmentTemplatesTest(unittest.TestCase):
                 with self.subTest(scope=scope, setting=setting), self.assertRaisesRegex(ValueError, "private access"):
                     CHECKS["validate_enterprise_ai"](platform | {"ai": ai | {setting: True}}, network, "westeurope")
 
+    def test_enterprise_ai_instance_region_uses_configured_subnet_code(self):
+        platform = {
+            "enabled": True,
+            "logging": {"enabled": False},
+            "ai": {
+                "enabled": True,
+                "public_network_access_enabled": False,
+                "local_auth_enabled": False,
+                "instances": {"ne/openai-02": {
+                    "kind": "openai",
+                    "openai_private_endpoint_subnet_ref": "spoke-2.ne-test-snet-endpoints",
+                    "rbac_assignments": {"role": "Cognitive Services OpenAI User", "principal_ids": []},
+                }},
+            },
+        }
+        network = {"spokes": {"northeurope": {"spoke-2": {
+            "enabled": True, "subnets": {"ne-test-snet-endpoints": {}}
+        }}}}
+        CHECKS["validate_enterprise_ai"](
+            platform, network, "westeurope", {"westeurope": "we", "northeurope": "ne"}
+        )
+
     def test_test_runner_refs_resolve_to_caf_subnets(self):
         env = ROOT / "scopes/test"
         platform = load_config(env)["platform_ops"]

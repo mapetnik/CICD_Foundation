@@ -12,8 +12,7 @@ variable "region" { type = string }
 variable "company" { type = string }
 variable "region_code" { type = string }
 variable "environment" {
-  type    = string
-  default = "prod"
+  type = string
 }
 variable "resource_group_name" { type = string }
 variable "friendly_name" { type = string }
