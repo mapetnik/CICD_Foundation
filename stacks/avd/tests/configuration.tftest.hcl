@@ -20,6 +20,8 @@ mock_provider "azurerm" {
   }
 }
 
+mock_provider "azuread" {}
+
 run "target_finance_host_pool" {
   command = plan
   plan_options {

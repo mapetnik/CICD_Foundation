@@ -592,10 +592,15 @@
         {
           "id": "test/network",
           "key": "greenfield/test/network.tfstate"
+        },
+        {
+          "id": "test/platform",
+          "key": "greenfield/test/platform-ops.tfstate"
         }
       ],
       "potential_dependencies": [
-        "test/network"
+        "test/network",
+        "test/platform"
       ],
       "network_cohort": "network-dependencies-test",
       "state_lock": "tfstate-test-avd",
@@ -620,8 +625,20 @@
         "container_name": "UNKNOWN",
         "key": "greenfield/test/w365.tfstate"
       },
-      "dependencies": [],
-      "potential_dependencies": [],
+      "dependencies": [
+        {
+          "id": "test/network",
+          "key": "greenfield/test/network.tfstate"
+        },
+        {
+          "id": "test/platform",
+          "key": "greenfield/test/platform-ops.tfstate"
+        }
+      ],
+      "potential_dependencies": [
+        "test/network",
+        "test/platform"
+      ],
       "network_cohort": null,
       "state_lock": "tfstate-test-w365",
       "identity_references": {
@@ -736,10 +753,15 @@
         {
           "id": "prod/network",
           "key": "greenfield/network.tfstate"
+        },
+        {
+          "id": "prod/platform",
+          "key": "greenfield/platform-ops.tfstate"
         }
       ],
       "potential_dependencies": [
-        "prod/network"
+        "prod/network",
+        "prod/platform"
       ],
       "network_cohort": "network-dependencies-prod",
       "state_lock": "tfstate-prod-avd",
@@ -764,8 +786,20 @@
         "container_name": "UNKNOWN",
         "key": "greenfield/w365.tfstate"
       },
-      "dependencies": [],
-      "potential_dependencies": [],
+      "dependencies": [
+        {
+          "id": "prod/network",
+          "key": "greenfield/network.tfstate"
+        },
+        {
+          "id": "prod/platform",
+          "key": "greenfield/platform-ops.tfstate"
+        }
+      ],
+      "potential_dependencies": [
+        "prod/network",
+        "prod/platform"
+      ],
       "network_cohort": null,
       "state_lock": "tfstate-prod-w365",
       "identity_references": {
