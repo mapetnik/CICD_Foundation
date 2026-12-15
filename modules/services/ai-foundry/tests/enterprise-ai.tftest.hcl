@@ -36,7 +36,7 @@ run "both_services_are_private_and_keyless" {
   command = plan
 
   assert {
-    condition     = !azurerm_cognitive_account.openai.public_network_access_enabled && !azurerm_cognitive_account.openai.local_auth_enabled && !azurerm_search_service.this[0].public_network_access_enabled && !azurerm_search_service.this[0].local_authentication_enabled
+    condition     = !azurerm_cognitive_account.openai[0].public_network_access_enabled && !azurerm_cognitive_account.openai[0].local_auth_enabled && !azurerm_search_service.this[0].public_network_access_enabled && !azurerm_search_service.this[0].local_authentication_enabled
     error_message = "OpenAI and Search must require private access and Entra authentication."
   }
   assert {
@@ -78,7 +78,7 @@ run "uses_central_endpoint_zone_groups_without_creating_duplicate_zones" {
     condition = (
       length(azurerm_private_dns_zone.openai) == 0 && length(azurerm_private_dns_zone.search) == 0 &&
       length(azurerm_private_dns_zone_virtual_network_link.openai) == 0 &&
-      contains(azurerm_private_endpoint.openai.private_dns_zone_group[0].private_dns_zone_ids, var.central_dns_zone_ids.openai) &&
+      contains(azurerm_private_endpoint.openai[0].private_dns_zone_group[0].private_dns_zone_ids, var.central_dns_zone_ids.openai) &&
       contains(azurerm_private_endpoint.search[0].private_dns_zone_group[0].private_dns_zone_ids, var.central_dns_zone_ids.search)
     )
     error_message = "Both AI endpoint zone groups must use the centrally managed zones."

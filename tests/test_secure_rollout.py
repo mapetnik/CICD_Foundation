@@ -156,7 +156,10 @@ class SecureRolloutTest(unittest.TestCase):
         base["platform_ops"].update(enabled=True, ai={"enabled": True, "private_endpoint_subnet_ref": "spoke.subnet"})
         self.assertFalse(dependency_keys("prod", "platform", base))
         avd = {"avd": {"hostpools": {"r": {"a": {"enabled": True, "fslogix": {"enabled": True}}}}}}
-        self.assertEqual(dependency_keys("test", "avd", avd), {"network": "greenfield/test/network.tfstate"})
+        self.assertEqual(dependency_keys("test", "avd", avd), {
+            "network": "greenfield/test/network.tfstate",
+            "platform": "greenfield/test/platform-ops.tfstate",
+        })
         self.assertEqual(dependency_keys("prod", "services", {}), {
             "network": "greenfield/network.tfstate", "platform": "greenfield/platform-ops.tfstate",
         })

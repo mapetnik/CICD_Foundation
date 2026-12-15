@@ -126,10 +126,13 @@ class EnvironmentTemplatesTest(unittest.TestCase):
             ai = platform["ai"]
             CHECKS["validate_enterprise_ai"](platform, network, "westeurope")
             self.assertFalse(ai["enabled"])
-            self.assertFalse(ai["search_enabled"])
             self.assertEqual(ai["private_endpoint_subnet_ref"], f"spoke-1.we-{scope}-snet-endpoints")
-            self.assertEqual(set(ai["deployments"]), {"gpt-4o-mini", "text-embedding-3-large"})
-            self.assertTrue(all(not model["enabled"] for model in ai["deployments"].values()))
+            openai = ai["instances"][f"we/openai-01"]
+            search = ai["instances"][f"we/search-01"]
+            self.assertEqual(openai["kind"], "openai")
+            self.assertTrue(search["search_enabled"])
+            self.assertEqual(set(openai["deployments"]), {"gpt-4o-mini", "text-embedding-3-large"})
+            self.assertTrue(all(not model["enabled"] for model in openai["deployments"].values()))
             for setting in ("public_network_access_enabled", "local_auth_enabled",
                             "search_public_network_access_enabled", "search_local_auth_enabled"):
                 with self.subTest(scope=scope, setting=setting), self.assertRaisesRegex(ValueError, "private access"):
