@@ -10,13 +10,14 @@ stacks:
   identity:
     enabled: true # Enabled | Options: false, true
     stack: identity # Stack | Options: identity
+    managed_groups: {} # Optional security groups | Options: display_name, description, member_ids, member_group_refs, enabled
     pim_for_groups:
       enabled: false # PIM for Groups switch | Options: false, true
       license_verified: false # Entra licensing verification | Options: false, true
       authorization_verified: false # Privileged execution authorization verification | Options: false, true
       controlled_principal_ids: [] # Deployment-controlled principals blocked from elevation | Options: Entra object ID list
       controlled_group_ids: [] # Deployment-controlled groups blocked from elevation | Options: Entra object ID list
-      groups: {} # PIM-managed group references | Options: stable-key-to-group-object-ID map
+      groups: {} # Existing PIM group references | Options: stable key with exactly one group_id or display_name
       assignments: {} # Eligible or active membership and ownership assignments | Options: stable-key-to-assignment map
       policies: {} # PIM role-management policies for member and owner | Options: stable-key-to-policy map
 

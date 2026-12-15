@@ -1,19 +1,14 @@
 # modules/endpoint/intune-policies
 
-Pushes JSON-defined Intune configuration (compliance policy, update ring,
-security baseline, Windows 365 provisioning policy) to Microsoft Graph via
-`az rest`. Extracted from the former `projects/04-intune-endpoint-mgmt`
-(now `stacks/endpoint`) project so the Graph-push logic is a
-reusable building block that
-`stacks/endpoint` (and any future stack needing the same pattern)
-can call with its own `scopes/<environment>.yaml`-sourced
-parameters.
+Manages JSON-defined Intune configuration (compliance policy, update ring,
+security baseline, and Windows 365 provisioning policy) through the
+`microsoft/msgraph` provider. Assignments are declared by template and
+resolved to included and excluded group IDs by the endpoint stack.
 
 This module has no `azurerm_*` resources - Intune configuration lives
 entirely in Microsoft Graph (`deviceManagement/*`), outside Azure Resource
-Manager scope. The caller's CD pipeline OIDC login still leaves the `az`
-CLI authenticated for the `az rest` calls here.
+Manager scope.
 
 See `stacks/endpoint/main.tf` for the calling convention, and
 `templates/*.json` / `templates/update-ring-w365.json.tpl` for the
-payloads pushed to each Graph endpoint.
+payloads managed through each Graph endpoint.

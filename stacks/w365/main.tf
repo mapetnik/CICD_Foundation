@@ -14,6 +14,10 @@ terraform {
       source  = "microsoft/msgraph"
       version = "~> 0.6.0"
     }
+    azuread = {
+      source  = "hashicorp/azuread"
+      version = "~> 3.0"
+    }
   }
 }
 
@@ -40,6 +44,69 @@ provider "azurerm" {
 
 provider "msgraph" {
   use_oidc = true
+}
+
+provider "azuread" {
+  use_oidc = true
+}
+
+locals {
+  w365_group_names = setunion(
+    toset(flatten([
+      for policy in values(local.active_policies) : concat(
+        try(policy.settings.assignment_group_names, []),
+        try(policy.settings.exclusion_group_names, []),
+        try(policy.settings.storage.cloud_pc_user_group_names, [])
+      )
+    ])),
+    toset(flatten([
+      for policy in values(local.user_settings) : concat(
+        try(policy.assignment_group_names, []),
+        try(policy.exclusion_group_names, [])
+      )
+    ]))
+  )
+  w365_image_sources = {
+    for key, policy in local.active_policies : key => try(policy.settings.gallery_image_key, null)
+    if try(policy.settings.gallery_image_key, null) != null
+  }
+  w365_storage_subnet_refs = {
+    for key, policy in local.active_storage : key => policy.settings.storage.subnet_ref
+    if try(policy.settings.storage.subnet_ref, null) != null
+  }
+}
+
+data "azuread_group" "w365" {
+  for_each = local.w365_group_names
+
+  display_name     = each.key
+  security_enabled = true
+}
+
+data "terraform_remote_state" "platform" {
+  count   = length(local.w365_image_sources) > 0 ? 1 : 0
+  backend = "azurerm"
+  config = {
+    resource_group_name  = local.config.global.state_backend.resource_group_name
+    storage_account_name = local.config.global.state_backend.storage_account_name
+    container_name       = local.config.global.state_backend.container_name
+    key                  = "${yamldecode(file("${path.module}/../../scopes/registry.yml")).scopes[var.environment].state_prefix}/platform-ops.tfstate"
+    use_oidc             = true
+    use_azuread_auth     = true
+  }
+}
+
+data "terraform_remote_state" "network" {
+  count   = length(local.w365_storage_subnet_refs) > 0 ? 1 : 0
+  backend = "azurerm"
+  config = {
+    resource_group_name  = local.config.global.state_backend.resource_group_name
+    storage_account_name = local.config.global.state_backend.storage_account_name
+    container_name       = local.config.global.state_backend.container_name
+    key                  = "${yamldecode(file("${path.module}/../../scopes/registry.yml")).scopes[var.environment].state_prefix}/network.tfstate"
+    use_oidc             = true
+    use_azuread_auth     = true
+  }
 }
 
 resource "terraform_data" "validate" {
@@ -91,13 +158,23 @@ module "storage" {
   source   = "../../modules/w365/mw-w365"
   for_each = local.active_storage
 
-  resource_group_name           = azurerm_resource_group.storage[each.value.region].name
-  location                      = each.value.region
-  fslogix_storage_account_name  = each.value.settings.storage.account_name
-  fslogix_share_quota_gb        = try(each.value.settings.storage.share_quota_gb, 1024)
-  subnet_id                     = each.value.settings.storage.subnet_id
-  cloud_pc_user_group_object_id = try(each.value.settings.storage.cloud_pc_user_group_object_id, null)
-  tags                          = merge(local.tags, try(each.value.settings.tags, {}))
+  resource_group_name          = azurerm_resource_group.storage[each.value.region].name
+  location                     = each.value.region
+  fslogix_storage_account_name = each.value.settings.storage.account_name
+  fslogix_share_quota_gb       = try(each.value.settings.storage.share_quota_gb, 1024)
+  subnet_id = try(
+    each.value.settings.storage.subnet_id,
+    data.terraform_remote_state.network[0].outputs.networks[
+      "spokes.${each.value.region}.${split(".", each.value.settings.storage.subnet_ref)[0]}"
+    ].subnet_ids[split(".", each.value.settings.storage.subnet_ref)[1]],
+    null
+  )
+  cloud_pc_user_group_object_id = try(
+    each.value.settings.storage.cloud_pc_user_group_object_id,
+    data.azuread_group.w365[each.value.settings.storage.cloud_pc_user_group_name].object_id,
+    null
+  )
+  tags = merge(local.tags, try(each.value.settings.tags, {}))
 }
 
 module "policies" {
@@ -107,8 +184,16 @@ module "policies" {
 
   body = merge(try(each.value.settings.body, {}), {
     displayName = coalesce(try(each.value.settings.display_name, each.value.settings.body.displayName, null), "${local.prefixes.w365}-${local.company}-${var.environment}-${lookup(local.region_codes, each.value.region, "invalid")}-${each.value.name}")
-    imageId     = try(each.value.settings.image_id, each.value.settings.body.imageId, null)
-    imageType   = try(each.value.settings.image_type, each.value.settings.body.imageType, "gallery")
+    imageId = try(
+      each.value.settings.image_id,
+      data.terraform_remote_state.platform[0].outputs.published_image_version_ids[
+        "${each.value.settings.gallery_image_key}/${each.value.settings.gallery_image_version}"
+      ],
+      "${data.terraform_remote_state.platform[0].outputs.managed_image_definition_ids[each.value.settings.gallery_image_key]}/versions/${each.value.settings.gallery_image_version}",
+      each.value.settings.body.imageId,
+      null
+    )
+    imageType = try(each.value.settings.image_type, each.value.settings.body.imageType, "gallery")
     domainJoinConfigurations = try(each.value.settings.join_type, "") == "hybrid_ad" ? [{
       domainJoinType         = "hybridAzureADJoin"
       onPremisesConnectionId = each.value.settings.external_network_connection_id
@@ -126,7 +211,14 @@ module "policies" {
     } : {}, try(local.host_configuration.enabled, false) ? {
     windowsSetting = { locale = local.host_configuration.language_pack }
   } : {})
-  assignment_group_ids = coalesce(try(each.value.settings.assignment_group_ids, null), [])
+  assignment_group_ids = toset(concat(
+    try(each.value.settings.assignment_group_ids, []),
+    [for name in try(each.value.settings.assignment_group_names, []) : data.azuread_group.w365[name].object_id]
+  ))
+  exclusion_group_ids = toset(concat(
+    try(each.value.settings.exclusion_group_ids, []),
+    [for name in try(each.value.settings.exclusion_group_names, []) : data.azuread_group.w365[name].object_id]
+  ))
 }
 
 output "policy_ids" {

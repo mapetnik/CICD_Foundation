@@ -10,6 +10,10 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 4.0"
     }
+    azuread = {
+      source  = "hashicorp/azuread"
+      version = "~> 3.0"
+    }
   }
 }
 
@@ -32,6 +36,33 @@ provider "azurerm" {
   tenant_id                       = local.config.global.tenant_id
   resource_provider_registrations = "none"
   features {}
+}
+
+provider "azuread" {
+  use_oidc = true
+}
+
+locals {
+  avd_group_names = toset(flatten(concat(
+    [for group in values(local.appgroups) : try(group.settings.assigned_group_names, [])],
+    [for group in values(local.appgroups) : [
+      for access in try(group.settings.application_group_access, []) : access.group_name
+      if try(access.group_name, null) != null
+    ]]
+  )))
+  fslogix_group_names = toset(flatten([
+    for pool in values(local.fslogix_pools) : [
+      for group in try(pool.settings.fslogix.share_access_groups, []) : group.group_name
+      if try(group.group_name, null) != null
+    ]
+  ]))
+}
+
+data "azuread_group" "avd" {
+  for_each = setunion(local.avd_group_names, local.fslogix_group_names)
+
+  display_name     = each.key
+  security_enabled = true
 }
 
 resource "terraform_data" "validate" {
@@ -113,9 +144,19 @@ module "appgroups" {
   environment         = var.environment
   region              = each.value.region
   resource_group_name = azurerm_resource_group.avd[each.value.region].name
-  settings            = each.value.settings
-  host_pool_id        = try(module.hostpools[local.hostpool_refs[each.key]].id, null)
-  tags                = merge(local.tags, try(each.value.settings.tags, {}))
+  settings = merge(each.value.settings, {
+    assigned_group_ids = toset(concat(
+      try(each.value.settings.assigned_group_ids, []),
+      [for name in try(each.value.settings.assigned_group_names, []) : data.azuread_group.avd[name].object_id]
+    ))
+    application_group_access = [
+      for access in try(each.value.settings.application_group_access, []) : merge(access, {
+        group_object_id = try(access.group_object_id, data.azuread_group.avd[access.group_name].object_id, null)
+      })
+    ]
+  })
+  host_pool_id = try(module.hostpools[local.hostpool_refs[each.key]].id, null)
+  tags         = merge(local.tags, try(each.value.settings.tags, {}))
 }
 
 module "workspaces" {

@@ -17,12 +17,13 @@ class RunnerRbacTest(unittest.TestCase):
             RG_DELETE, f"{VMSS}/delete", f"{VMSS}/delete/action",
             f"{VMSS}/virtualMachines/delete",
             *(f"{AUTHORIZATION}/{operation}" for operation in (
-                "roleAssignments/write", "roleAssignments/delete",
                 "roleDefinitions/write", "roleDefinitions/delete",
                 "locks/write", "locks/delete",
             )),
         }
         self.assertFalse(actions & forbidden)
+        self.assertIn(f"{AUTHORIZATION}/roleAssignments/write", actions)
+        self.assertIn(f"{AUTHORIZATION}/roleAssignments/delete", actions)
         self.assertEqual({action for action in actions if "*" in action}, {"*/read"})
 
     def test_runtime_roles_only_have_required_vmss_actions(self):

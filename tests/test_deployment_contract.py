@@ -49,7 +49,7 @@ class DeploymentContractTest(unittest.TestCase):
         self.assertTrue(summary["if"].endswith("always()"))
         self.assertIn("GITHUB_STEP_SUMMARY", summary["steps"][0]["run"])
 
-    def test_routine_workflows_block_enabled_pim(self):
+    def test_routine_workflows_block_privileged_resources(self):
         self.assertFalse(routine_pim_enabled("tenant", "identity"))
         self.assertFalse(routine_pim_enabled("tenant", "security"))
         self.assertFalse(routine_pim_enabled("test", "platform"))
@@ -200,12 +200,12 @@ class DeploymentContractTest(unittest.TestCase):
         expected = {
             STACKS[0]: {"hashicorp/azuread": "3.10.0"},
             STACKS[1]: {"hashicorp/azuread": "3.10.0", "microsoft/msgraph": "0.6.0"},
-            STACKS[2]: {"hashicorp/local": "2.9.1", "hashicorp/null": "3.3.2", "microsoft/msgraph": "0.6.0"},
+            STACKS[2]: {"hashicorp/azuread": "3.10.0", "microsoft/msgraph": "0.6.0"},
             STACKS[3]: {"hashicorp/azurerm": "4.81.0"},
             STACKS[4]: {"hashicorp/azurerm": "4.81.0"},
             STACKS[5]: {"hashicorp/azurerm": "4.81.0"},
-            STACKS[6]: {"hashicorp/azurerm": "4.81.0", "hashicorp/random": "3.9.1"},
-            STACKS[7]: {"hashicorp/azurerm": "4.81.0", "microsoft/msgraph": "0.6.0"},
+            STACKS[6]: {"hashicorp/azuread": "3.10.0", "hashicorp/azurerm": "4.81.0", "hashicorp/random": "3.9.1"},
+            STACKS[7]: {"hashicorp/azuread": "3.10.0", "hashicorp/azurerm": "4.81.0", "microsoft/msgraph": "0.6.0"},
         }
         for stack, versions in expected.items():
             with self.subTest(stack=stack):
@@ -242,8 +242,10 @@ class ManifestTest(unittest.TestCase):
             "runner_image": "private-linux", "region": "all", "component": "all", "backend": backend,
             "providers": {"registry.terraform.io/hashicorp/azurerm": "4.81.0"},
             "lockfile_sha256": "a" * 64, "config_sha256": "b" * 64, "plan_sha256": "c" * 64,
-            "state": state, "dependencies": {"network": dict(
-                state, backend=dict(backend, key="greenfield/network.tfstate"))},
+            "state": state, "dependencies": {
+                "network": dict(state, backend=dict(backend, key="greenfield/network.tfstate")),
+                "platform": dict(state, backend=dict(backend, key="greenfield/platform-ops.tfstate")),
+            },
             "created_at": "2026-01-01T12:00:00Z", "expires_at": "2026-01-01T13:00:00Z",
         }
 

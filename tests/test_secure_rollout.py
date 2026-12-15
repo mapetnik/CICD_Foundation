@@ -28,6 +28,34 @@ from state_writer_inventory import COORDINATED_WRITERS, LEGACY_WRITERS, require_
 
 
 class SecureRolloutTest(unittest.TestCase):
+    def test_endpoint_migration_requires_reviewed_imports(self):
+        legacy = {
+            "address": 'module.intune.null_resource.intune_config["compliance-w11"]',
+            "change": {"actions": ["delete"]},
+        }
+        native = {
+            "address": 'module.intune.msgraph_resource.intune_config["compliance-w11"]',
+            "change": {"actions": ["create"]},
+        }
+        with self.assertRaises(ValueError):
+            secure_rollout.require_endpoint_migration_guard(
+                {"resource_changes": [legacy, native]}
+            )
+        secure_rollout.require_endpoint_migration_guard(
+            {"resource_changes": [native]}
+        )
+        def existing_graph(arguments):
+            self.assertEqual(arguments[1:3], ["rest", "--method"])
+            return subprocess.CompletedProcess(arguments, 0, json.dumps({
+                "value": [{"displayName": "Compliance - Windows 11 Baseline"}]
+            }).encode())
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            secure_rollout.require_endpoint_migration_guard(
+                {"resource_changes": [native]},
+                {"enabled": True},
+                existing_graph,
+            )
+
     def test_aib_identity_stage_rejects_non_identity_and_destructive_changes(self):
         target = '-target=azurerm_user_assigned_identity.image_builder["first"]'
         address = target.removeprefix("-target=")

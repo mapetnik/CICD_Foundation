@@ -29,6 +29,8 @@ def routine_pim_enabled(scope, stack):
         config = load_config(root / "global.yaml", root / scope)
         return config.get("platform_ops", {}).get("governance", {}).get("pim", {}).get("enabled") is True
     return False
+
+
 STATE_KEYS = {
     "identity": "00-tenant-identity-sec.tfstate",
     "security": "security.tfstate",

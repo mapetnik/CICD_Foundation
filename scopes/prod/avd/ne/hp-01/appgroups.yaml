@@ -10,6 +10,7 @@ avd:
   appgroups:
     northeurope:
       ag-finance:
+        assigned_group_names: [] # Unique Entra group display names | Options: managed or existing security group names
         assigned_group_ids: # Assigned group ids | Options: YAML list of configured values
           - __PROD_AVD_FINANCE_NE_GROUP_ID__
         enabled: false # Enabled | Options: false, true

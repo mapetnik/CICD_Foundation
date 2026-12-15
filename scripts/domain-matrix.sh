@@ -156,7 +156,7 @@ case "${1:-}" in
           stacks/services/*|modules/services/*) domain=services ;;
           scopes/global.yaml|scopes/tenant/env.yaml|scopes/tenant/identity/*) for env in "${scopes[@]}"; do select_enabled "$env"; done; continue ;;
           scopes/registry.yml) select_all; continue ;;
-          scripts/environment_config.py|scripts/scope_values.py|scripts/with-scope-values.sh|values/*|.github/actions/inject-scope-values/action.yml|scripts/domain-matrix.sh|scripts/resolve-domain-runners.sh|scripts/runner-topology.jq|scripts/domain-state-moves.py|scripts/validate-domain-config.sh|scripts/validate-network-egress.py|scripts/ci-requirements.txt|.github/workflows/deploy.yml) select_all; continue ;;
+          scripts/environment_config.py|scripts/scope_values.py|scripts/resolve_deploy_targets.py|scripts/with-scope-values.sh|values/*|.github/actions/inject-scope-values/action.yml|scripts/domain-matrix.sh|scripts/resolve-domain-runners.sh|scripts/runner-topology.jq|scripts/domain-state-moves.py|scripts/validate-domain-config.sh|scripts/validate-network-egress.py|scripts/ci-requirements.txt|.github/workflows/deploy.yml) select_all; continue ;;
           *) continue ;;
         esac
         if [[ "$path" == scopes/* ]]; then

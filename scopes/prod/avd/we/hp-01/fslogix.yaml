@@ -12,6 +12,11 @@ avd:
       pool-finance:
         fslogix:
           enabled: false # Enabled | Options: false, true
+          public_network_access_enabled: false # Storage public endpoint | Options: false, true
+          network_access_restricted: false # Restrict storage firewall | Options: false, true
+          network_rules_bypass: [] # Azure service bypasses | Options: AzureServices, Logging, Metrics, None
+          allowed_subnet_ids: [] # Existing allowed subnet IDs | Options: subnet ARM IDs
+          allowed_subnet_refs: [] # Managed Network subnet references | Options: spoke.subnet references
           identity:
             default_share_level_permission: None # Default share level permission | Options: None
             type: AADKERBEROS # Type | Options: AADKERBEROS

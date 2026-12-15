@@ -5,6 +5,7 @@
 # private DNS zones are linked to the given VNet so name resolution for
 # the private endpoints works without extra client configuration.
 resource "azurerm_cognitive_account" "openai" {
+  count               = var.openai_enabled ? 1 : 0
   name                = "${var.name_prefix}-openai"
   resource_group_name = var.resource_group_name
   location            = var.location
@@ -66,7 +67,7 @@ resource "azurerm_monitor_diagnostic_setting" "search" {
 }
 
 resource "azurerm_private_dns_zone" "openai" {
-  count               = var.central_dns_zone_ids == null ? 1 : 0
+  count               = var.openai_enabled && try(var.central_dns_zone_ids.openai, null) == null ? 1 : 0
   name                = "privatelink.openai.azure.com"
   resource_group_name = var.resource_group_name
 
@@ -74,7 +75,7 @@ resource "azurerm_private_dns_zone" "openai" {
 }
 
 resource "azurerm_private_dns_zone" "search" {
-  count               = var.search_enabled && var.central_dns_zone_ids == null ? 1 : 0
+  count               = var.search_enabled && try(var.central_dns_zone_ids.search, null) == null ? 1 : 0
   name                = "privatelink.search.windows.net"
   resource_group_name = var.resource_group_name
 
@@ -82,7 +83,7 @@ resource "azurerm_private_dns_zone" "search" {
 }
 
 resource "azurerm_private_dns_zone_virtual_network_link" "openai" {
-  count                 = var.central_dns_zone_ids == null ? 1 : 0
+  count                 = var.openai_enabled && try(var.central_dns_zone_ids.openai, null) == null ? 1 : 0
   name                  = "${var.name_prefix}-openai-link"
   resource_group_name   = var.resource_group_name
   private_dns_zone_name = azurerm_private_dns_zone.openai[0].name
@@ -93,7 +94,7 @@ resource "azurerm_private_dns_zone_virtual_network_link" "openai" {
 }
 
 resource "azurerm_private_dns_zone_virtual_network_link" "search" {
-  count                 = var.search_enabled && var.central_dns_zone_ids == null ? 1 : 0
+  count                 = var.search_enabled && try(var.central_dns_zone_ids.search, null) == null ? 1 : 0
   name                  = "${var.name_prefix}-search-link"
   resource_group_name   = var.resource_group_name
   private_dns_zone_name = azurerm_private_dns_zone.search[0].name
@@ -104,6 +105,7 @@ resource "azurerm_private_dns_zone_virtual_network_link" "search" {
 }
 
 resource "azurerm_private_endpoint" "openai" {
+  count               = var.openai_enabled ? 1 : 0
   name                = "${var.name_prefix}-openai-pe"
   resource_group_name = var.resource_group_name
   location            = var.location
@@ -111,14 +113,14 @@ resource "azurerm_private_endpoint" "openai" {
 
   private_service_connection {
     name                           = "${var.name_prefix}-openai-psc"
-    private_connection_resource_id = azurerm_cognitive_account.openai.id
+    private_connection_resource_id = azurerm_cognitive_account.openai[0].id
     subresource_names              = ["account"]
     is_manual_connection           = false
   }
 
   private_dns_zone_group {
     name                 = "openai-dns-zone-group"
-    private_dns_zone_ids = [var.central_dns_zone_ids == null ? azurerm_private_dns_zone.openai[0].id : var.central_dns_zone_ids.openai]
+    private_dns_zone_ids = [try(var.central_dns_zone_ids.openai, null) == null ? azurerm_private_dns_zone.openai[0].id : var.central_dns_zone_ids.openai]
   }
 
   tags = var.tags
@@ -140,7 +142,7 @@ resource "azurerm_private_endpoint" "search" {
 
   private_dns_zone_group {
     name                 = "search-dns-zone-group"
-    private_dns_zone_ids = [var.central_dns_zone_ids == null ? azurerm_private_dns_zone.search[0].id : var.central_dns_zone_ids.search]
+    private_dns_zone_ids = [try(var.central_dns_zone_ids.search, null) == null ? azurerm_private_dns_zone.search[0].id : var.central_dns_zone_ids.search]
   }
 
   tags = var.tags
@@ -167,10 +169,10 @@ moved {
 }
 
 resource "azurerm_cognitive_deployment" "model" {
-  for_each = { for name, settings in var.deployments : name => settings if settings.enabled }
+  for_each = var.openai_enabled ? { for name, settings in var.deployments : name => settings if settings.enabled } : {}
 
   name                 = each.key
-  cognitive_account_id = azurerm_cognitive_account.openai.id
+  cognitive_account_id = azurerm_cognitive_account.openai[0].id
   rai_policy_name      = each.value.rai_policy_name
 
   model {
@@ -185,9 +187,9 @@ resource "azurerm_cognitive_deployment" "model" {
 }
 
 resource "azurerm_role_assignment" "openai_user" {
-  for_each = var.openai_user_principal_ids
+  for_each = var.openai_enabled ? var.openai_user_principal_ids : toset([])
 
-  scope                = azurerm_cognitive_account.openai.id
+  scope                = azurerm_cognitive_account.openai[0].id
   role_definition_name = "Cognitive Services OpenAI User"
   principal_id         = each.key
 }
@@ -200,4 +202,14 @@ moved {
 moved {
   from = azurerm_private_dns_zone_virtual_network_link.openai
   to   = azurerm_private_dns_zone_virtual_network_link.openai[0]
+}
+
+moved {
+  from = azurerm_cognitive_account.openai
+  to   = azurerm_cognitive_account.openai[0]
+}
+
+moved {
+  from = azurerm_private_endpoint.openai
+  to   = azurerm_private_endpoint.openai[0]
 }

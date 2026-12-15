@@ -244,10 +244,27 @@ def validate_avd(avd, identity):
 
 
 def validate_enterprise_ai(platform, network, region):
-    ai = platform["ai"]
-    for name in ("enabled", "search_enabled", "public_network_access_enabled", "local_auth_enabled"):
-        if type(ai[name]) is not bool:
+    defaults = platform["ai"]
+    instances = defaults.get("instances")
+    services = (
+        {key: {**defaults, **settings} for key, settings in instances.items()}
+        if instances else {"default": defaults}
+    )
+    for key, ai in services.items():
+        validate_ai_service(platform, network, region, key, ai)
+
+
+def validate_ai_service(platform, network, region, key, ai):
+    kind = ai.get("kind", "combined")
+    for name in ("enabled", "public_network_access_enabled", "local_auth_enabled"):
+        if type(ai.get(name)) is not bool:
             raise ValueError(f"ai.{name} must be a boolean")
+    if kind == "combined":
+        search_enabled = ai.get("search_enabled", False)
+        if type(search_enabled) is not bool:
+            raise ValueError("ai.search_enabled must be a boolean")
+    else:
+        search_enabled = kind == "search"
     if any(ai.get(key, False) is not False for key in (
             "public_network_access_enabled", "local_auth_enabled",
             "search_public_network_access_enabled", "search_local_auth_enabled")):
@@ -256,7 +273,9 @@ def validate_enterprise_ai(platform, network, region):
         ai.get("openai_private_endpoint_subnet_ref", ai.get("private_endpoint_subnet_ref")),
         ai.get("search_private_endpoint_subnet_ref", ai.get("private_endpoint_subnet_ref")),
     ]
-    for reference in references:
+    for reference_name, reference in enumerate(references):
+        if (kind == "openai" and reference_name == 1) or (kind == "search" and reference_name == 0):
+            continue
         if not isinstance(reference, str) or reference.count(".") != 1:
             raise ValueError("Each AI endpoint subnet reference must be spoke.subnet")
         spoke, subnet = reference.split(".")
@@ -267,7 +286,7 @@ def validate_enterprise_ai(platform, network, region):
         if ai["enabled"] and (not platform["enabled"] or not (
                 managed["enabled"] or subnet in external.get("subnets", []))):
             raise ValueError("Active AI requires active Platform Ops and an available Network state subnet")
-    if ai["openai_sku_name"] != "S0" or ai["search_sku"] not in {
+    if ai.get("openai_sku_name", "S0") != "S0" or ai.get("search_sku", "basic") not in {
             "basic", "standard", "standard2", "standard3", "storage_optimized_l1", "storage_optimized_l2"}:
         raise ValueError("Select a supported OpenAI tier and a Search tier with Private Link")
     if ai.get("search_semantic_sku") not in {None, "free", "standard"}:
@@ -276,16 +295,16 @@ def validate_enterprise_ai(platform, network, region):
     if not isinstance(search_principals, list) or not all(re.fullmatch(GUID, item) for item in search_principals):
         raise ValueError("Search Index Data Reader assignments require Entra object IDs")
     diagnostics = ai.get("search_diagnostics_enabled", False)
-    if type(diagnostics) is not bool or (ai["enabled"] and ai["search_enabled"] and diagnostics
+    if type(diagnostics) is not bool or (ai["enabled"] and search_enabled and diagnostics
                                         and not platform["logging"]["enabled"]):
         raise ValueError("Search diagnostics require enabled Platform Ops logging")
-    role = ai["rbac_assignments"]
+    role = ai.get("rbac_assignments", {"role": "Cognitive Services OpenAI User", "principal_ids": []})
     if role["role"] != "Cognitive Services OpenAI User" or not isinstance(role["principal_ids"], list):
         raise ValueError("Use the Cognitive Services OpenAI User role with a principal ID list")
     if ai["enabled"] and not all(re.fullmatch(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", x)
                                  for x in role["principal_ids"]):
         raise ValueError("Active AI requires valid Entra object IDs")
-    for model, settings in ai["deployments"].items():
+    for model, settings in ai.get("deployments", {}).items():
         if (type(settings["enabled"]) is not bool or type(settings["capacity"]) is not int
                 or settings["capacity"] <= 0 or settings["sku_name"] not in
                 {"Standard", "GlobalStandard", "DataZoneStandard", "ProvisionedManaged"}

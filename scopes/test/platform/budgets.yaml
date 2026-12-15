@@ -10,5 +10,9 @@ global:
   platform_management:
     budgets:
       enabled: false # Resource switch | Options: false, true
+      name: null # Budget name | Options: null or Azure consumption budget name
       amount: 500 # Budget amount | Options: positive amount in billing currency
       thresholds: [80, 100] # Budget alert thresholds | Options: unique percentages
+      time_grain: Monthly # Budget reset period | Options: Monthly, Quarterly, Annually
+      operator: GreaterThanOrEqualTo # Alert operator | Options: EqualTo, GreaterThan, GreaterThanOrEqualTo
+      threshold_type: Actual # Threshold evaluation | Options: Actual, Forecasted

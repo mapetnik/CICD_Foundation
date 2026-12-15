@@ -51,6 +51,42 @@ def require_aib_identity_plan(model, targets):
             raise ValueError("Image Builder identity stage permits only new identities")
 
 
+def require_endpoint_migration_guard(model, config=None, graph=command):
+    """Reject legacy transitions and creates that would duplicate existing Graph policies."""
+    legacy = [
+        item for item in model.get("resource_changes", [])
+        if item.get("address", "").startswith("module.intune.null_resource.intune_config")
+        and "delete" in item["change"]["actions"]
+    ]
+    native_creates = [
+        item for item in model.get("resource_changes", [])
+        if item.get("address", "").startswith("module.intune.msgraph_resource.intune_config")
+        and "create" in item["change"]["actions"]
+    ]
+    if legacy and native_creates:
+        raise ValueError("Endpoint migration requires reviewed Graph imports before the saved plan is produced")
+    if native_creates and config is not None:
+        endpoints = {
+            "compliance-w11": ("deviceManagement/deviceCompliancePolicies", "Compliance - Windows 11 Baseline"),
+            "update-ring-w365": ("deviceManagement/deviceConfigurations", "Update Ring - Windows 365 Cloud PCs"),
+            "security-baseline": ("deviceManagement/groupPolicyConfigurations", "Security Baseline - OS Hardening"),
+            "w365-provisioning": ("deviceManagement/virtualEndpoint/provisioningPolicies", "W365 Provisioning - Standard Image"),
+        }
+        for resource in native_creates:
+            key = resource["address"].rsplit('["', 1)[-1].removesuffix('"]')
+            collection, display_name = endpoints[key]
+            url = f"https://graph.microsoft.com/beta/{collection}"
+            while url:
+                response = strict_json(graph([
+                    "az", "rest", "--method", "GET", "--url", url,
+                    "--only-show-errors", "--output", "json",
+                ]).stdout)
+                if any(item.get("displayName") == display_name for item in response.get("value", [])):
+                    raise ValueError(
+                        f"Endpoint policy {key} already exists in Graph; import the reviewed object before planning creation")
+                url = response.get("@odata.nextLink")
+
+
 def validate_claims(claims, fields, role, expected_subject):
     scope = fields["scope"]
     environment = workflow_environment(scope, role)
@@ -411,6 +447,9 @@ def main():
                 command([sys.executable, str(script / "guard-runner-plan.py")], data=model)
                 if args.component == "aib-identities":
                     require_aib_identity_plan(strict_json(model), targets)
+            if args.stack == "endpoint":
+                require_endpoint_migration_guard(strict_json(
+                    terraform(execution, ["show", "-json", str(plan)]).stdout), config)
             require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
             require_apply_controls(manifest, os.environ.get("STATE_INTEGRITY_APPROVALS", ""),
                                    os.environ.get("EXPECTED_ROLE_CLIENT_ID", ""))
@@ -444,6 +483,8 @@ def main():
         verify_saved_backend(plan, fields["backend"])
         require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
         plan_model = strict_json(terraform(execution, ["show", "-json", str(plan)]).stdout)
+        if args.stack == "endpoint":
+            require_endpoint_migration_guard(plan_model, config)
         if args.stack == "services" and args.component == "aib-identities":
             require_aib_identity_plan(plan_model, targets)
         actions = [item["change"]["actions"] for item in plan_model.get("resource_changes", [])

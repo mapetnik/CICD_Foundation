@@ -104,6 +104,55 @@ run "logging_and_defender_opt_in_independently" {
   }
 }
 
+run "uses_configured_platform_names_and_budget" {
+  command = plan
+  variables {
+    environment = "test"
+    resolved_scope_json = jsonencode({
+      global = {
+        environment     = "test"
+        tenant_id       = "00000000-0000-0000-0000-000000000001"
+        subscription_id = "00000000-0000-0000-0000-000000000002"
+        company_code    = "fixture"
+        location        = "westeurope"
+        tags            = {}
+        platform_management = {
+          budgets = {
+            enabled        = true
+            name           = "configured-budget"
+            amount         = 750
+            thresholds     = [75]
+            time_grain     = "Annually"
+            operator       = "GreaterThan"
+            threshold_type = "Forecasted"
+          }
+        }
+        contacts = { budget_alert_emails = ["cost-alerts@example.org"] }
+      }
+      platform_ops = {
+        enabled = true
+        logging = {
+          enabled        = true
+          workspace_name = "configured-workspace"
+          key_vault_name = "configured-vault"
+          retention_days = 120
+        }
+        operations = { enabled = false }
+        governance = {}
+      }
+    })
+  }
+
+  assert {
+    condition = (
+      module.logging[0].log_analytics_workspace_name == "configured-workspace" &&
+      azurerm_consumption_budget_subscription.monthly[0].name == "configured-budget" &&
+      azurerm_consumption_budget_subscription.monthly[0].time_grain == "Annually"
+    )
+    error_message = "Platform names, lock, and budget controls must come from resolved YAML."
+  }
+}
+
 run "subscription_budget_defaults_work_without_platform_addons" {
   command = plan
 

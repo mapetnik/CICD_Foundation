@@ -9,7 +9,9 @@
 platform_ops:
   logging:
     enabled: false # Resource switch | Options: false, true
+    workspace_name: null # Log Analytics workspace name | Options: null or 4-63 character Azure name
     retention_days: 90 # Log retention | Options: 30-730 days for the PerGB2018 workspace
+    key_vault_name: null # Shared Key Vault name | Options: null or 3-24 character Azure name
   operations:
     enabled: false # Resource switch | Options: false, true
     data_collection_rules: {} # Telemetry rules | Options: map keyed by rule name, e.g., windows-events

@@ -59,10 +59,16 @@ resource "msgraph_resource_action" "host_assignments" {
   method       = "POST"
   body = {
     assignments = concat(
-      [for id in sort(each.value.assignment_group_ids) : {
+      [for id in sort(distinct(concat(
+        try(each.value.assignment_group_ids, []),
+        [for name in try(each.value.assignment_group_names, []) : data.azuread_group.endpoint[name].object_id]
+        ))) : {
         target = { "@odata.type" = "#microsoft.graph.groupAssignmentTarget", groupId = id }
       }],
-      [for id in sort(try(each.value.exclusion_group_ids, [])) : {
+      [for id in sort(distinct(concat(
+        try(each.value.exclusion_group_ids, []),
+        [for name in try(each.value.exclusion_group_names, []) : data.azuread_group.endpoint[name].object_id]
+        ))) : {
         target = { "@odata.type" = "#microsoft.graph.exclusionGroupAssignmentTarget", groupId = id }
       }]
     )

@@ -15,6 +15,20 @@ locals {
     })
   })
   hybrid_identity = try(local.config.stacks.identity.identity.hybrid_identity, {})
+  managed_groups  = try(local.config.stacks.identity.managed_groups, {})
+  managed_group_members = merge([
+    for group_key, group in local.managed_groups : {
+      for member_key, member_id in merge(
+        { for member_id in toset(try(group.member_ids, [])) : "id:${member_id}" => member_id },
+        { for ref in toset(try(group.member_group_refs, [])) : "group:${ref}" => ref }
+      ) :
+      "${group_key}/${member_key}" => {
+        group_key = group_key
+        member_id = member_id
+        group_ref = startswith(member_key, "group:")
+      }
+    } if try(group.enabled, true)
+  ]...)
 }
 
 resource "terraform_data" "hybrid_identity_contract" {
@@ -32,4 +46,65 @@ resource "terraform_data" "hybrid_identity_contract" {
       error_message = "Hybrid identity requires an explicit synchronization mode, AD domain, OU, delegated user, matching versioned Key Vault reference, and Cloud Kerberos Trust."
     }
   }
+}
+
+resource "terraform_data" "managed_groups_validation" {
+  count = length(local.managed_groups) > 0 ? 1 : 0
+
+  lifecycle {
+    precondition {
+      condition = alltrue([
+        for key, group in local.managed_groups :
+        can(regex("^[A-Za-z0-9][A-Za-z0-9._ -]{0,255}$", try(group.display_name, key)))
+      ])
+      error_message = "Each managed group needs a non-empty display_name (or a valid stable key)."
+    }
+    precondition {
+      condition     = length(setintersection(toset(keys(local.managed_groups)), toset(keys(try(local.config.stacks.identity.pim_for_groups.groups, {}))))) == 0
+      error_message = "A managed group key cannot also declare a PIM group ID; reference the managed key directly."
+    }
+    precondition {
+      condition = alltrue([
+        for group in values(local.managed_groups) :
+        alltrue([for name in keys(group) : contains(["enabled", "display_name", "description", "member_ids", "member_group_refs"], name)]) &&
+        alltrue([for id in try(group.member_ids, []) : can(regex("(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", id))])
+      ])
+      error_message = "Managed groups support stable member group references and valid member object IDs only."
+    }
+    precondition {
+      condition = alltrue([
+        for group_key, group in local.managed_groups : alltrue([
+          for ref in try(group.member_group_refs, []) :
+          contains(keys(local.managed_groups), ref) && ref != group_key
+        ])
+      ])
+      error_message = "Managed group member references must name another managed group."
+    }
+  }
+}
+
+resource "azuread_group" "managed" {
+  for_each = {
+    for key, group in local.managed_groups : key => group
+    if try(group.enabled, true)
+  }
+
+  display_name            = try(each.value.display_name, each.key)
+  description             = try(each.value.description, null)
+  security_enabled        = true
+  mail_enabled            = false
+  prevent_duplicate_names = true
+  depends_on              = [terraform_data.managed_groups_validation]
+}
+
+resource "azuread_group_member" "managed" {
+  for_each = local.managed_group_members
+
+  group_object_id  = azuread_group.managed[each.value.group_key].object_id
+  member_object_id = each.value.group_ref ? azuread_group.managed[each.value.member_id].object_id : each.value.member_id
+  depends_on       = [terraform_data.managed_groups_validation]
+}
+
+output "managed_group_ids" {
+  value = { for key, group in azuread_group.managed : key => group.object_id }
 }

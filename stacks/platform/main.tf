@@ -99,9 +99,9 @@ module "logging" {
   resource_group_name          = azurerm_resource_group.platform[0].name
   location                     = local.location
   tenant_id                    = local.config.global.tenant_id
-  log_analytics_workspace_name = "log-${local.suffix}-platform"
+  log_analytics_workspace_name = coalesce(try(local.settings.logging.workspace_name, null), "log-${local.suffix}-platform")
   log_analytics_retention_days = try(local.settings.logging.retention_days, 90)
-  key_vault_name               = "kv-${substr(sha256("${local.config.global.subscription_id}/${local.suffix}"), 0, 20)}"
+  key_vault_name               = coalesce(try(local.settings.logging.key_vault_name, null), "kv-${substr(sha256("${local.config.global.subscription_id}/${local.suffix}"), 0, 20)}")
   tags                         = local.tags
 }
 
@@ -130,6 +130,14 @@ module "operations" {
 
 output "log_analytics_workspace_id" {
   value = try(module.logging[0].log_analytics_workspace_id, null)
+}
+
+output "key_vault_id" {
+  value = try(module.logging[0].key_vault_id, null)
+}
+
+output "key_vault_uri" {
+  value = try(module.logging[0].key_vault_uri, null)
 }
 
 output "published_image_version_ids" {

@@ -1,7 +1,18 @@
 locals {
   group_pim         = try(local.config.stacks.identity.pim_for_groups, {})
   group_pim_enabled = try(local.group_pim.enabled, false)
-  group_pim_groups  = try(local.group_pim.groups, {})
+  group_pim_existing = {
+    for key, group in try(local.group_pim.groups, {}) : key => group
+    if try(group.group_id, null) == null
+  }
+  group_pim_groups = merge(
+    {
+      for key, group in try(local.group_pim.groups, {}) : key => merge(group, {
+        group_id = try(group.group_id, data.azuread_group.pim[key].object_id, null)
+      })
+    },
+    { for key, group in azuread_group.managed : key => { group_id = group.object_id } }
+  )
   group_pim_assignments = {
     for key, assignment in try(local.group_pim.assignments, {}) : key => merge(assignment, {
       group_id = try(assignment.group_id, local.group_pim_groups[assignment.group_ref].group_id, null)
@@ -16,10 +27,26 @@ locals {
 
 data "azuread_client_config" "current" {}
 
+data "azuread_group" "pim" {
+  for_each = local.group_pim_existing
+
+  display_name     = each.value.display_name
+  security_enabled = true
+}
+
 resource "terraform_data" "group_pim_validation" {
   count = local.group_pim_enabled ? 1 : 0
 
   lifecycle {
+    precondition {
+      condition = alltrue([
+        for key, group in try(local.group_pim.groups, {}) :
+        !contains(keys(local.managed_groups), key) &&
+        alltrue([for name in keys(group) : contains(["group_id", "display_name"], name)]) &&
+        ((try(group.group_id, null) != null ? 1 : 0) + (try(trimspace(group.display_name), null) != null ? 1 : 0)) == 1
+      ])
+      error_message = "Existing PIM groups require exactly one group_id or display_name and cannot shadow a managed group."
+    }
     precondition {
       condition     = try(local.group_pim.license_verified, false) && try(local.group_pim.authorization_verified, false)
       error_message = "PIM for Groups requires verified licensing and separately authorized privileged execution."
@@ -257,4 +284,8 @@ output "group_pim_active_assignment_ids" {
 
 output "group_pim_policy_ids" {
   value = { for key, policy in azuread_group_role_management_policy.this : key => policy.id }
+}
+
+output "group_pim_group_ids" {
+  value = { for key, group in local.group_pim_groups : key => group.group_id }
 }

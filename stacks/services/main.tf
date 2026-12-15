@@ -40,7 +40,9 @@ locals {
   config = merge(merge(local.fragments...), {
     global = merge([for fragment in local.fragments : try(fragment.global, {})]...)
     platform_ops = merge(merge([for fragment in local.fragments : try(fragment.platform_ops, {})]...), {
-      ai = merge([for fragment in local.fragments : try(fragment.platform_ops.ai, {})]...)
+      ai = merge(merge([for fragment in local.fragments : try(fragment.platform_ops.ai, {})]...), {
+        instances = merge([for fragment in local.fragments : try(fragment.platform_ops.ai.instances, {})]...)
+      })
       github_vmss_runners = merge({
         for name in fileset(local.environment_dir, "services/runners/*/*/runner.yaml") :
         join("/", slice(split("/", name), 2, 4)) => yamldecode(file("${local.environment_dir}/${name}")).platform_ops.github_vmss_runners if var.resolved_scope_json == null && var.config_path == null
@@ -79,10 +81,6 @@ resource "terraform_data" "validate" {
       condition     = contains(keys(local.tenant.naming_standards.region_short_codes), local.location)
       error_message = "The platform operations location must have a tenant region short code."
     }
-    precondition {
-      condition     = !local.ai || (local.ai_openai_subnet_id != null && local.ai_openai_vnet_id != null && local.ai_search_subnet_id != null && local.ai_search_vnet_id != null)
-      error_message = "AI requires existing private endpoint subnet and virtual network IDs for each service."
-    }
   }
 }
 
@@ -95,29 +93,49 @@ resource "azurerm_resource_group" "platform" {
 }
 
 module "ai" {
-  count  = local.ai ? 1 : 0
-  source = "../../modules/services/ai-foundry"
+  for_each = local.enabled_ai_instances
+  source   = "../../modules/services/ai-foundry"
 
-  name_prefix                       = "ai-${local.suffix}"
+  name_prefix                       = "ai-${local.company}-${var.environment}-${replace(replace(each.key, "/", "-"), "_", "-")}"
   resource_group_name               = azurerm_resource_group.platform[0].name
-  location                          = local.location
-  openai_sku_name                   = try(local.settings.ai.openai_sku_name, "S0")
-  search_sku                        = try(local.settings.ai.search_sku, "basic")
-  openai_private_endpoint_subnet_id = local.ai_openai_subnet_id
-  search_private_endpoint_subnet_id = local.ai_search_subnet_id
-  openai_virtual_network_id         = local.ai_openai_vnet_id
-  search_virtual_network_id         = local.ai_search_vnet_id
-  central_dns_zone_ids              = local.ai_central_dns
-  custom_subdomain_name             = try(local.settings.ai.custom_subdomain_name, null)
-  search_enabled                    = try(local.settings.ai.search_enabled, true)
-  search_semantic_sku               = try(local.ai_settings.search_semantic_sku, null)
-  search_index_reader_principal_ids = try(local.ai_settings.search_index_reader_principal_ids, [])
-  search_diagnostics_enabled        = try(local.ai_settings.search_diagnostics_enabled, false)
+  location                          = local.ai_regions[each.key]
+  openai_enabled                    = each.value.kind != "search"
+  openai_sku_name                   = try(each.value.openai_sku_name, "S0")
+  search_sku                        = try(each.value.search_sku, "basic")
+  openai_private_endpoint_subnet_id = try(local.ai_subnets[each.key].openai, "")
+  search_private_endpoint_subnet_id = try(local.ai_subnets[each.key].search, "")
+  openai_virtual_network_id         = try(local.ai_virtual_networks[each.key].openai, "")
+  search_virtual_network_id         = try(local.ai_virtual_networks[each.key].search, "")
+  central_dns_zone_ids = {
+    openai = local.ai_central_dns[each.key].openai
+    search = local.ai_central_dns[each.key].search
+  }
+  custom_subdomain_name             = try(each.value.custom_subdomain_name, null)
+  search_enabled                    = each.value.kind != "openai"
+  search_semantic_sku               = try(each.value.search_semantic_sku, null)
+  search_index_reader_principal_ids = try(each.value.search_index_reader_principal_ids, [])
+  search_diagnostics_enabled        = try(each.value.search_diagnostics_enabled, false)
   search_log_analytics_workspace_id = try(data.terraform_remote_state.platform[0].outputs.log_analytics_workspace_id, null)
-  deployments                       = try(local.settings.ai.deployments, {})
-  openai_user_principal_ids         = try(local.settings.ai.rbac_assignments.principal_ids, [])
+  deployments                       = try(each.value.deployments, {})
+  openai_user_principal_ids         = try(each.value.rbac_assignments.principal_ids, [])
   depends_on                        = [terraform_data.validate, terraform_data.ai_guard]
   tags                              = local.tags
+}
+
+output "ai_instances" {
+  value = {
+    for key, instance in module.ai : key => {
+      openai_account_id   = instance.openai_account_id
+      openai_endpoint     = instance.openai_endpoint
+      search_service_id   = instance.search_service_id
+      search_service_name = instance.search_service_name
+    }
+  }
+}
+
+moved {
+  from = module.ai[0]
+  to   = module.ai["default"]
 }
 
 data "terraform_remote_state" "platform" {

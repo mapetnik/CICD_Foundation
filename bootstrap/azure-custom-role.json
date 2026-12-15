@@ -105,6 +105,8 @@
 
     "Microsoft.Compute/virtualMachineScaleSets/write",
     "Microsoft.Authorization/roleAssignments/read",
+    "Microsoft.Authorization/roleAssignments/write",
+    "Microsoft.Authorization/roleAssignments/delete",
     "Microsoft.Authorization/roleDefinitions/read"
   ],
   "NotActions": [],

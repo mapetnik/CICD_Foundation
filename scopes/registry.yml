@@ -16,8 +16,8 @@ dependencies:
   network: []
   platform: []
   services: [network, platform]
-  avd: [network]
-  w365: []
+  avd: [network, platform]
+  w365: [network, platform]
 permitted_empty_branches:
   tenant: {}
   test:

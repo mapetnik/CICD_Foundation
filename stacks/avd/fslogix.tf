@@ -39,14 +39,21 @@ module "fslogix" {
   account_replication_type      = try(split("_", each.value.settings.fslogix.storage_sku)[1], each.value.settings.fslogix.replication_type, "LRS")
   share_name                    = try(each.value.settings.fslogix.share_name, "profiles")
   share_quota_gb                = try(each.value.settings.fslogix.quota_gb, each.value.settings.fslogix.share_quota_gb, 1024)
-  network_access_restricted     = false
-  public_network_access_enabled = false
-  network_rules_bypass          = []
-  allowed_subnet_ids            = []
-  identity                      = each.value.settings.fslogix.identity
-  share_access_groups           = try(each.value.settings.fslogix.share_access_groups, [])
-  backup                        = { enabled = false }
-  tags                          = merge(local.tags, try(each.value.settings.tags, {}))
+  network_access_restricted     = try(each.value.settings.fslogix.network_access_restricted, false)
+  public_network_access_enabled = try(each.value.settings.fslogix.public_network_access_enabled, false)
+  network_rules_bypass          = try(each.value.settings.fslogix.network_rules_bypass, [])
+  allowed_subnet_ids = try(each.value.settings.fslogix.network_access_restricted, false) ? distinct(concat(
+    try(each.value.settings.fslogix.allowed_subnet_ids, []),
+    [for ref in try(each.value.settings.fslogix.allowed_subnet_refs, []) : local.subnet_ids["allow/${each.key}/${ref}"]]
+  )) : []
+  identity = each.value.settings.fslogix.identity
+  share_access_groups = [
+    for group in try(each.value.settings.fslogix.share_access_groups, []) : merge(group, {
+      object_id = try(group.object_id, data.azuread_group.avd[group.group_name].object_id, null)
+    })
+  ]
+  backup = { enabled = false }
+  tags   = merge(local.tags, try(each.value.settings.tags, {}))
 }
 
 resource "azurerm_private_endpoint" "fslogix" {

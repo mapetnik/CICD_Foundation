@@ -30,7 +30,7 @@ run "ai_resolves_caf_endpoint_through_network_state" {
   command = plan
 
   assert {
-    condition     = endswith(local.ai_openai_subnet_id, "/subnets/endpoints") && endswith(local.ai_openai_vnet_id, "/virtualNetworks/spoke") && length(module.ai) == 1
+    condition     = endswith(local.ai_subnets["default"].openai, "/subnets/endpoints") && endswith(local.ai_virtual_networks["default"].openai, "/virtualNetworks/spoke") && length(module.ai) == 1
     error_message = "AI must use the resolved Network state VNet and subnet."
   }
 }

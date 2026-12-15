@@ -114,10 +114,11 @@ class DomainMatrixTest(unittest.TestCase):
 
     def test_manual_domain_selection(self):
         self.assertEqual(self.matrix("--domain", "w365", "--environment", "test"), {
-            "tier1": [("test", "network"), ("test", "w365")], "tier2": []
+            "tier1": [("test", "network")], "tier2": [("test", "w365")]
         })
         self.assertEqual(self.matrix("--domain", "all", "--environment", "prod"), {
-            "tier1": [("prod", "network"), ("prod", "platform"), ("prod", "w365")], "tier2": [("prod", "services"), ("prod", "avd")]
+            "tier1": [("prod", "network"), ("prod", "platform")],
+            "tier2": [("prod", "services"), ("prod", "avd"), ("prod", "w365")]
         })
 
     def test_removed_instance_and_w365_change_select_only_their_domains(self):
@@ -131,7 +132,7 @@ class DomainMatrixTest(unittest.TestCase):
         self.write_config()
         self.commit("enable policy")
         self.assertEqual(self.matrix("--base", self.base), {
-            "tier1": [("prod", "w365")], "tier2": [("prod", "avd")]
+            "tier1": [], "tier2": [("prod", "avd"), ("prod", "w365")]
         })
 
     def test_test_environment_change_is_isolated(self):
@@ -141,7 +142,7 @@ class DomainMatrixTest(unittest.TestCase):
         test_config.write_text(yaml.safe_dump(data), encoding="utf-8")
         self.commit("enable test policy")
         self.assertEqual(self.matrix("--base", self.base), {
-            "tier1": [("test", "w365")], "tier2": []
+            "tier1": [], "tier2": [("test", "w365")]
         })
 
     def test_network_file_selects_only_network(self):
@@ -225,12 +226,49 @@ class DomainMatrixTest(unittest.TestCase):
             )
             self.assertEqual(output.strip(), f'-target=module.virtual_machines["{name}"]')
 
+    def test_ai_instances_resolve_independently(self):
+        scope = self.root / "scopes/prod"
+        (scope / "env.yaml").write_text(
+            "global: {environment: prod, location: westeurope}\n", encoding="utf-8")
+        (scope / "platform/platform.yaml").write_text(
+            "platform_ops: {enabled: true}\n", encoding="utf-8")
+        (scope / "platform/budgets.yaml").write_text(
+            "platform_ops: {subscription_budget: {enabled: false}}\n", encoding="utf-8")
+        ai = scope / "services/ai-services/ai.yaml"
+        ai.parent.mkdir(parents=True, exist_ok=True)
+        ai.write_text(yaml.safe_dump({"platform_ops": {"ai": {"enabled": True}}}), encoding="utf-8")
+        for kind in ("openai", "search"):
+            instance = ai.parent / "we" / f"{kind}-01" / f"{kind}.yaml"
+            instance.parent.mkdir(parents=True, exist_ok=True)
+            instance.write_text(yaml.safe_dump({"platform_ops": {"ai": {"instances": {
+                f"we/{kind}-01": {"kind": kind}
+            }}}}), encoding="utf-8")
+        for kind in ("openai", "search"):
+            output = subprocess.check_output(
+                [sys.executable, str(self.root / "scripts/resolve_deploy_targets.py"), "--scope", "prod",
+                 "--stack", "services", "--region", "westeurope", "--component", f"{kind}-01"],
+                cwd=self.root, text=True,
+            )
+            self.assertEqual(output.strip(), f'-target=module.ai["we/{kind}-01"]')
+
     def test_platform_file_is_isolated(self):
         self.config["platform-ops"] = {"enabled": True}
         self.write_config()
         self.commit("enable platform operations")
         self.assertEqual(self.matrix("--base", self.base), {
             "tier1": [("prod", "platform")], "tier2": []
+        })
+
+    def test_target_resolver_change_reselects_all_domains(self):
+        target = self.root / "scripts/resolve_deploy_targets.py"
+        target.write_text(target.read_text(encoding="utf-8") + "\n# resolver contract change\n",
+                          encoding="utf-8")
+        self.commit("resolver contract")
+        self.assertEqual(self.matrix("--base", self.base), {
+            "tier1": [("test", "network"), ("test", "platform"),
+                      ("prod", "network"), ("prod", "platform")],
+            "tier2": [("test", "services"), ("test", "avd"), ("test", "w365"),
+                      ("prod", "services"), ("prod", "avd"), ("prod", "w365")],
         })
 
 

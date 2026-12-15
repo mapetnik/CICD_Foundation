@@ -20,7 +20,8 @@
 #
 # Tenant PLAN receives read-only Graph permissions. Tenant APPLY receives the
 # reviewed read and write permissions required by Security and Endpoint.
-# For test and prod, grants the CloudPC.ReadWrite.All Graph application role.
+# Workload PLAN receives only the Graph reads needed to resolve AVD/W365
+# configuration; workload APPLY additionally receives CloudPC write access.
 #
 # Usage:
 #   ./bootstrap/02-setup-github-oidc.sh --target tenant -o <github-org> -r <github-repo> \
@@ -265,10 +266,41 @@ if [[ -n "$IDENTITY_ROLE" ]]; then
     create_federated_credential "$credential_name" "$FEDERATED_SUBJECT"
   fi
   if [[ "$TARGET" == tenant ]]; then
-    permissions=(Policy.Read.All Group.Read.All DeviceManagementConfiguration.Read.All)
+    permissions=(
+      Policy.Read.All Group.Read.All DeviceManagementConfiguration.Read.All
+      CloudPC.Read.All
+    )
     if [[ "$IDENTITY_ROLE" == APPLY ]]; then
-      permissions+=(Policy.ReadWrite.ConditionalAccess DeviceManagementConfiguration.ReadWrite.All CloudPC.ReadWrite.All)
+      permissions+=(
+        Group.ReadWrite.All Policy.ReadWrite.ConditionalAccess
+        DeviceManagementConfiguration.ReadWrite.All CloudPC.ReadWrite.All
+      )
     fi
+  elif [[ "$IDENTITY_ROLE" == PLAN ]]; then
+    permissions=(CloudPC.Read.All)
+  elif [[ "$IDENTITY_ROLE" == APPLY ]]; then
+    permissions=(CloudPC.ReadWrite.All)
+  else
+    permissions=()
+  fi
+  if [[ "$TARGET" != tenant && "$IDENTITY_ROLE" != RG_PROVISIONER && "$IDENTITY_ROLE" != IMAGE_BUILD ]]; then
+    group_lookup=$(PYTHONPATH="${SCRIPT_DIR}/../scripts" python -c 'import sys
+from scope_values import load_scope, ROOT
+def uses_names(node):
+  if isinstance(node, dict):
+    if node.get("enabled") is False:
+      return False
+    names = {"assigned_group_names", "assignment_group_names", "exclusion_group_names",
+             "cloud_pc_user_group_names", "group_name", "cloud_pc_user_group_name"}
+    return any((key in names and bool(value)) or uses_names(value) for key, value in node.items())
+  if isinstance(node, list):
+    return any(uses_names(value) for value in node)
+  return False
+documents = [load_scope(ROOT, sys.argv[1], domain=domain) for domain in ("avd", "w365")]
+print("true" if any(uses_names(document) for document in documents) else "false")' "$TARGET")
+    if [[ "$group_lookup" == true ]]; then permissions+=(Group.Read.All); fi
+  fi
+  if [[ ${#permissions[@]} -gt 0 ]]; then
     resource_access=()
     for permission in "${permissions[@]}"; do
       role_id=$(az ad sp show --id "$GRAPH_RESOURCE_ID" \
@@ -316,18 +348,6 @@ if [[ "${TARGET}" == "test" || "${TARGET}" == "prod" ]]; then
 fi
 
 if [[ "${TARGET}" != "tenant" ]]; then
-  CLOUDPC_READWRITE_ALL_ID=$(az ad sp show --id "${GRAPH_RESOURCE_ID}" \
-    --query "appRoles[?value=='CloudPC.ReadWrite.All' && contains(allowedMemberTypes, 'Application')].id | [0]" -o tsv)
-  : "${CLOUDPC_READWRITE_ALL_ID:?CloudPC.ReadWrite.All application role was not found}"
-  echo "==> [${TARGET}] Granting CloudPC.ReadWrite.All application permission"
-  az ad app permission add \
-    --id "${APP_ID}" \
-    --api "${GRAPH_RESOURCE_ID}" \
-    --api-permissions "${CLOUDPC_READWRITE_ALL_ID}=Role" \
-    --only-show-errors --output none
-  sleep 15
-  az ad app permission admin-consent --id "${APP_ID}" --only-show-errors --output none
-
   echo "==> [${TARGET}] Registering Azure resource providers"
   for provider in Microsoft.Network Microsoft.Storage Microsoft.Compute Microsoft.DesktopVirtualization Microsoft.Insights Microsoft.OperationalInsights Microsoft.KeyVault Microsoft.Web Microsoft.App Microsoft.ManagedIdentity; do
     az provider register --subscription "${SUBSCRIPTION_ID}" --namespace "$provider" --wait --only-show-errors

@@ -27,4 +27,22 @@ variable "enabled_templates" {
     ])
     error_message = "enabled_templates entries must match a key defined in main.tf's local.intune_templates."
   }
+
+}
+
+variable "assignments" {
+  description = "Assignment and exclusion group IDs keyed by enabled template."
+  type        = any
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for key, assignment in var.assignments :
+      contains([
+        "compliance-w11", "update-ring-w365", "security-baseline", "w365-provisioning"
+      ], key) &&
+      alltrue([for name in keys(assignment) : contains(["assignment_group_ids", "exclusion_group_ids"], name)])
+    ])
+    error_message = "Template assignments require a supported template key and group ID lists."
+  }
 }

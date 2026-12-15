@@ -3,6 +3,12 @@ variable "name_prefix" {
   type        = string
 }
 
+variable "openai_enabled" {
+  description = "Create the Azure OpenAI account for this independent AI service instance."
+  type        = bool
+  default     = true
+}
+
 variable "resource_group_name" {
   description = "Resource group these resources are created in."
   type        = string
@@ -103,7 +109,7 @@ variable "deployments" {
 
 variable "central_dns_zone_ids" {
   type = object({
-    openai = string
+    openai = optional(string)
     search = optional(string)
   })
   default = null

@@ -140,8 +140,8 @@ jobs:
           tenant_source=$(jq -c '.' <<<"$tenant")
           tenant_foundation=$(select_entries "$tenant_source" '["identity"]')
           tenant_dependent=$(select_entries "$tenant_source" '["security","endpoint"]')
-          azure_foundation=$(select_workload "$(jq -c '.tier1' <<<"$workload")" '["network","platform","w365"]')
-          azure_dependent=$(select_workload "$(jq -c '.tier2' <<<"$workload")" '["services","avd"]')
+          azure_foundation=$(select_workload "$(jq -c '.tier1' <<<"$workload")" '["network","platform"]')
+          azure_dependent=$(select_workload "$(jq -c '.tier2' <<<"$workload")" '["services","avd","w365"]')
           selected=$(jq -cn \
             --argjson a "$tenant_foundation" --argjson b "$tenant_dependent" \
             --argjson c "$azure_foundation" --argjson d "$azure_dependent" \
@@ -311,8 +311,12 @@ jobs:
 
   azure-plan-2:
     name: Azure Infrastructure / Dependent / PLAN
-    needs: [preflight, azure-apply-1]
-    if: ${{ !cancelled() && needs.preflight.outputs.azure_dependent != '[]' && (needs.azure-apply-1.result == 'success' || needs.azure-apply-1.result == 'skipped') }}
+    needs: [preflight, tenant-apply-2, azure-apply-1]
+    if: >-
+      ${{ !cancelled() &&
+          needs.preflight.outputs.azure_dependent != '[]' &&
+          (needs.azure-apply-1.result == 'success' || needs.azure-apply-1.result == 'skipped') &&
+          (needs.tenant-apply-2.result == 'success' || needs.tenant-apply-2.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
@@ -411,8 +415,8 @@ jobs:
             case "$domain" in
               identity) stage="tenant-${operation}-1" ;;
               security|endpoint) stage="tenant-${operation}-2" ;;
-              network|platform|w365) stage="azure-${operation}-1" ;;
-              services|avd) stage="azure-${operation}-2" ;;
+              network|platform) stage="azure-${operation}-1" ;;
+              services|avd|w365) stage="azure-${operation}-2" ;;
             esac
             jq -e --arg domain "$domain" 'index($domain) != null' <<<"${DOMAINS:-[]}" >/dev/null || {
               echo "not selected"

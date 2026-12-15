@@ -14,6 +14,7 @@ stacks:
       - update-ring-w365
       - security-baseline
       - w365-provisioning
+    template_assignments: {} # Native Intune assignments | Options: assignment_group_ids, exclusion_group_ids, assignment_group_names, exclusion_group_names
     host_configuration:
       asr_profile_ref: attack-surface-reduction # Asr profile ref | Options: attack-surface-reduction
       bitlocker_cipher: XTS-AES-256 # Bitlocker cipher | Options: XTS-AES-256

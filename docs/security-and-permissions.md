@@ -30,7 +30,11 @@ reconciliation. Comprehensive tenant-wide RBAC, Graph, PIM and State security
 assessment remains a separate evidence-driven operation. Production keeps its
 independent approval and assessment gates.
 
-The subscription role grants read access to role assignments and role definitions. Use a separately authorized administrator for role assignment changes, management lock changes, and resource-group deletion. Include inherited grants and group membership when reviewing effective operator access. Pre-register resource providers with subscription administrators when required.
+The subscription role grants workload-scoped role-assignment changes required by the implemented
+AVD, W365, AI and Image Builder resources, plus read access to role definitions. Management lock
+changes and resource-group deletion remain outside the regular operator role. Include inherited
+grants and group membership when reviewing effective operator access. Pre-register resource
+providers with subscription administrators when required.
 
 The runner Control and Reaper receive separate roles at the VMSS scope. Use the protected runner administration workflow and a temporary destroy identity for the approved teardown. The [runner canary runbook](runner-canary.md) describes the scope, approval, and saved-plan checks.
 
@@ -46,7 +50,16 @@ and exact target scopes. The regular operator receives neither delegation.
 The initialize job checks the operator's inherited assignments before
 provisioning and at the new resource group and VMSS before opening admission.
 
-The test and production apps use Microsoft Graph `CloudPC.ReadWrite.All` for Windows 365. This permission is tenant-wide. Separate assignment groups and policy names in a shared tenant, and use separate tenants when you require isolation at the Graph authorization boundary. The tenant app needs the Graph roles used by Conditional Access, emergency access group lookup, and Intune.
+The subscription PLAN identity receives `CloudPC.Read.All`, and APPLY receives
+`CloudPC.ReadWrite.All`, because each workload identity can execute the existing
+W365 root and these operations are Graph-scoped rather than ARM-scoped.
+`Group.Read.All` is added only when AVD or W365 configuration contains an
+enabled use of a group-name field. RG_PROVISIONER and IMAGE_BUILD identities receive no
+Graph permissions. `CloudPC.ReadWrite.All` is tenant-wide and cannot isolate
+TEST from PROD within one tenant. Separate assignment groups
+and policy names in a shared tenant, and use separate tenants when you require
+isolation at the Graph authorization boundary. The tenant identities receive the
+Graph roles used by Conditional Access, emergency-access group lookup, and Intune.
 
 ## Declarative PIM authorization
 
@@ -54,7 +67,8 @@ PIM resources are disabled by default and require both verified licensing and
 a separate privileged execution authorization. The normal workload APPLY
 identities do not receive PIM permissions.
 
-When PIM for Groups is enabled, PLAN requires
+PIM is not enabled through the routine identities. In the separately authorized
+privileged path, PIM for Groups PLAN requires
 `PrivilegedEligibilitySchedule.Read.AzureADGroup`,
 `PrivilegedAssignmentSchedule.Read.AzureADGroup`, and
 `RoleManagementPolicy.Read.AzureADGroup`. The isolated privileged identity requires
@@ -80,7 +94,8 @@ privileged execution path with a distinct OIDC application, a protected
 environment, minimum endpoint-specific Graph or ARM write permissions, and
 effective-access evidence. That IAM and environment separation is the privilege
 boundary; configuration flags and Terraform preconditions are validation only.
-No routine PLAN or APPLY identity receives PIM write permission.
+No routine tenant or workload PLAN or APPLY identity receives PIM read or write
+permissions in this bootstrap.
 
 Azure resource PIM is managed through ARM, not Microsoft Graph. The PLAN
 identity requires read access to eligible and active schedule instances,

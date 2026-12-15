@@ -14,6 +14,15 @@ locals {
     for key, ref in merge(
       { for k, ref in local.session_host_refs : "host/${k}" => { ref = ref, region = local.hostpools[k].region } },
       { for k, ref in local.endpoint_refs : "files/${k}" => { ref = ref, region = local.hostpools[k].region } }
+      ,
+      merge([
+        for key, pool in local.fslogix_pools : {
+          for ref in try(pool.settings.fslogix.allowed_subnet_refs, []) : "allow/${key}/${ref}" => {
+            ref    = ref
+            region = pool.region
+          }
+        }
+      ]...)
       ) : key => split(".", startswith(ref.ref, "hubs.") || startswith(ref.ref, "spokes.") ?
       "${split(".", ref.ref)[0]}.${ref.region}.${join(".", slice(split(".", ref.ref), 1, length(split(".", ref.ref))))}" :
       length(split(".", ref.ref)) == 4 ? join(".", [split(".", ref.ref)[1], split(".", ref.ref)[0], split(".", ref.ref)[2], split(".", ref.ref)[3]]) :
@@ -34,7 +43,10 @@ locals {
         count     = local.session_host_counts[key]
         subnet_id = try(local.subnet_ids["host/${key}"], pool.settings.session_hosts.subnet_id, null)
         login_group_ids = toset(flatten([
-          for group_key, group in local.appgroups : try(group.settings.assigned_group_ids, [])
+          for group_key, group in local.appgroups : concat(
+            try(group.settings.assigned_group_ids, []),
+            [for name in try(group.settings.assigned_group_names, []) : data.azuread_group.avd[name].object_id]
+          )
           if local.hostpool_refs[group_key] == key
         ]))
         }, try(pool.settings.session_hosts.join_type, "entra_id") == "hybrid_ad" && local.session_host_counts[key] > 0 ? {

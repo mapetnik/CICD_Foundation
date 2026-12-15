@@ -1,71 +1,64 @@
-# modules/endpoint/intune-policies
-#
-# Pushes JSON-defined Intune configuration (compliance policy, update
-# ring, security baseline, and the Windows 365 provisioning policy) to
-# Microsoft Graph via `az rest`, following the same pattern as the Windows
-# 365 Azure Network Connection in modules/w365/mw-w365: write the
-# payload to disk via the local provider (avoids shell quoting issues),
-# then POST it with a triggers-hash-gated null_resource.
-#
-# NOTE: these are creates, not idempotent upserts - re-running `apply`
-# after a manual change in the Intune portal, or after changing a
-# template's content, will create a *new* object rather than updating the
-# existing one, since the Graph API's deviceManagement/* collections are
-# not modeled as full Terraform resources here. Review the `terraform
-# plan` output and the Intune portal carefully before applying changes to
-# an existing template.
 locals {
   intune_templates = {
     compliance-w11 = {
-      file     = "${path.module}/templates/compliance-w11.json"
-      endpoint = "https://graph.microsoft.com/${var.graph_api_version}/deviceManagement/deviceCompliancePolicies"
+      body  = jsondecode(file("${path.module}/templates/compliance-w11.json"))
+      url   = "deviceManagement/deviceCompliancePolicies"
+      odata = "#microsoft.graph.groupAssignmentTarget"
     }
     update-ring-w365 = {
-      # Rendered from templates/update-ring-w365.json.tpl via
-      # local_file.update_ring_w365_payload below, injecting the caller's
-      # feature_updates_deferral_days - NOT the raw .tpl file.
-      file     = local_file.update_ring_w365_payload.filename
-      endpoint = "https://graph.microsoft.com/${var.graph_api_version}/deviceManagement/deviceConfigurations"
+      body = jsondecode(templatefile("${path.module}/templates/update-ring-w365.json.tpl", {
+        feature_updates_deferral_days = var.feature_updates_deferral_days
+      }))
+      url   = "deviceManagement/deviceConfigurations"
+      odata = "#microsoft.graph.groupAssignmentTarget"
     }
     security-baseline = {
-      file     = "${path.module}/templates/security-baseline.json"
-      endpoint = "https://graph.microsoft.com/${var.graph_api_version}/deviceManagement/groupPolicyConfigurations"
+      body  = jsondecode(file("${path.module}/templates/security-baseline.json"))
+      url   = "deviceManagement/groupPolicyConfigurations"
+      odata = "#microsoft.graph.groupAssignmentTarget"
     }
     w365-provisioning = {
-      file     = "${path.module}/templates/w365-provisioning.json"
-      endpoint = "https://graph.microsoft.com/${var.graph_api_version}/deviceManagement/virtualEndpoint/provisioningPolicies"
+      body  = jsondecode(file("${path.module}/templates/w365-provisioning.json"))
+      url   = "deviceManagement/virtualEndpoint/provisioningPolicies"
+      odata = "#microsoft.graph.cloudPcManagementGroupAssignmentTarget"
     }
   }
 }
 
-# Renders templates/update-ring-w365.json.tpl with the caller's
-# deferral-days setting and writes the result to disk (gitignored
-# .generated/ dir under the calling stack's own module.path).
-resource "local_file" "update_ring_w365_payload" {
-  filename = "${path.module}/.generated/update-ring-w365.json"
-  content = templatefile("${path.module}/templates/update-ring-w365.json.tpl", {
-    feature_updates_deferral_days = var.feature_updates_deferral_days
-  })
-
-  file_permission = "0600"
-}
-
-resource "null_resource" "intune_config" {
+resource "msgraph_resource" "intune_config" {
   for_each = var.enabled_templates
 
-  triggers = {
-    content_hash = each.key == "update-ring-w365" ? sha256(local_file.update_ring_w365_payload.content) : filesha256(local.intune_templates[each.key].file)
-    endpoint     = local.intune_templates[each.key].endpoint
+  api_version = var.graph_api_version
+  url         = local.intune_templates[each.key].url
+  body        = local.intune_templates[each.key].body
+}
+
+resource "msgraph_resource_action" "assign" {
+  for_each = {
+    for key in var.enabled_templates : key => try(var.assignments[key], {
+      assignment_group_ids = []
+      exclusion_group_ids  = []
+    })
   }
 
-  provisioner "local-exec" {
-    command = <<-EOT
-      az rest --method POST \
-        --url "${local.intune_templates[each.key].endpoint}" \
-        --body @${local.intune_templates[each.key].file} \
-        --headers "Content-Type=application/json"
-    EOT
+  api_version  = var.graph_api_version
+  resource_url = msgraph_resource.intune_config[each.key].resource_url
+  action       = "assign"
+  method       = "POST"
+  body = {
+    assignments = concat(
+      [for id in sort(try(each.value.assignment_group_ids, [])) : {
+        target = {
+          "@odata.type" = local.intune_templates[each.key].odata
+          groupId       = id
+        }
+      }],
+      [for id in sort(try(each.value.exclusion_group_ids, [])) : {
+        target = {
+          "@odata.type" = "#microsoft.graph.exclusionGroupAssignmentTarget"
+          groupId       = id
+        }
+      }]
+    )
   }
-
-  depends_on = [local_file.update_ring_w365_payload]
 }

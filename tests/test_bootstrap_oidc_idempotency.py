@@ -87,7 +87,10 @@ bash bootstrap/02-setup-github-oidc.sh --target {target} -o org -r repo -a fixtu
         self.assertEqual(output["app_name"], "fixture-plan")
         self.assertEqual(output["client_id"], CLIENT)
         self.assertEqual(output["principal_object_id"], PRINCIPAL)
-        self.assertNotIn("MUTATION", result.stderr)
+        self.assertIn("MUTATION: ad app update", result.stderr)
+        self.assertNotIn("Group.Read.All", result.stderr)
+        self.assertIn("CloudPC.Read.All", result.stderr)
+        self.assertNotIn("CloudPC.ReadWrite.All", result.stderr)
 
     def test_role_identity_creates_a_separate_principal_and_credential(self):
         for role, name in (("APPLY", "fixture-apply"), ("IMAGE_BUILD", "fixture-image-build")):
@@ -130,6 +133,8 @@ bash bootstrap/02-setup-github-oidc.sh --target {target} -o org -r repo -a fixtu
         self.assertIn("MUTATION: ad app update", result.stderr)
         self.assertNotIn("Policy.ReadWrite.ConditionalAccess", result.stderr)
         self.assertNotIn("DeviceManagementConfiguration.ReadWrite.All", result.stderr)
+        self.assertNotIn("PrivilegedEligibilitySchedule.Read.AzureADGroup", result.stderr)
+        self.assertNotIn("RoleManagementPolicy.Read.AzureADGroup", result.stderr)
 
     def test_tenant_apply_has_write_graph_permissions(self):
         result = self.invoke_role("APPLY", [{"displayName": "fixture-apply", "appId": CLIENT}],
@@ -139,12 +144,38 @@ bash bootstrap/02-setup-github-oidc.sh --target {target} -o org -r repo -a fixtu
         self.assertIn("Policy.ReadWrite.ConditionalAccess", result.stderr)
         self.assertIn("DeviceManagementConfiguration.ReadWrite.All", result.stderr)
         self.assertIn("CloudPC.ReadWrite.All", result.stderr)
+        self.assertNotIn("PrivilegedEligibilitySchedule.ReadWrite.AzureADGroup", result.stderr)
+        self.assertNotIn("RoleManagementPolicy.ReadWrite.AzureADGroup", result.stderr)
 
     def test_tenant_plan_does_not_receive_cloud_pc_write_permission(self):
         result = self.invoke_role("PLAN", [{"displayName": "fixture-plan", "appId": CLIENT}],
                                   [{"id": PRINCIPAL}], [], immutable=True, target="tenant")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("CloudPC.ReadWrite.All", result.stderr)
+
+    def test_workload_graph_permissions_follow_plan_apply_boundary(self):
+        plan = self.invoke_role("PLAN", [{"displayName": "fixture-plan", "appId": CLIENT}],
+                                [{"id": PRINCIPAL}], [], immutable=True)
+        self.assertEqual(plan.returncode, 0, plan.stderr)
+        self.assertNotIn("Group.Read.All", plan.stderr)
+        self.assertIn("CloudPC.Read.All", plan.stderr)
+        self.assertNotIn("CloudPC.ReadWrite.All", plan.stderr)
+        apply = self.invoke_role("APPLY", [{"displayName": "fixture-apply", "appId": CLIENT}],
+                                 [{"id": PRINCIPAL}], [], immutable=True)
+        self.assertEqual(apply.returncode, 0, apply.stderr)
+        self.assertNotIn("Group.Read.All", apply.stderr)
+        self.assertIn("CloudPC.ReadWrite.All", apply.stderr)
+
+    def test_non_graph_roles_receive_no_graph_permissions(self):
+        for role in ("RG_PROVISIONER", "IMAGE_BUILD"):
+            with self.subTest(role=role):
+                result = self.invoke_role(role, [{"displayName": f"fixture-{role.lower().replace('_', '-')}",
+                                                  "appId": CLIENT}],
+                                          [{"id": PRINCIPAL}], [], immutable=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("ad app update", result.stderr)
+                self.assertNotIn("Group.Read.All", result.stderr)
+                self.assertNotIn("CloudPC.Read", result.stderr)
 
     def test_ambiguous_application_and_mismatched_trust_fail_closed(self):
         app = {"displayName": "fixture-apply", "appId": CLIENT}

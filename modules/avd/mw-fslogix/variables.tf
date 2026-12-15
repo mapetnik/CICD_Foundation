@@ -140,7 +140,8 @@ variable "share_access_groups" {
   description = "YAML-configured Entra groups and Azure Files SMB roles for the profile share."
   type = list(object({
     key                  = string
-    object_id            = string
+    object_id            = optional(string)
+    group_name           = optional(string)
     role_definition_name = string
   }))
   default = []

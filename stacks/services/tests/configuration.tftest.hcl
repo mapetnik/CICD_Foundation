@@ -26,7 +26,7 @@ run "platform_is_opt_in" {
     error_message = "The default Services template must be inert."
   }
   assert {
-    condition     = length(module.virtual_machines) == 0 && length(module.ai) == 0 && local.config.compute_vms.domain_controllers["dc-01"].private_ip_address == "10.10.2.4" && length(local.ai_settings.deployments) == 2 && local.ai_settings.search_sku == "basic"
+    condition     = length(module.virtual_machines) == 0 && length(module.ai) == 0 && local.config.compute_vms.domain_controllers["dc-01"].private_ip_address == "10.10.2.4" && length(local.ai_instances["we/openai-01"].deployments) == 2 && local.ai_instances["we/search-01"].search_sku == "basic"
     error_message = "The Platform Ops root must load the disabled VM and AI fragments."
   }
 }

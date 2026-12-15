@@ -27,8 +27,11 @@ module "conditional_access" {
   source = "../../modules/security/conditional-access"
 
   break_glass_group_object_ids    = try([data.azuread_group.break_glass[0].object_id], [])
-  policy_state                    = try(local.config.stacks.security.policy_state, null)
-  included_applications           = try(local.config.stacks.security.included_applications, null)
-  enable_require_mfa              = try(local.config.stacks.security.enable_require_mfa, null)
-  enable_require_compliant_device = try(local.config.stacks.security.enable_require_compliant_device, null)
+  policy_state                    = try(local.config.stacks.security.policy_state, "enabledForReportingButNotEnforced")
+  included_applications           = try(local.config.stacks.security.included_applications, ["All"])
+  included_users                  = try(local.config.stacks.security.included_users, ["All"])
+  included_groups                 = try(local.config.stacks.security.included_groups, [])
+  policies                        = try(local.config.stacks.security.policies, {})
+  enable_require_mfa              = try(local.config.stacks.security.enable_require_mfa, true)
+  enable_require_compliant_device = try(local.config.stacks.security.enable_require_compliant_device, true)
 }

@@ -22,5 +22,8 @@ stacks:
     enable_require_mfa: true # Enable require mfa | Options: false, true
     included_applications: # Included applications | Options: YAML list of configured values
       - All
+    included_users: # Included users | Options: ["All"] or Entra object IDs; set [] for group-only targeting
+      - All
+    included_groups: [] # Included group object IDs | Options: [] or Entra group UUIDs; cannot combine with All users
     policy_state: enabledForReportingButNotEnforced # Policy state | Options: enabledForReportingButNotEnforced
 

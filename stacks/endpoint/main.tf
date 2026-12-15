@@ -1,16 +1,4 @@
-# endpoint
-#
-# Pushes JSON-defined Intune configuration (compliance policy, update
-# ring, security baseline, and the Windows 365 provisioning policy) to
-# Microsoft Graph via modules/endpoint/intune-policies (az rest, following the
-# same pattern as the Windows 365 Azure Network Connection in
-# modules/w365/mw-w365).
-#
-# NOTE: these are creates, not idempotent upserts - re-running `apply`
-# after a manual change in the Intune portal, or after changing a
-# template's content, will create a *new* object rather than updating the
-# existing one. Review the `terraform plan` output and the Intune portal
-# carefully before applying changes to an existing template.
+# Endpoint configuration managed through the native Microsoft Graph provider.
 locals {
   # Single Source of Truth - see
   # docs/architecture-guide.md
@@ -32,7 +20,25 @@ locals {
       })
     }
   })
-  is_enabled = try(local.config.stacks.endpoint.enabled, true)
+  is_enabled           = try(local.config.stacks.endpoint.enabled, true)
+  template_assignments = try(local.config.stacks.endpoint.template_assignments, {})
+  endpoint_group_names = local.is_enabled ? toset(flatten(concat(
+    [for key, assignment in local.template_assignments : concat(
+      try(assignment.assignment_group_names, []),
+      try(assignment.exclusion_group_names, [])
+    ) if contains(local.config.stacks.endpoint.enabled_templates, key)],
+    [for profile in values(try(local.config.stacks.endpoint.host_configuration.profiles, {})) : concat(
+      try(profile.assignment_group_names, []),
+      try(profile.exclusion_group_names, [])
+    ) if try(local.config.stacks.endpoint.host_configuration.enabled, false) && try(profile.enabled, false)]
+  ))) : toset([])
+}
+
+data "azuread_group" "endpoint" {
+  for_each = local.endpoint_group_names
+
+  display_name     = each.key
+  security_enabled = true
 }
 
 module "intune" {
@@ -42,6 +48,18 @@ module "intune" {
   graph_api_version             = yamldecode(file("${path.module}/../../scopes/global.yaml")).tenant.technical.graph_api.device_management
   feature_updates_deferral_days = local.config.stacks.endpoint.w365_update_ring_deferral_days
   enabled_templates             = local.config.stacks.endpoint.enabled_templates
+  assignments = {
+    for key, assignment in local.template_assignments : key => {
+      assignment_group_ids = distinct(concat(
+        try(assignment.assignment_group_ids, []),
+        [for name in try(assignment.assignment_group_names, []) : data.azuread_group.endpoint[name].object_id]
+      ))
+      exclusion_group_ids = distinct(concat(
+        try(assignment.exclusion_group_ids, []),
+        [for name in try(assignment.exclusion_group_names, []) : data.azuread_group.endpoint[name].object_id]
+      ))
+    }
+  }
 }
 
 

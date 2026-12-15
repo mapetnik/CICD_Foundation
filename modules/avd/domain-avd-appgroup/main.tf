@@ -19,13 +19,15 @@ variable "resource_group_name" { type = string }
 variable "host_pool_id" { type = string }
 variable "settings" {
   type = object({
-    type               = string
-    friendly_name      = string
-    description        = optional(string)
-    assigned_group_ids = optional(set(string), [])
+    type                 = string
+    friendly_name        = string
+    description          = optional(string)
+    assigned_group_ids   = optional(set(string), [])
+    assigned_group_names = optional(list(string), [])
     application_group_access = optional(list(object({
       key                  = string
-      group_object_id      = string
+      group_object_id      = optional(string)
+      group_name           = optional(string)
       role_definition_name = string
     })), [])
   })

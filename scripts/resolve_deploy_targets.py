@@ -25,7 +25,7 @@ class Target:
 
 
 def indexed(address, key):
-    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z][A-Za-z0-9-]*)*", key):
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*(?:[./][A-Za-z][A-Za-z0-9-]*)*", key):
         raise ValueError(f"Invalid Terraform instance key: {key}")
     return f'{address}["{key}"]'
 
@@ -84,7 +84,28 @@ def network_targets(network):
 
 
 def candidates(config, stack):
-    if stack == "security":
+    if stack == "identity":
+        identity = config["stacks"]["identity"]
+        for key, group in (identity.get("managed_groups") or {}).items():
+            yield Target("managed_groups", "", key, group.get("enabled", True) is True,
+                         [indexed("azuread_group.managed", key)])
+        pim = identity.get("pim_for_groups") or {}
+        active = pim.get("enabled") is True
+        for kind, address in (
+            ("assignments", None),
+            ("policies", "azuread_group_role_management_policy.this"),
+        ):
+            for key, settings in (pim.get(kind) or {}).items():
+                if address is None:
+                    assignment_address = ("azuread_privileged_access_group_eligibility_schedule.this"
+                                          if settings.get("assignment_kind", "eligible") == "eligible"
+                                          else "azuread_privileged_access_group_assignment_schedule.this")
+                else:
+                    assignment_address = address
+                yield Target(kind, "", key,
+                             active and settings.get("enabled", True) is True,
+                             [indexed(assignment_address, key)])
+    elif stack == "security":
         tenant = config["stacks"]["security"]
         yield Target("security", "", "conditional-access", tenant.get("enabled") is True,
                      ["module.conditional_access[0]"])
@@ -101,7 +122,7 @@ def candidates(config, stack):
     elif stack == "network":
         yield from network_targets(config["network"])
     elif stack == "services":
-        for vms in config["compute_vms"].values():
+        for vms in config.get("compute_vms", {}).values():
             for name, settings in vms.items():
                 ref = settings.get("spoke_ref") or settings.get("hub_ref", "")
                 yield Target("virtual_machines", ref.split(".")[0], name, settings.get("enabled") is True,
@@ -113,8 +134,14 @@ def candidates(config, stack):
             region, name = key.split("/", 1)
             yield Target("runners", region, name, runner.get("enabled") is True,
                          [f'module.github_vmss_runners["{key}"]'])
-        enabled = platform.get("enabled") is True and platform.get("ai", {}).get("enabled") is True
-        yield Target("platform_ops", config["global"]["location"], "ai", enabled, ["module.ai[0]"])
+        ai = platform.get("ai", {})
+        instances = ai.get("instances") or {"default": {}}
+        for key, instance in instances.items():
+            region_code, name = key.split("/", 1) if "/" in key else ("", key)
+            region = next((region for region, code in config["tenant"]["naming_standards"]["region_short_codes"].items()
+                           if code == region_code), config["global"]["location"])
+            enabled = platform.get("enabled") is True and ai.get("enabled") is True and instance.get("enabled", True) is True
+            yield Target("ai", region, name, enabled, [indexed("module.ai", key)])
     elif stack == "platform":
         platform = config["platform_ops"]
         for name, address in (("logging", "logging"), ("operations", "operations")):

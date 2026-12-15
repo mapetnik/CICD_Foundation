@@ -46,6 +46,67 @@ run "uses_selected_tenant_break_glass_group" {
   }
 }
 
+run "allows_group_only_conditional_access_targeting" {
+  command = plan
+  variables {
+    environment = "tenant"
+    resolved_scope_json = jsonencode({
+      global = { environment = "tenant" }
+      stacks = { security = {
+        enabled                         = true
+        break_glass_group_display_name  = "resolved-test-break-glass"
+        included_applications           = ["All"]
+        included_users                  = []
+        included_groups                 = ["00000000-0000-0000-0000-000000000031"]
+        enable_require_mfa              = true
+        enable_require_compliant_device = true
+        policy_state                    = "disabled"
+      } }
+    })
+  }
+}
+
+run "allows_multiple_declarative_conditional_access_policies" {
+  command = plan
+  variables {
+    environment = "tenant"
+    resolved_scope_json = jsonencode({
+      global = { environment = "tenant" }
+      stacks = { security = {
+        enabled                        = true
+        break_glass_group_display_name = "resolved-test-break-glass"
+        policies = {
+          privileged = {
+            display_name      = "CA - Privileged users"
+            included_users    = []
+            included_roles    = ["62e90394-69f5-4237-9190-012177145e10"]
+            built_in_controls = ["mfa"]
+            excluded_groups   = ["00000000-0000-0000-0000-000000000099"]
+          }
+          operators = {
+            display_name           = "CA - Operators"
+            included_users         = []
+            included_groups        = ["00000000-0000-0000-0000-000000000031"]
+            built_in_controls      = ["compliantDevice"]
+            grant_control_operator = "OR"
+            sign_in_risk_levels    = ["medium", "high"]
+            state                  = "enabledForReportingButNotEnforced"
+          }
+        }
+      } }
+    })
+  }
+
+  assert {
+    condition = (
+      length(module.conditional_access[0].policy_ids) == 2 &&
+      contains(keys(module.conditional_access[0].policy_ids), "privileged") &&
+      contains(keys(module.conditional_access[0].policy_ids), "operators")
+    )
+    error_message = "Declarative policies must remain independently keyed."
+  }
+}
+
 run "rejects_unresolved_directory_pim_policy" {
   command = plan
   variables {

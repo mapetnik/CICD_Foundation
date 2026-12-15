@@ -1,6 +1,7 @@
 mock_provider "null" {}
 mock_provider "local" {}
 mock_provider "msgraph" {}
+mock_provider "azuread" {}
 
 run "uses_selected_tenant_templates" {
   command = plan
@@ -36,6 +37,37 @@ run "assigns_existing_host_profile_with_exclusion" {
       msgraph_resource.host_profile["windows-session"].body.name == "Cloud PC 26H2 - Session" &&
     length(msgraph_resource.host_profile["windows-session"].body.settings) == 1)
     error_message = "Profile name creates a Settings Catalog profile only when there is no existing ID."
+  }
+}
+
+run "creates_and_assigns_native_intune_templates" {
+  command = plan
+  variables {
+    environment = "tenant"
+    resolved_scope_json = jsonencode({
+      global = { environment = "tenant" }
+      stacks = { endpoint = {
+        enabled                        = true
+        enabled_templates              = ["compliance-w11", "update-ring-w365"]
+        w365_update_ring_deferral_days = 14
+        template_assignments = {
+          compliance-w11 = {
+            assignment_group_names = ["Managed Windows Devices"]
+          }
+        }
+        host_configuration = { enabled = false, profiles = {} }
+      } }
+    })
+  }
+
+  assert {
+    condition = (
+      toset(module.intune[0].applied_templates) == toset(["compliance-w11", "update-ring-w365"]) &&
+      toset(module.intune[0].assigned_templates) == toset(["compliance-w11", "update-ring-w365"]) &&
+      toset(module.intune[0].empty_assignment_templates) == toset(["update-ring-w365"]) &&
+      length(module.intune[0].policy_ids) == 2
+    )
+    error_message = "Enabled templates must be idempotent Graph resources and selected groups must receive native assignments."
   }
 }
 

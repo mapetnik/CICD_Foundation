@@ -11,10 +11,16 @@ locals {
   }
   host_configuration = try(local.config.w365.host_configuration, {})
   provisioning_targets = flatten([
-    for policy in values(local.active_policies) : [for id in try(policy.settings.assignment_group_ids, []) : lower(id)]
+    for policy in values(local.active_policies) : [for id in concat(
+      try(policy.settings.assignment_group_ids, []),
+      [for name in try(policy.settings.assignment_group_names, []) : data.azuread_group.w365[name].object_id]
+    ) : lower(id)]
   ])
   user_settings_targets = flatten([
-    for policy in values(local.user_settings) : [for id in policy.assignment_group_ids : lower(id)]
+    for policy in values(local.user_settings) : [for id in concat(
+      try(policy.assignment_group_ids, []),
+      [for name in try(policy.assignment_group_names, []) : data.azuread_group.w365[name].object_id]
+    ) : lower(id)]
   ])
 }
 
@@ -40,11 +46,11 @@ resource "terraform_data" "steering" {
     precondition {
       condition = alltrue(concat(
         [for policy in values(local.active_policies) : length(setintersection(
-          toset([for id in try(policy.settings.assignment_group_ids, []) : lower(id)]),
-        toset([for id in try(policy.settings.exclusion_group_ids, []) : lower(id)]))) == 0],
+          toset([for id in concat(try(policy.settings.assignment_group_ids, []), [for name in try(policy.settings.assignment_group_names, []) : data.azuread_group.w365[name].object_id]) : lower(id)]),
+        toset([for id in concat(try(policy.settings.exclusion_group_ids, []), [for name in try(policy.settings.exclusion_group_names, []) : data.azuread_group.w365[name].object_id]) : lower(id)]))) == 0],
         [for policy in values(local.user_settings) : contains(keys(local.restore_frequencies), tostring(policy.restore_point_frequency_hours)) &&
-          length(setintersection(toset([for id in policy.assignment_group_ids : lower(id)]),
-        toset([for id in try(policy.exclusion_group_ids, []) : lower(id)]))) == 0]
+          length(setintersection(toset([for id in concat(try(policy.assignment_group_ids, []), [for name in try(policy.assignment_group_names, []) : data.azuread_group.w365[name].object_id]) : lower(id)]),
+        toset([for id in concat(try(policy.exclusion_group_ids, []), [for name in try(policy.exclusion_group_names, []) : data.azuread_group.w365[name].object_id]) : lower(id)]))) == 0]
       ))
       error_message = "Restore frequency must be supported and included groups must not also be excluded."
     }
@@ -55,9 +61,16 @@ module "user_settings" {
   source   = "../../modules/w365/domain-w365-policy"
   for_each = local.user_settings
 
-  depends_on           = [terraform_data.steering]
-  policy_kind          = "userSettings"
-  assignment_group_ids = each.value.assignment_group_ids
+  depends_on  = [terraform_data.steering]
+  policy_kind = "userSettings"
+  assignment_group_ids = toset(concat(
+    try(each.value.assignment_group_ids, []),
+    [for name in try(each.value.assignment_group_names, []) : data.azuread_group.w365[name].object_id]
+  ))
+  exclusion_group_ids = toset(concat(
+    try(each.value.exclusion_group_ids, []),
+    [for name in try(each.value.exclusion_group_names, []) : data.azuread_group.w365[name].object_id]
+  ))
   body = {
     displayName       = each.value.display_name
     localAdminEnabled = each.value.local_admin_enabled
