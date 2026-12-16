@@ -87,6 +87,7 @@ jobs:
           GITHUB_ENVIRONMENT: ${{ inputs.github_environment }}
           ARM_CLIENT_ID_RG_PROVISIONER: ${{ vars.ARM_CLIENT_ID_RG_PROVISIONER }}
           RG_PROVISIONER_OBJECT_ID: ${{ vars.RG_PROVISIONER_OBJECT_ID }}
+          SINGLE_MAINTAINER_TEST_PROVISION_APPROVAL: ${{ vars.SINGLE_MAINTAINER_TEST_PROVISION_APPROVAL }}
         run: python scripts/provision_pending_groups.py --scope "$PROVISION_SCOPE"
       - name: Remove protected scope values
         if: always() && env.PHASE_2B_VALUES_DIR != ''

@@ -101,9 +101,15 @@ def run_live(scope, *, env=None, root=None, invoke=subprocess.run):
     expected_environment = rg_provisioner_environment(scope)
     if scope == "tenant":
         raise ValueError("Expected a workload environment")
-    if (values.get("GITHUB_REF") != "refs/heads/main" or values.get("GITHUB_REF_PROTECTED") != "true"
+    test_provision_exception = (
+        scope == "test" and expected_environment == "test-rg-provisioner"
+        and values.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+        and values.get("SINGLE_MAINTAINER_TEST_PROVISION_APPROVAL") == "true"
+    )
+    if (values.get("GITHUB_REF") != "refs/heads/main"
             or values.get("GITHUB_RUN_ATTEMPT") != "1"
-            or values.get("GITHUB_ENVIRONMENT") != expected_environment):
+            or values.get("GITHUB_ENVIRONMENT") != expected_environment
+            or (values.get("GITHUB_REF_PROTECTED") != "true" and not test_provision_exception)):
         raise ValueError("Unexpected provisioning workflow context")
     repository = values.get("GITHUB_REPOSITORY_ID", "")
     commit = values.get("GITHUB_SHA", "")
