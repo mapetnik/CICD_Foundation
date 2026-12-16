@@ -24,7 +24,10 @@ jobs:
     name: Preparation Execution
     if: >-
       contains(fromJSON('["initialize-state","provision-resource-groups"]'), inputs.operation) &&
-      github.ref == 'refs/heads/main' && github.ref_protected
+      github.ref == 'refs/heads/main' &&
+      (github.ref_protected ||
+       (github.event_name == 'workflow_dispatch' && github.run_attempt == 1 &&
+        inputs.scope == 'test' && inputs.operation == 'provision-resource-groups'))
     environment: ${{ inputs.github_environment }}
     concurrency:
       group: state-writers-${{ inputs.scope }}

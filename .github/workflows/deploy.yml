@@ -91,8 +91,10 @@ jobs:
             blocked_reason="Execution requires main."
           elif [[ "$REF_PROTECTED" != true ]] &&
             [[ "$EVENT" != workflow_dispatch || "$selected_scope" != test ||
-              ("$operation" != plan && "$operation" != apply) ]]; then
-            blocked_reason="Unprotected main is permitted only for TEST PLAN/APPLY dispatch."
+              "$GITHUB_RUN_ATTEMPT" != 1 ||
+              ("$operation" != plan && "$operation" != apply &&
+               "$operation" != provision-resource-groups) ]]; then
+            blocked_reason="Unprotected main is permitted only for first-attempt TEST PLAN/APPLY or resource-group provisioning dispatch."
           fi
           provision_environment=""
           provision_queue=""
