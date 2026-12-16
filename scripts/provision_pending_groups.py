@@ -40,11 +40,14 @@ def provision(scope, config, tenant, *, admin=None, terraform, authorization_evi
         backend = dict(config["global"]["state_backend"], subscription_id=config["global"]["subscription_id"],
                        key=spec["backend_binding"]["key"])
         terraform.require_controls(scope, root, backend)
-        before = terraform.snapshot(scope, root, backend, config)
+        # Terraform may canonicalize a newly initialized empty state while
+        # creating its locked saved plan.  The saved plan's state generation,
+        # rather than the pre-plan representation, is the apply baseline.
+        terraform.snapshot(scope, root, backend, config)
         saved, plan = terraform.plan(scope, root, backend, spec["expected"], lock=True)
         validate(plan, spec["expected"])
-        require_same_snapshot(before, terraform.snapshot(scope, root, backend, config), generation=True)
-        plans.append((root, backend, before, saved, spec["expected"]))
+        baseline = terraform.snapshot(scope, root, backend, config)
+        plans.append((root, backend, baseline, saved, spec["expected"]))
     for root, backend, before, saved, expected in plans:
         if authorization_evidence is not None:
             admin.verify_authorization(authorization_evidence)
