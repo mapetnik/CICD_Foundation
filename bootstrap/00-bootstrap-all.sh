@@ -835,7 +835,8 @@ for target in "${workload_targets[@]}"; do
       ((.permissions[0].notDataActions // []) == [])' <<<"$definitions" >/dev/null
     admin_role=$(jq -r '.[0].name' <<<"$definitions")
   else echo "Ambiguous RBAC administrator role." >&2; exit 1; fi
-  operator_role=$(az role definition list --subscription "$subscription" --name "CICD Foundation Terraform Operator" --query '[0].name' -o tsv --only-show-errors)
+  operator_role=$(az role definition list --subscription "$subscription" \
+    --name "CICD Foundation Terraform Operator (${target})" --query '[0].name' -o tsv --only-show-errors)
   [[ "$operator_role" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "Missing workload operator role." >&2; exit 1; }
   condition="((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$operator_role, acdd72a7-3385-48ef-bd42-f606fba81ae7} AND @Request[Microsoft.Authorization/roleAssignments:PrincipalId] ForAnyOfAnyValues:GuidEquals {${PRINCIPAL_IDS[$target/PLAN]}, ${PRINCIPAL_IDS[$target/APPLY]}} AND @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}))"
   while IFS= read -r group; do
