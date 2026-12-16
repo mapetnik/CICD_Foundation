@@ -51,6 +51,7 @@ jobs:
         env:
           SCOPE: ${{ inputs.scope }}
           SELECTED_ENVIRONMENT: ${{ inputs.github_environment }}
+          SINGLE_MAINTAINER_TEST_PROVISION_APPROVAL: ${{ vars.SINGLE_MAINTAINER_TEST_PROVISION_APPROVAL }}
           GH_TOKEN: ${{ github.token }}
         run: |
           expected=$(python scripts/deployment_contract.py rg-provisioner-environment "$SCOPE")
