@@ -55,6 +55,7 @@ run "creates_and_assigns_native_intune_templates" {
             assignment_group_names = ["Managed Windows Devices"]
           }
         }
+
         host_configuration = { enabled = false, profiles = {} }
       } }
     })
@@ -68,6 +69,39 @@ run "creates_and_assigns_native_intune_templates" {
       length(module.intune[0].policy_ids) == 2
     )
     error_message = "Enabled templates must be idempotent Graph resources and selected groups must receive native assignments."
+  }
+}
+
+run "creates_independent_template_instances_from_yaml" {
+  command = plan
+  variables {
+    environment = "tenant"
+    resolved_scope_json = jsonencode({
+      global = { environment = "tenant" }
+      stacks = { endpoint = {
+        enabled                        = true
+        enabled_templates              = []
+        w365_update_ring_deferral_days = 14
+        template_instances = {
+          compliance-primary = {
+            template = "compliance-w11"
+          }
+          compliance-secondary = {
+            template = "compliance-w11"
+          }
+        }
+        template_assignments = {}
+        host_configuration   = { enabled = false, profiles = {} }
+      } }
+    })
+  }
+
+  assert {
+    condition = (
+      toset(module.intune[0].applied_templates) == toset(["compliance-primary", "compliance-secondary"]) &&
+      length(module.intune[0].policy_ids) == 2
+    )
+    error_message = "Stable-keyed template instances must be independently discoverable from YAML."
   }
 }
 

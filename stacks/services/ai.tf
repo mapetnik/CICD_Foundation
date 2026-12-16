@@ -77,6 +77,13 @@ resource "terraform_data" "ai_guard" {
   for_each = local.enabled_ai_instances
   lifecycle {
     precondition {
+      condition = alltrue([
+        for service, ref in local.ai_subnet_references[each.key] :
+        ref == null || contains([2, 3, 4], length(split(".", ref)))
+      ])
+      error_message = "Each AI subnet reference must use a supported two-, three-, or four-part network reference."
+    }
+    precondition {
       condition = contains(["openai", "search", "combined"], each.value.kind) && (
         each.value.kind == "search" ||
         (local.ai_subnets[each.key].openai != null && local.ai_virtual_networks[each.key].openai != null)

@@ -23,19 +23,27 @@ locals {
       odata = "#microsoft.graph.cloudPcManagementGroupAssignmentTarget"
     }
   }
+  template_instances = length(var.template_instances) > 0 ? {
+    for key, instance in var.template_instances : key => instance if instance.enabled
+    } : {
+    for key in var.enabled_templates : key => {
+      template = key
+      enabled  = true
+    }
+  }
 }
 
 resource "msgraph_resource" "intune_config" {
-  for_each = var.enabled_templates
+  for_each = local.template_instances
 
   api_version = var.graph_api_version
-  url         = local.intune_templates[each.key].url
-  body        = local.intune_templates[each.key].body
+  url         = local.intune_templates[each.value.template].url
+  body        = local.intune_templates[each.value.template].body
 }
 
 resource "msgraph_resource_action" "assign" {
   for_each = {
-    for key in var.enabled_templates : key => try(var.assignments[key], {
+    for key, instance in local.template_instances : key => try(var.assignments[key], {
       assignment_group_ids = []
       exclusion_group_ids  = []
     })
@@ -49,7 +57,7 @@ resource "msgraph_resource_action" "assign" {
     assignments = concat(
       [for id in sort(try(each.value.assignment_group_ids, [])) : {
         target = {
-          "@odata.type" = local.intune_templates[each.key].odata
+          "@odata.type" = local.intune_templates[local.template_instances[each.key].template].odata
           groupId       = id
         }
       }],

@@ -75,10 +75,12 @@ resource "terraform_data" "managed_groups_validation" {
       condition = alltrue([
         for group_key, group in local.managed_groups : alltrue([
           for ref in try(group.member_group_refs, []) :
-          contains(keys(local.managed_groups), ref) && ref != group_key
+          contains(keys(local.managed_groups), ref) &&
+          ref != group_key &&
+          (!try(group.enabled, true) || try(local.managed_groups[ref].enabled, true))
         ])
       ])
-      error_message = "Managed group member references must name another managed group."
+      error_message = "Managed group member references must name another enabled managed group."
     }
   }
 }

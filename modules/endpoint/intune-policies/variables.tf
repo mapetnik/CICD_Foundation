@@ -30,19 +30,33 @@ variable "enabled_templates" {
 
 }
 
+variable "template_instances" {
+  description = "Stable-keyed template instances. When empty, enabled_templates keeps its legacy behavior."
+  type = map(object({
+    template = string
+    enabled  = optional(bool, true)
+  }))
+  default = {}
+
+  validation {
+    condition = alltrue([
+      for instance in values(var.template_instances) :
+      contains(["compliance-w11", "update-ring-w365", "security-baseline", "w365-provisioning"], instance.template)
+    ])
+    error_message = "template_instances entries must reference a built-in Intune template."
+  }
+}
+
 variable "assignments" {
-  description = "Assignment and exclusion group IDs keyed by enabled template."
+  description = "Assignment and exclusion group IDs keyed by enabled template instance."
   type        = any
   default     = {}
 
   validation {
     condition = alltrue([
-      for key, assignment in var.assignments :
-      contains([
-        "compliance-w11", "update-ring-w365", "security-baseline", "w365-provisioning"
-      ], key) &&
+      for assignment in values(var.assignments) :
       alltrue([for name in keys(assignment) : contains(["assignment_group_ids", "exclusion_group_ids"], name)])
     ])
-    error_message = "Template assignments require a supported template key and group ID lists."
+    error_message = "Template assignments support group ID lists."
   }
 }

@@ -10,6 +10,9 @@ locals {
   config = merge(merge(local.fragments...), {
     stacks = {
       endpoint = merge(merge([for fragment in local.fragments : try(fragment.stacks.endpoint, {})]...), {
+        template_instances = merge([
+          for fragment in local.fragments : try(fragment.stacks.endpoint.template_instances, {})
+        ]...)
         host_configuration = merge(merge([
           for fragment in local.fragments : try(fragment.stacks.endpoint.host_configuration, {})
           ]...), {
@@ -22,11 +25,12 @@ locals {
   })
   is_enabled           = try(local.config.stacks.endpoint.enabled, true)
   template_assignments = try(local.config.stacks.endpoint.template_assignments, {})
+  template_instances   = try(local.config.stacks.endpoint.template_instances, {})
   endpoint_group_names = local.is_enabled ? toset(flatten(concat(
     [for key, assignment in local.template_assignments : concat(
       try(assignment.assignment_group_names, []),
       try(assignment.exclusion_group_names, [])
-    ) if contains(local.config.stacks.endpoint.enabled_templates, key)],
+    ) if contains(local.config.stacks.endpoint.enabled_templates, key) || contains(keys(local.template_instances), key)],
     [for profile in values(try(local.config.stacks.endpoint.host_configuration.profiles, {})) : concat(
       try(profile.assignment_group_names, []),
       try(profile.exclusion_group_names, [])
@@ -48,6 +52,7 @@ module "intune" {
   graph_api_version             = yamldecode(file("${path.module}/../../scopes/global.yaml")).tenant.technical.graph_api.device_management
   feature_updates_deferral_days = local.config.stacks.endpoint.w365_update_ring_deferral_days
   enabled_templates             = local.config.stacks.endpoint.enabled_templates
+  template_instances            = local.template_instances
   assignments = {
     for key, assignment in local.template_assignments : key => {
       assignment_group_ids = distinct(concat(

@@ -112,7 +112,21 @@ def candidates(config, stack):
     elif stack == "endpoint":
         tenant = config["stacks"]["endpoint"]
         active = tenant.get("enabled") is True
-        yield Target("intune", "", "templates", active, ["module.intune[0]"])
+        templates = tenant.get("template_instances") or {
+            key: {"template": key, "enabled": True}
+            for key in tenant.get("enabled_templates") or []
+        }
+        for key, instance in templates.items():
+            yield Target(
+                "intune",
+                "",
+                key,
+                active and instance.get("enabled", True) is True,
+                [
+                    indexed("module.intune[0].msgraph_resource.intune_config", key),
+                    indexed("module.intune[0].msgraph_resource_action.assign", key),
+                ],
+            )
         host = tenant.get("host_configuration", {})
         for name, profile in host.get("profiles", {}).items():
             addresses = [indexed("msgraph_resource_action.host_assignments", name)]

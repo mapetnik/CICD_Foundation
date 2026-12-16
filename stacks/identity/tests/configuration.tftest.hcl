@@ -59,6 +59,25 @@ run "rejects_incomplete_enabled_hybrid_identity" {
   expect_failures = [terraform_data.hybrid_identity_contract]
 }
 
+run "rejects_membership_to_disabled_managed_group" {
+  command = plan
+  variables {
+    environment = "tenant"
+    resolved_scope_json = jsonencode({
+      global = { environment = "tenant" }
+      stacks = { identity = {
+        identity = { hybrid_identity = { enabled = false, mode = "cloud_only" } }
+        managed_groups = {
+          parent         = { enabled = true, member_group_refs = ["disabled-child"] }
+          child          = { enabled = false, display_name = "disabled-child" }
+          disabled-child = { enabled = false }
+        }
+      } }
+    })
+  }
+  expect_failures = [terraform_data.managed_groups_validation]
+}
+
 run "resolves_multiple_group_pim_assignments" {
   command = plan
   variables {

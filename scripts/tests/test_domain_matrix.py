@@ -266,6 +266,28 @@ class DomainMatrixTest(unittest.TestCase):
             )
             self.assertEqual(output.strip(), f'-target=module.ai["we/{kind}-01"]')
 
+    def test_intune_template_instances_resolve_independently(self):
+        tenant = self.root / "scopes/tenant"
+        tenant.mkdir()
+        (tenant / "env.yaml").write_text("global: {environment: tenant}\n", encoding="utf-8")
+        path = self.root / "scopes/tenant/endpoint/security.yaml"
+        path.parent.mkdir(parents=True)
+        path.write_text(yaml.safe_dump({"stacks": {"endpoint": {
+            "enabled": True,
+            "enabled_templates": [],
+            "template_instances": {
+                "compliance-primary": {"template": "compliance-w11"},
+                "compliance-secondary": {"template": "compliance-w11"},
+            },
+        }}}), encoding="utf-8")
+        output = subprocess.check_output(
+            [sys.executable, str(self.root / "scripts/resolve_deploy_targets.py"), "--scope", "tenant",
+             "--stack", "endpoint", "--component", "compliance-secondary"],
+            cwd=self.root, text=True,
+        )
+        self.assertIn('module.intune[0].msgraph_resource.intune_config["compliance-secondary"]', output)
+        self.assertNotIn("compliance-primary", output)
+
     def test_platform_file_is_isolated(self):
         self.config["platform-ops"] = {"enabled": True}
         self.write_config()

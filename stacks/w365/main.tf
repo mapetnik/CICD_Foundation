@@ -112,6 +112,24 @@ data "terraform_remote_state" "network" {
 resource "terraform_data" "validate" {
   lifecycle {
     precondition {
+      condition = alltrue([
+        for key, ref in local.w365_storage_subnet_refs :
+        length(split(".", ref)) == 2 &&
+        try(contains(keys(data.terraform_remote_state.network[0].outputs.networks), "spokes.${local.active_storage[key].region}.${split(".", ref)[0]}"), false) &&
+        try(contains(keys(data.terraform_remote_state.network[0].outputs.networks["spokes.${local.active_storage[key].region}.${split(".", ref)[0]}"].subnet_ids), split(".", ref)[1]), false)
+      ])
+      error_message = "Each W365 storage subnet reference must resolve to a network.spoke subnet in the policy region."
+    }
+    precondition {
+      condition = alltrue([
+        for key, image in local.w365_image_sources :
+        try(local.active_policies[key].settings.image_id, null) != null ||
+        try(contains(keys(data.terraform_remote_state.platform[0].outputs.published_image_version_ids), "${image}/${local.active_policies[key].settings.gallery_image_version}") ||
+        contains(keys(data.terraform_remote_state.platform[0].outputs.managed_image_definition_ids), image), false)
+      ])
+      error_message = "Each W365 gallery image reference must resolve to a published image version or managed gallery definition."
+    }
+    precondition {
       condition = alltrue([for policy in values(local.active_policies) :
         try(policy.settings.join_type, "entra_id") != "hybrid_ad" || try(
           local.hybrid_identity.enabled && contains(["entra_connect_sync", "cloud_sync"], local.hybrid_identity.mode) &&
