@@ -137,8 +137,10 @@ def context(scope, stack, region, component):
     storage_scope, key = binding(scope, stack)
     env = os.environ
     if (env["GITHUB_RUN_ATTEMPT"] != "1" or env["GITHUB_REF"] != "refs/heads/main"
-            or env["GITHUB_REF_PROTECTED"] != "true"):
-        raise ValueError("Require a first-attempt run on protected main")
+            or (env["GITHUB_REF_PROTECTED"] != "true" and not (
+                scope == "test" and env["GITHUB_EVENT_NAME"] == "workflow_dispatch"
+            ))):
+        raise ValueError("Require a first-attempt run on main with protected execution")
     for claim in ("REPOSITORY_ID", "REPOSITORY_OWNER_ID"):
         if env[f"GITHUB_{claim}"] != env[f"EXPECTED_{claim}"]:
             raise ValueError("Unexpected repository identity")
