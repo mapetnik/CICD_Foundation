@@ -66,8 +66,16 @@ for component in Runner-Control Reaper Runner-Destroy Runner-Pool-Destroy; do
     Runner-Destroy|Runner-Pool-Destroy) continue ;;
   esac
   [[ $definitions_only == false ]] || continue
-  az role assignment create --subscription "$subscription_id" --scope "$vmss_id" \
-    --assignee-object-id "$principal" --assignee-principal-type ServicePrincipal --role "$role_id" -o none
+  assignments=$(az role assignment list --subscription "$subscription_id" --scope "$vmss_id" \
+    --assignee-object-id "$principal" --role "$role_id" --output json --only-show-errors)
+  assignment_count=$(jq -e 'length' <<<"$assignments")
+  if [[ "$assignment_count" == 0 ]]; then
+    az role assignment create --subscription "$subscription_id" --scope "$vmss_id" \
+      --assignee-object-id "$principal" --assignee-principal-type ServicePrincipal --role "$role_id" -o none
+  elif [[ "$assignment_count" != 1 ]]; then
+    echo "Runner RBAC assignment is ambiguous for $component." >&2
+    exit 1
+  fi
 done
 if [[ $definitions_only == true ]]; then
   jq -n --arg control "$control_role_id" --arg reaper "$reaper_role_id" '{control:$control,reaper:$reaper}'

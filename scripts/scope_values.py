@@ -193,7 +193,9 @@ def _domain_files(scope_path, domain, permitted=()):
             raise ValueError(f"{scope_path}: symbolic links are not permitted in target domains")
         if path.is_file() and any(path.relative_to(directory).as_posix().startswith(name + "/") for name in permitted):
             raise ValueError(f"{path}: permitted empty branch contains files")
-        if path.is_file() and path.suffix.lower() in {".yaml", ".yml"}:
+        if path.is_file() and path.suffix.lower() == ".yml":
+            raise ValueError(f"{path}: use .yaml for target-domain fragments")
+        if path.is_file() and path.suffix == ".yaml":
             files.append(path)
     if not files:
         raise ValueError(f"{directory}: target domain has no YAML fragments")
@@ -203,7 +205,7 @@ def _domain_files(scope_path, domain, permitted=()):
                for name in permitted):
             continue
         if child.is_dir() and not child.is_symlink() and not any(
-                candidate.is_file() and candidate.suffix.lower() in {".yaml", ".yml"}
+                candidate.is_file() and candidate.suffix == ".yaml"
                 for candidate in child.rglob("*")):
             raise ValueError(f"{child}: empty target-domain subdirectory")
     primary = directory / f"{domain}.yaml"
