@@ -27,7 +27,8 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.ref_protected ||
        (github.event_name == 'workflow_dispatch' && github.run_attempt == 1 &&
-        inputs.scope == 'test' && inputs.operation == 'provision-resource-groups'))
+        inputs.scope == 'test' &&
+        contains(fromJSON('["initialize-state","provision-resource-groups"]'), inputs.operation)))
     environment: ${{ inputs.github_environment }}
     concurrency:
       group: state-writers-${{ inputs.scope }}
@@ -51,7 +52,9 @@ jobs:
         env:
           SCOPE: ${{ inputs.scope }}
           SELECTED_ENVIRONMENT: ${{ inputs.github_environment }}
+          OPERATION: ${{ inputs.operation }}
           SINGLE_MAINTAINER_TEST_PROVISION_APPROVAL: ${{ vars.SINGLE_MAINTAINER_TEST_PROVISION_APPROVAL }}
+          SINGLE_MAINTAINER_TEST_STATE_INITIALIZATION_APPROVAL: ${{ vars.SINGLE_MAINTAINER_TEST_STATE_INITIALIZATION_APPROVAL }}
           GH_TOKEN: ${{ github.token }}
         run: |
           expected=$(python scripts/deployment_contract.py rg-provisioner-environment "$SCOPE")
@@ -79,6 +82,7 @@ jobs:
           PROVISION_SCOPE: ${{ inputs.scope }}
           GITHUB_ENVIRONMENT: ${{ inputs.github_environment }}
           ARM_CLIENT_ID_RG_PROVISIONER: ${{ vars.ARM_CLIENT_ID_RG_PROVISIONER }}
+          SINGLE_MAINTAINER_TEST_STATE_INITIALIZATION_APPROVAL: ${{ vars.SINGLE_MAINTAINER_TEST_STATE_INITIALIZATION_APPROVAL }}
         run: python scripts/bootstrap_state_init.py --scope "$PROVISION_SCOPE"
       - name: Provision pending resource groups
         if: inputs.operation == 'provision-resource-groups'

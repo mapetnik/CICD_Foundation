@@ -100,8 +100,14 @@ def main():
     parser.add_argument("--scope", required=True)
     args = parser.parse_args()
     try:
+        test_initialization_exception = (
+            args.scope == "test" and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+            and os.environ.get("GITHUB_REF") == "refs/heads/main" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1"
+            and os.environ.get("SINGLE_MAINTAINER_TEST_STATE_INITIALIZATION_APPROVAL") == "true"
+        )
         if (os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
-                or os.environ.get("GITHUB_REF") != "refs/heads/main" or os.environ.get("GITHUB_REF_PROTECTED") != "true"
+                or os.environ.get("GITHUB_REF") != "refs/heads/main"
+                or (os.environ.get("GITHUB_REF_PROTECTED") != "true" and not test_initialization_exception)
                 or os.environ.get("GITHUB_RUN_ATTEMPT") != "1"
                 or os.environ.get("GITHUB_ENVIRONMENT") != rg_provisioner_environment(args.scope)
                 or not os.environ.get("ARM_CLIENT_ID_RG_PROVISIONER")

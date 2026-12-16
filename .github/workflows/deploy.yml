@@ -93,8 +93,8 @@ jobs:
             [[ "$EVENT" != workflow_dispatch || "$selected_scope" != test ||
               "$GITHUB_RUN_ATTEMPT" != 1 ||
               ("$operation" != plan && "$operation" != apply &&
-               "$operation" != provision-resource-groups) ]]; then
-            blocked_reason="Unprotected main is permitted only for first-attempt TEST PLAN/APPLY or resource-group provisioning dispatch."
+               "$operation" != initialize-state && "$operation" != provision-resource-groups) ]]; then
+            blocked_reason="Unprotected main is permitted only for first-attempt TEST PLAN/APPLY, State initialization, or resource-group provisioning dispatch."
           fi
           provision_environment=""
           provision_queue=""
@@ -398,6 +398,10 @@ jobs:
           failed=$(jq '[.[] | select(.result == "failure" or .result == "cancelled")] | length' <<<"$NEEDS")
           overall="success"
           [[ "$failed" -eq 0 ]] || overall="failed"
+          if [[ "$OPERATION" == initialize-state ]] &&
+             [[ "$(jq -r '.preparation.result // "skipped"' <<<"$NEEDS")" != success ]]; then
+            overall="failed"
+          fi
           [[ -z "$BLOCKED_REASON" ]] || overall="blocked"
           {
             echo "## Deployment summary"
@@ -467,3 +471,4 @@ jobs:
               | ((.completed_at // .started_at) | fromdateiso8601) as $end
               | "| \(.name) | \(.conclusion // .status) | \(($end - $start))s |"
             ' >>"$GITHUB_STEP_SUMMARY"
+          [[ "$OPERATION" != initialize-state || "$overall" == success ]]
