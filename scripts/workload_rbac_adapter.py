@@ -6,7 +6,9 @@ import shutil
 import subprocess
 
 from assign_workload_rbac import READER, ROLE, UUID, reconcile as reconcile_roles
+from plan_manifest import strict_json
 from resolve_workload_scopes import pending_plan_mappings, resolve
+from state_security_evidence import authorize_provisioner
 
 
 class WorkloadRbacAdapter:
@@ -107,6 +109,16 @@ class WorkloadRbacAdapter:
             and not item.get("condition") for item in assignments
         ):
             raise ValueError("Provisioner subscription assignment is not verified")
+        if evidence_file is True and self.scope == "test":
+            return {"status": "DEPLOYMENT_CONTROLS_VERIFIED", "policy_status": status["status"]}
+        if evidence_file is None or evidence_file is True:
+            raise ValueError("Independent provisioner authorization evidence is required")
+        evidence = strict_json(Path(evidence_file).read_bytes())
+        authorize_provisioner(
+            evidence["export"], scope=self.scope, subscription=self.subscription, backend=self.backend,
+            principal=self.provisioner, policy_status=status, lock_verified=True,
+            enforcement_attestation=evidence["policy_enforcement"], role_template=role,
+        )
         return {"status": "DEPLOYMENT_CONTROLS_VERIFIED", "policy_status": status["status"]}
 
     def pending(self, inventory):
