@@ -76,6 +76,15 @@ jobs:
         with:
           environment: ${{ inputs.scope }}
           client-id: ${{ vars.ARM_CLIENT_ID_RG_PROVISIONER }}
+      - name: Authenticate scoped RBAC administrator
+        if: inputs.operation == 'provision-resource-groups'
+        env:
+          AZURE_CONFIG_DIR: ${{ runner.temp }}/rbac-admin-azure
+        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2.3.0
+        with:
+          client-id: ${{ vars.RBAC_ADMIN_CLIENT_ID }}
+          tenant-id: ${{ env.ARM_TENANT_ID }}
+          subscription-id: ${{ env.ARM_SUBSCRIPTION_ID }}
       - name: Initialize missing State bindings
         if: inputs.operation == 'initialize-state'
         env:
@@ -91,6 +100,13 @@ jobs:
           GITHUB_ENVIRONMENT: ${{ inputs.github_environment }}
           ARM_CLIENT_ID_RG_PROVISIONER: ${{ vars.ARM_CLIENT_ID_RG_PROVISIONER }}
           RG_PROVISIONER_OBJECT_ID: ${{ vars.RG_PROVISIONER_OBJECT_ID }}
+          RBAC_ADMIN_CLIENT_ID: ${{ vars.RBAC_ADMIN_CLIENT_ID }}
+          RBAC_ADMIN_OBJECT_ID: ${{ vars.RBAC_ADMIN_OBJECT_ID }}
+          PLAN_CLIENT_ID: ${{ vars.PLAN_CLIENT_ID }}
+          PLAN_OBJECT_ID: ${{ vars.PLAN_OBJECT_ID }}
+          APPLY_CLIENT_ID: ${{ vars.APPLY_CLIENT_ID }}
+          APPLY_OBJECT_ID: ${{ vars.APPLY_OBJECT_ID }}
+          RBAC_ADMIN_AZURE_CONFIG_DIR: ${{ runner.temp }}/rbac-admin-azure
           SINGLE_MAINTAINER_TEST_PROVISION_APPROVAL: ${{ vars.SINGLE_MAINTAINER_TEST_PROVISION_APPROVAL }}
         run: python scripts/provision_pending_groups.py --scope "$PROVISION_SCOPE"
       - name: Remove protected scope values

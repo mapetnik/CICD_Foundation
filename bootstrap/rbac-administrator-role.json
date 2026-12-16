@@ -1,0 +1,15 @@
+{
+  "Name": "CICD Foundation Workload RBAC Administrator",
+  "IsCustom": true,
+  "Description": "Scoped assignment of the reviewed workload roles to the registered deployment identities.",
+  "Actions": [
+    "Microsoft.Authorization/roleAssignments/read",
+    "Microsoft.Authorization/roleAssignments/write",
+    "Microsoft.Authorization/roleDefinitions/read",
+    "Microsoft.Resources/subscriptions/resourceGroups/read"
+  ],
+  "NotActions": [],
+  "DataActions": [],
+  "NotDataActions": [],
+  "AssignableScopes": ["/subscriptions/__BOOTSTRAP_SUBSCRIPTION_ID__"]
+}

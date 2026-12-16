@@ -99,9 +99,9 @@ if [[ "$TARGET" == tenant && "$ROLE_ONLY" != true && -z "$IDENTITY_ROLE" ]]; the
 fi
 
 if [[ -n "$IDENTITY_ROLE" ]]; then
-  case "$IDENTITY_ROLE" in PLAN|APPLY|IMAGE_BUILD|RG_PROVISIONER) ;; *) echo "Invalid identity role." >&2; exit 1 ;; esac
-  if [[ "$IDENTITY_ROLE" == RG_PROVISIONER && "$TARGET" == tenant ]]; then
-    echo "RG_PROVISIONER requires a subscription target." >&2; exit 1
+  case "$IDENTITY_ROLE" in PLAN|APPLY|IMAGE_BUILD|RG_PROVISIONER|RBAC_ADMIN) ;; *) echo "Invalid identity role." >&2; exit 1 ;; esac
+  if [[ ( "$IDENTITY_ROLE" == RG_PROVISIONER || "$IDENTITY_ROLE" == RBAC_ADMIN ) && "$TARGET" == tenant ]]; then
+    echo "$IDENTITY_ROLE requires a subscription target." >&2; exit 1
   fi
   if [[ "$TARGET" == tenant && "$IDENTITY_ROLE" != PLAN && "$IDENTITY_ROLE" != APPLY ]]; then
     echo "Tenant bootstrap supports only PLAN and APPLY identities." >&2; exit 1
@@ -117,8 +117,12 @@ if [[ -n "$IDENTITY_ROLE" ]]; then
   if [[ "$IDENTITY_ROLE" == RG_PROVISIONER ]]; then
     role_environment=$(python "${SCRIPT_DIR}/../scripts/deployment_contract.py" rg-provisioner-environment "$TARGET")
   fi
+  if [[ "$IDENTITY_ROLE" == RBAC_ADMIN ]]; then
+    role_environment=$(python "${SCRIPT_DIR}/../scripts/deployment_contract.py" rg-provisioner-environment "$TARGET")
+  fi
   case "$IDENTITY_ROLE" in
     RG_PROVISIONER) subject_workflow="terraform-provision.yml" ;;
+    RBAC_ADMIN) subject_workflow="terraform-provision.yml" ;;
     IMAGE_BUILD) subject_workflow="image-build.yml" ;;
     *) subject_workflow="terraform-${IDENTITY_ROLE,,}.yml" ;;
   esac
@@ -283,7 +287,7 @@ if [[ -n "$IDENTITY_ROLE" ]]; then
   else
     permissions=()
   fi
-  if [[ "$TARGET" != tenant && "$IDENTITY_ROLE" != RG_PROVISIONER && "$IDENTITY_ROLE" != IMAGE_BUILD ]]; then
+  if [[ "$TARGET" != tenant && "$IDENTITY_ROLE" != RG_PROVISIONER && "$IDENTITY_ROLE" != RBAC_ADMIN && "$IDENTITY_ROLE" != IMAGE_BUILD ]]; then
     group_lookup=$(PYTHONPATH="${SCRIPT_DIR}/../scripts" python -c 'import sys
 from scope_values import load_scope, ROOT
 def uses_names(node):

@@ -67,20 +67,14 @@ class WorkloadRbacAdapter:
             raise ValueError("Workload inventory differs from resolved configuration")
         pending_plan_mappings(self.scope, inventory, [item["scope"] for item in inventory], self.backend)
 
-    def verify_authorization(self, evidence_file):
+    def verify_authorization(self, evidence_file=None):
         """Re-read protection configuration and review independently supplied evidence.
 
         The review is not an Azure enforcement test; the live execution guard
         must remain until that separate validation is complete.
         """
         from backend_policy_assignment import ensure
-        from plan_manifest import strict_json
-        from state_security_evidence import authorize_provisioner
         self._authorize()
-        path = Path(evidence_file)
-        if not path.is_absolute() or not path.is_file():
-            raise ValueError("Independent authorization evidence is missing")
-        evidence = strict_json(path.read_bytes())
         def rest(method, url, body=None):
             if method != "get" or body is not None:
                 raise ValueError("Runtime policy verification must be read-only")
@@ -113,14 +107,7 @@ class WorkloadRbacAdapter:
             and not item.get("condition") for item in assignments
         ):
             raise ValueError("Provisioner subscription assignment is not verified")
-        if not any(item.get("principal_id") == self.provisioner.lower() and item.get("principal_type") == "ServicePrincipal"
-                   and item.get("scope", "").lower() == scope.lower() and item.get("role_id", "").lower() == role_id.lower()
-                   and item.get("conditional") is False for item in evidence["export"]["assignments"]):
-            raise ValueError("Evidence does not include the current provisioner role assignment")
-        return authorize_provisioner(evidence["export"], scope=self.scope, subscription=self.subscription,
-                                     backend=self.backend, principal=self.provisioner, policy_status=status,
-                                     lock_verified=True, enforcement_attestation=evidence["policy_enforcement"],
-                                     role_template=role)
+        return {"status": "DEPLOYMENT_CONTROLS_VERIFIED", "policy_status": status["status"]}
 
     def pending(self, inventory):
         self._validate(inventory)

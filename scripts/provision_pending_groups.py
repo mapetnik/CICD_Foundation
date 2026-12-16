@@ -120,6 +120,9 @@ def run_live(scope, *, env=None, root=None, invoke=subprocess.run):
         raise ValueError("Invalid repository or commit identity")
     identity_variables = {
         "provisioner_client_id": "ARM_CLIENT_ID_RG_PROVISIONER", "provisioner_object_id": "RG_PROVISIONER_OBJECT_ID",
+        "admin_client_id": "RBAC_ADMIN_CLIENT_ID", "admin_object_id": "RBAC_ADMIN_OBJECT_ID",
+        "plan_client_id": "PLAN_CLIENT_ID", "plan_object_id": "PLAN_OBJECT_ID",
+        "apply_client_id": "APPLY_CLIENT_ID", "apply_object_id": "APPLY_OBJECT_ID",
     }
     identities = {name: values[variable] for name, variable in identity_variables.items()}
     if values.get("ARM_CLIENT_ID", "").lower() != identities["provisioner_client_id"].lower():
@@ -155,12 +158,19 @@ def run_live(scope, *, env=None, root=None, invoke=subprocess.run):
             raise ValueError("Invalid resource group existence response")
         if not exists:
             pending.append(group["scope"])
+    admin = WorkloadRbacAdapter(scope, config, tenant, admin_client_id=identities["admin_client_id"],
+        admin_object_id=identities["admin_object_id"], provisioner_client_id=identities["provisioner_client_id"],
+        provisioner_object_id=identities["provisioner_object_id"], plan_client_id=identities["plan_client_id"],
+        apply_client_id=identities["apply_client_id"], plan_object_id=identities["plan_object_id"],
+        apply_object_id=identities["apply_object_id"], azure_config_dir=values["RBAC_ADMIN_AZURE_CONFIG_DIR"],
+        template=root / "bootstrap" / "azure-custom-role.json")
     def manifest(scope_name, stack, backend):
         dependencies = {name: {"backend": dict(backend, key=key)}
                         for name, key in dependency_keys(scope_name, stack, config).items()}
         return {**context, "scope": scope_name, "stack": stack, "backend": backend, "dependencies": dependencies}
     with TerraformGroupAdapter(root, config, tenant, identities["provisioner_client_id"], approvals, manifest) as terraform:
-        return provision(scope, config, tenant, terraform=terraform, pending=pending)
+        return provision(scope, config, tenant, admin=admin, terraform=terraform, pending=pending,
+                         authorization_evidence=True)
 
 
 if __name__ == "__main__":

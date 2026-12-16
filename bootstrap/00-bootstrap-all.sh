@@ -386,7 +386,9 @@ for target in "${identity_targets[@]}"; do
   else
     target_prefix="$identity_prefix"
   fi
-  for identity_role in PLAN APPLY; do
+  roles=(PLAN APPLY)
+  [[ "$target" == tenant ]] || roles+=(RBAC_ADMIN)
+  for identity_role in "${roles[@]}"; do
     role_lower="${identity_role,,}"
     app_name="${target_prefix}-${role_lower}"
     if [[ "$target" == tenant ]]; then
@@ -419,6 +421,9 @@ for target in "${identity_targets[@]}"; do
     PRINCIPAL_IDS["$target/RG_PROVISIONER"]=$(jq -er '.principal_object_id' <<<"$identity")
     for other in PLAN APPLY; do
       [[ "${CLIENT_IDS[$target/RG_PROVISIONER],,}" != "${CLIENT_IDS[$target/$other],,}" && "${PRINCIPAL_IDS[$target/RG_PROVISIONER],,}" != "${PRINCIPAL_IDS[$target/$other],,}" ]] || { echo "Provisioner identity must be distinct." >&2; exit 1; }
+    done
+    for other in PLAN APPLY RG_PROVISIONER; do
+      [[ "${CLIENT_IDS[$target/RBAC_ADMIN],,}" != "${CLIENT_IDS[$target/$other],,}" && "${PRINCIPAL_IDS[$target/RBAC_ADMIN],,}" != "${PRINCIPAL_IDS[$target/$other],,}" ]] || { echo "RBAC administrator identity must be distinct." >&2; exit 1; }
     done
   fi
 
@@ -807,6 +812,37 @@ for target in "${workload_targets[@]}"; do
     gh variable set "${identity_role}_CLIENT_ID" --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$provision_env" --body "${CLIENT_IDS[$target/$identity_role]}"
     gh variable set "${identity_role}_OBJECT_ID" --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$provision_env" --body "${PRINCIPAL_IDS[$target/$identity_role]}"
   done
+  gh variable set RBAC_ADMIN_CLIENT_ID --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$provision_env" --body "${CLIENT_IDS[$target/RBAC_ADMIN]}"
+  gh variable set RBAC_ADMIN_OBJECT_ID --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$provision_env" --body "${PRINCIPAL_IDS[$target/RBAC_ADMIN]}"
+done
+
+# The administrator has no subscription assignment.  It is granted only on
+# resolved workload groups and only for the two reviewed deployment principals
+# and role definitions.
+for target in "${workload_targets[@]}"; do
+  subscription="$TEST_SUBSCRIPTION_ID"
+  definition=$(sed "s|__BOOTSTRAP_SUBSCRIPTION_ID__|${subscription}|g" "${SCRIPT_DIR}/rbac-administrator-role.json")
+  role_name=$(jq -r '.Name' <<<"$definition")
+  definitions=$(az role definition list --subscription "$subscription" --name "$role_name" --output json --only-show-errors)
+  if [[ $(jq -r 'length' <<<"$definitions") == 0 ]]; then
+    admin_role=$(az role definition create --subscription "$subscription" --role-definition @- --query name -o tsv --only-show-errors <<<"$definition")
+  elif [[ $(jq -r 'length' <<<"$definitions") == 1 ]]; then
+    jq -e --argjson expected "$definition" '.[0] | .roleName == $expected.Name and (.permissions | length == 1) and
+      (.permissions[0].actions | sort) == ($expected.Actions | sort) and
+      ((.permissions[0].notActions // []) == []) and ((.permissions[0].dataActions // []) == []) and
+      ((.permissions[0].notDataActions // []) == [])' <<<"$definitions" >/dev/null
+    admin_role=$(jq -r '.[0].name' <<<"$definitions")
+  else echo "Ambiguous RBAC administrator role." >&2; exit 1; fi
+  operator_role=$(az role definition list --subscription "$subscription" --name "CICD Foundation Terraform Operator" --query '[0].name' -o tsv --only-show-errors)
+  [[ "$operator_role" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "Missing workload operator role." >&2; exit 1; }
+  condition="((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$operator_role, acdd72a7-3385-48ef-bd42-f606fba81ae7} AND @Request[Microsoft.Authorization/roleAssignments:PrincipalId] ForAnyOfAnyValues:GuidEquals {${PRINCIPAL_IDS[$target/PLAN]}, ${PRINCIPAL_IDS[$target/APPLY]}} AND @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}))"
+  while IFS= read -r group; do
+    name=$(jq -r '.name' <<<"$group"); scope=$(jq -r '.scope' <<<"$group")
+    [[ "$(az group exists --subscription "$subscription" --name "$name" --output tsv --only-show-errors)" == true ]] || continue
+    existing=$(az role assignment list --subscription "$subscription" --assignee "${PRINCIPAL_IDS[$target/RBAC_ADMIN]}" --role "$admin_role" --scope "$scope" --output json --only-show-errors)
+    jq -e --arg scope "$scope" --arg principal "${PRINCIPAL_IDS[$target/RBAC_ADMIN]}" --arg role "$admin_role" --arg condition "$condition" 'any(.[]; .scope == $scope and .principalId == $principal and (.roleDefinitionId | endswith("/" + $role)) and .condition == $condition and .conditionVersion == "2.0")' <<<"$existing" >/dev/null ||
+      az role assignment create --subscription "$subscription" --assignee-object-id "${PRINCIPAL_IDS[$target/RBAC_ADMIN]}" --assignee-principal-type ServicePrincipal --role "$admin_role" --scope "$scope" --condition "$condition" --condition-version 2.0 --only-show-errors --output none
+  done < <(jq -c '.[]' <<<"$TEST_WORKLOAD_SCOPES")
 done
 
 pending_workload_rbac=false
