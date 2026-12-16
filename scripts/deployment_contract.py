@@ -476,8 +476,8 @@ def main():
             print(str(routine_pim_enabled(args.scope, args.stack)).lower())
             return 0
         if args.command == "binding":
-            storage_scope, key = binding(args.scope, args.stack)
-            print(json.dumps({"storage_scope": storage_scope, "key": key}))
+            resolved_scope, key = binding(args.scope, args.stack)
+            print(json.dumps({"storage_scope": resolved_scope, "key": key}))
             return 0
         arguments = args.args[1:] if args.args[:1] == ["--"] else args.args
         if not arguments:
