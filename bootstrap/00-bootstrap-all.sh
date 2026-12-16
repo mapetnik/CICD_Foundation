@@ -393,6 +393,8 @@ for target in "${identity_targets[@]}"; do
     app_name="${target_prefix}-${role_lower}"
     if [[ "$target" == tenant ]]; then
       environment="tenant"
+    elif [[ "$identity_role" == RBAC_ADMIN ]]; then
+      environment=$(python "${REPO_ROOT}/scripts/deployment_contract.py" rg-provisioner-environment "$target")
     else
       environment=$(jq -er --arg key "github_${role_lower}_environment" '.[$key]' <<<"$environment_config")
     fi
