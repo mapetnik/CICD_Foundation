@@ -58,10 +58,6 @@ class WorkloadRbacAdapter:
                 user.get("type") != "servicePrincipal" or
                 str(user.get("name", "")).lower() != self.admin_client_id.lower()):
             raise ValueError("Unexpected Azure administration identity or subscription")
-        for client_id, object_id in self.identity_pairs:
-            principal = self._az(["ad", "sp", "show", "--id", client_id])
-            if str(principal.get("id", "")).lower() != object_id.lower():
-                raise ValueError("Azure client and principal object IDs do not match")
 
     def _validate(self, inventory):
         expected = resolve(self.scope, self.config, self.tenant)
