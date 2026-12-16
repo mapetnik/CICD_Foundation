@@ -142,10 +142,6 @@ def run_live(scope, *, env=None, root=None, invoke=subprocess.run):
             or str(account.get("id", "")).lower() != config["global"]["subscription_id"].lower()
             or str(account.get("tenantId", "")).lower() != config["global"]["tenant_id"].lower()):
         raise ValueError("Unexpected active provisioning Azure identity")
-    principal = invoke(["az", "ad", "sp", "show", "--id", identities["provisioner_client_id"],
-                        "--output", "json", "--only-show-errors"], capture_output=True, check=True, text=True)
-    if str(json.loads(principal.stdout).get("id", "")).lower() != identities["provisioner_object_id"].lower():
-        raise ValueError("Unexpected provisioning principal object ID")
     context = {"repository_id": int(repository), "commit_sha": commit}
     inventory = resolve(scope, config, tenant)
     pending = []
