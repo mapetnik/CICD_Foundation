@@ -2,8 +2,17 @@
 set -euo pipefail
 
 target=${1:?Expected protected GitHub Environment}
-[[ ( "${GITHUB_EVENT_NAME:-}" == workflow_dispatch || "${GITHUB_EVENT_NAME:-}" == push ) && "${GITHUB_REF:-}" == refs/heads/main &&
-   "${GITHUB_REF_PROTECTED:-}" == true ]] || exit 1
+protected_ref="${GITHUB_REF_PROTECTED:-}"
+test_provision_exception=false
+if [[ "${SCOPE:-}" == test && "$target" == test-rg-provisioner &&
+      "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "${GITHUB_RUN_ATTEMPT:-}" == 1 &&
+      "${GITHUB_REF:-}" == refs/heads/main &&
+      "${SINGLE_MAINTAINER_TEST_PROVISION_APPROVAL:-}" == true ]]; then
+  test_provision_exception=true
+fi
+[[ ( "${GITHUB_EVENT_NAME:-}" == workflow_dispatch || "${GITHUB_EVENT_NAME:-}" == push ) &&
+   "${GITHUB_REF:-}" == refs/heads/main &&
+   ( "$protected_ref" == true || "$test_provision_exception" == true ) ]] || exit 1
 security_profile=production
 scope=${SCOPE:-${RUNNER_SCOPE:-}}
 if [[ -n "$scope" ]]; then
