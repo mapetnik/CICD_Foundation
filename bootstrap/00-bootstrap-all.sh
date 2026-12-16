@@ -282,12 +282,66 @@ fi
 echo
 echo "==> Step 1/3: 01-setup-azure-backend.sh (${BOOTSTRAP_SCOPE})"
 az account set --subscription "${TEST_SUBSCRIPTION_ID}"
+
+# Verify the registered protection before temporarily exempting the first
+# creation of a missing backend resource group. The policy helper accepts only
+# the exact assignment and requires no pre-existing exemption.
+test_policy_request=$(jq -cn --arg subscription "$TEST_SUBSCRIPTION_ID" --arg backend "$TEST_STATE_RG" '{subscription:$subscription,backend:$backend}')
+TEST_BACKEND_POLICY_STATUS=$(python "${REPO_ROOT}/scripts/backend_policy_assignment.py" "${SCRIPT_DIR}/backend-resource-group-policy.json" <<<"$test_policy_request")
+backend_exemption_id=""
+cleanup_backend_exemption() {
+  local final_action="${1:-exit}" status=$? exemptions
+  trap - EXIT
+  if [[ -n "$backend_exemption_id" ]]; then
+    az rest --method delete --url "https://management.azure.com${backend_exemption_id}?api-version=${POLICY_EXEMPTIONS_API}" \
+      --only-show-errors --output none
+    exemptions=$(az rest --method get \
+      --url "https://management.azure.com/subscriptions/${TEST_SUBSCRIPTION_ID}/providers/Microsoft.Authorization/policyExemptions?api-version=${POLICY_EXEMPTIONS_API}" \
+      --only-show-errors --output json)
+    if [[ "$(MSYS_NO_PATHCONV=1 jq --arg id "$backend_exemption_id" \
+      '[.value[]? | select((.id | ascii_downcase) == ($id | ascii_downcase))] | length' <<<"$exemptions")" != 0 ]]; then
+      echo "Temporary backend policy exemption cleanup failed." >&2
+      status=1
+    fi
+  fi
+  if ! python "${REPO_ROOT}/scripts/backend_policy_assignment.py" "${SCRIPT_DIR}/backend-resource-group-policy.json" \
+    <<<"$test_policy_request" >/dev/null; then
+    echo "Backend resource-group protection verification failed after bootstrap." >&2
+    status=1
+  fi
+  backend_exemption_id=""
+  if [[ "$final_action" == exit ]]; then
+    exit "$status"
+  fi
+  return "$status"
+}
+trap cleanup_backend_exemption EXIT
+
+if [[ "$(az group exists --name "${TEST_STATE_RG}" --subscription "${TEST_SUBSCRIPTION_ID}" --output tsv --only-show-errors)" == false ]]; then
+  POLICY_EXEMPTIONS_API=$(python -c 'import sys,yaml; print(yaml.safe_load(open(sys.argv[1]))["tenant"]["technical"]["arm_api"]["policy_exemptions"])' \
+    "${REPO_ROOT}/scopes/global.yaml")
+  policy_assignment_id=$(MSYS_NO_PATHCONV=1 jq -er '.assignment_id' <<<"$TEST_BACKEND_POLICY_STATUS")
+  exemption_name="cicd-test-bootstrap-$(date -u +%Y%m%d%H%M%S)-$(python -c 'import secrets; print(secrets.token_hex(4))')"
+  backend_exemption_id="/subscriptions/${TEST_SUBSCRIPTION_ID}/providers/Microsoft.Authorization/policyExemptions/${exemption_name}"
+  exemption_body=$(jq -cn --arg assignment "$policy_assignment_id" \
+    --arg expiry "$(date -u -d '+15 minutes' +%Y-%m-%dT%H:%M:%SZ)" \
+    '{properties:{policyAssignmentId:$assignment,exemptionCategory:"Waiver",expiresOn:$expiry,
+      displayName:"Temporary TEST backend bootstrap creation",description:"Single-run exemption for creation of the registered TEST State backend resource group."}}')
+  az rest --method put \
+    --url "https://management.azure.com${backend_exemption_id}?api-version=${POLICY_EXEMPTIONS_API}" \
+    --body "$exemption_body" --only-show-errors --output none
+fi
+
 "${SCRIPT_DIR}/01-setup-azure-backend.sh" \
   -g "${TEST_STATE_RG}" \
   -l "${TEST_STATE_LOCATION}" \
   -s "${TEST_STATE_ACCOUNT}" \
   -c "${TEST_STATE_CONTAINER}" \
   -k "${TEST_STATE_SKU}"
+
+if [[ -n "$backend_exemption_id" ]]; then
+  cleanup_backend_exemption continue
+fi
 
 # The backend resource group remains independently protected against deletion.
 # Verify an existing lock rather than silently replacing a different lock.
@@ -313,9 +367,7 @@ ensure_backend_lock() {
 }
 ensure_backend_lock "$TEST_SUBSCRIPTION_ID" "$TEST_STATE_RG"
 
-# Verify the exact live policy assignment and absence of policy exemptions.
-test_policy_request=$(jq -cn --arg subscription "$TEST_SUBSCRIPTION_ID" --arg backend "$TEST_STATE_RG" '{subscription:$subscription,backend:$backend}')
-TEST_BACKEND_POLICY_STATUS=$(python "${REPO_ROOT}/scripts/backend_policy_assignment.py" "${SCRIPT_DIR}/backend-resource-group-policy.json" <<<"$test_policy_request")
+# The cleanup path re-verifies the exact live assignment and absence of exemptions.
 
 # Each target has an independent PLAN and APPLY principal.
 declare -A CLIENT_IDS PRINCIPAL_IDS
