@@ -70,7 +70,9 @@ jobs:
     needs: runner
     if: >-
       github.run_attempt == 1 && github.event_name != 'pull_request' &&
-      github.event_name != 'pull_request_target' && github.ref_protected && github.ref == 'refs/heads/main'
+      github.event_name != 'pull_request_target' && github.ref == 'refs/heads/main' &&
+      (github.ref_protected ||
+       (inputs.scope == 'test' && github.event_name == 'workflow_dispatch'))
     environment: ${{ inputs.github_environment }}
     runs-on: ${{ fromJSON(needs.runner.outputs.target) }}
     permissions:

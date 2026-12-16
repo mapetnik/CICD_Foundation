@@ -87,8 +87,12 @@ jobs:
           [[ -n "$selected_scope" ]] || selected_scope=all
           [[ -n "$requested_stack" ]] || requested_stack=all
           blocked_reason=""
-          if [[ "$GITHUB_REF" != refs/heads/main || "$REF_PROTECTED" != true ]]; then
-            blocked_reason="Execution requires protected main."
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            blocked_reason="Execution requires main."
+          elif [[ "$REF_PROTECTED" != true ]] &&
+            [[ "$EVENT" != workflow_dispatch || "$selected_scope" != test ||
+              ("$operation" != plan && "$operation" != apply) ]]; then
+            blocked_reason="Unprotected main is permitted only for TEST PLAN/APPLY dispatch."
           fi
           provision_environment=""
           provision_queue=""

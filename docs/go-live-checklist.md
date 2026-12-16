@@ -4,6 +4,35 @@ See the [placeholder inventory](placeholder-inventory.md) and [granular CI/CD ro
 
 Roll out one phase in test before approving the equivalent change in prod. Keep optional resources at `enabled: false` until their phase is approved. The baseline for those optional resources is 0.00 EUR. Existing services, bootstrap infrastructure, and retained data can incur charges.
 
+## Runtime validation blocker - GitHub branch protection
+
+- [ ] **BLOCKED:** GitHub reports that `main` is not protected. The existing
+  workflows require `github.ref_protected == true`; do not weaken or bypass that
+  guard.
+- [ ] For the temporary single-maintainer model, TEST PLAN/APPLY may run from
+  `main` without GitHub branch protection only through `workflow_dispatch`.
+  Push-triggered work, tenant operations, PROD, State initialization, resource
+  group provisioning and runner administration remain protected and blocked.
+  The exception resolves only registered TEST bindings, identities and
+  environments, so `ci-success`, OIDC identity separation, explicit TEST
+  Environment approval, State integrity and encrypted/attested PLAN validation
+  remain mandatory. CODEOWNERS and independent approval remain waived only for
+  this development/TEST phase.
+- [ ] Production remains blocked. Before production enablement, restore the
+  independent reviewer and CODEOWNERS requirements, keep administrators under
+  the rule, and verify that TEST/prod use distinct authorization identities and
+  protected environments.
+- [ ] After explicit approval, the owner may run the existing command:
+
+  ```bash
+  bash bootstrap/03-setup-github-repo.sh \
+    -o "$TARGET_ORG" -r "$TARGET_REPOSITORY" --configure-governance
+  ```
+
+  Confirm the protection read-back shows `main` as protected, then resume the
+  previously authorized read-only TEST PLAN. Do not repeat architecture or
+  offline validation.
+
 ## 1. Resolve target inputs
 
 - [ ] Run the stage preflight against the proposed YAML before approval. Stages `00` and `01` use `tenant`. Stages `02` through `05` use `test` or `prod`. Use `all` to check every stage in the selected scope.
