@@ -41,6 +41,21 @@ def utc_now():
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def _read_failure_category(stderr):
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode("utf-8", "replace")
+    detail = stderr.lower() if isinstance(stderr, str) else ""
+    if any(value in detail for value in ("authorization", "authentication", "permission")):
+        return "authorization denied"
+    if any(value in detail for value in ("name resolution", "could not connect", "connection refused",
+                                         "connection timed out", "network is unreachable")):
+        return "endpoint unreachable"
+    if any(value in detail for value in ("blobnotfound", "containernotfound", "resourcenotfound",
+                                         "specified blob does not exist")):
+        return "blob missing"
+    return "Azure CLI request failed"
+
+
 def read_fingerprint(backend, *, invoke=subprocess.run, outputs=None):
     """Use Entra-authenticated HEAD and a conditional GET against the exact blob."""
     if outputs is not None and (not isinstance(outputs, (list, tuple)) or
@@ -61,7 +76,7 @@ def read_fingerprint(backend, *, invoke=subprocess.run, outputs=None):
         except subprocess.TimeoutExpired as exc:
             raise ValueError("State blob read timed out") from exc
         if result.returncode:
-            raise ValueError("State blob could not be read")
+            raise ValueError(f"State blob could not be read: {_read_failure_category(result.stderr)}")
         return strict_json(result.stdout)
 
     def properties():
