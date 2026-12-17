@@ -15,7 +15,7 @@ from control import reconcile_receipt, replay_outbox
 from github_api import GithubRunnerAPI
 from pool_state import PoolState, approve_destroy, begin_drain, finish_drain, record_destroyed, resume_suspended
 from reaper import reap
-from runner_lifecycle import DrainObservation, Instance, ReconciliationRequired
+from runner_lifecycle import DrainObservation, Instance, Registration, ReconciliationRequired
 
 
 class RunnerPoolStateTest(unittest.TestCase):
@@ -87,6 +87,18 @@ class RunnerPoolStateTest(unittest.TestCase):
         store.get_pool.return_value = finish_drain(draining, self.empty, self.now, emit)
         reap(store, azure, github, emit)
         azure.snapshot.assert_not_called()
+
+    def test_reaper_removes_confirmed_unregistered_vm_record(self):
+        store, azure, github, emit = Mock(), Mock(), Mock(), Mock()
+        store.get_pool.return_value = PoolState()
+        registration = Registration(Instance("1", "vm-a"), 1, "runner-a", "etag", "deleted")
+        store.list_registrations.return_value = [registration]
+        store.pool_lease.return_value = nullcontext(Mock())
+        store.safe_to_delete.return_value = True
+        azure.snapshot.return_value = (0, set())
+        reap(store, azure, github, emit)
+        store.confirm_registration_removed.assert_called_once_with(registration)
+        github.delete_runner_if_present.assert_not_called()
 
     def test_admin_execution_refuses_tampered_saved_plan(self):
         store = Mock()

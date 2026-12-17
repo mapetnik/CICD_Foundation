@@ -66,6 +66,19 @@ class RunnerRoutingTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(set(json.loads(result.stdout)["test"]), {"ne/runner-02", "we/runner-01"})
 
+    def test_target_region_selects_only_matching_private_pool(self):
+        self.config("test", True, False)
+        old = self.root / "scopes/test/services/runners/we/runner-01/runner.yaml"
+        new = self.root / "scopes/test/services/runners/ne/runner-02/runner.yaml"
+        new.parent.mkdir(parents=True)
+        shutil.copyfile(old, new)
+        command = [BASH, str(self.root / "scripts/resolve-domain-runners.sh"), "--target", "test", "avd"]
+        result = subprocess.run(command + ["westeurope"], cwd=self.root, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["labels"][-1], "pool-we-runner-01")
+        result = subprocess.run(command + ["germanywestcentral"], cwd=self.root, text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+
     def test_readiness_checks_runner_placeholders_only_when_enabled(self):
         (self.root / "scopes/tenant").mkdir(exist_ok=True)
         shutil.rmtree(self.root / "scopes/test/network")

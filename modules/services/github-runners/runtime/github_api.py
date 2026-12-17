@@ -2,6 +2,8 @@
 
 import json
 import time
+from datetime import datetime
+from threading import Lock
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -35,8 +37,13 @@ class GithubRunnerAPI:
                 "X-GitHub-Api-Version": "2026-03-10",
             },
         )
-        with self.http.open(request, timeout=10) as response:
-            return None if response.status == 204 else json.load(response)
+        try:
+            with self.http.open(request, timeout=10) as response:
+                return None if response.status == 204 else json.load(response)
+        except HTTPError as error:
+            if error.code == 401 and isinstance(self.token, InstallationToken):
+                self.token.invalidate()
+            raise
 
     def generate_jit_config(self, name):
         return self._request("POST", f"/orgs/{self.org}/actions/runners/generate-jitconfig", {
@@ -79,6 +86,9 @@ class InstallationToken:
         self.installation_id = int(installation_id)
         self.key = key
         self.secondary_key = secondary_key
+        self._lock = Lock()
+        self._token = None
+        self._expires = 0
         self.http = build_opener(NoRedirects())
 
     def app_jwt(self, key=None):
@@ -90,14 +100,25 @@ class InstallationToken:
     def __call__(self):
         from jwt.exceptions import InvalidKeyError
 
-        try:
-            return self._exchange(self.app_jwt())
-        except (HTTPError, InvalidKeyError) as error:
-            if not self.secondary_key or (isinstance(error, HTTPError) and error.code != 401):
-                raise
-            if isinstance(error, HTTPError):
-                error.close()
-        return self._exchange(self.app_jwt(self.secondary_key))
+        with self._lock:
+            if self._token and time.time() + 60 < self._expires:
+                return self._token
+            try:
+                response = self._exchange(self.app_jwt())
+            except (HTTPError, InvalidKeyError) as error:
+                if not self.secondary_key or (isinstance(error, HTTPError) and error.code != 401):
+                    raise
+                if isinstance(error, HTTPError):
+                    error.close()
+                response = self._exchange(self.app_jwt(self.secondary_key))
+            expires = datetime.fromisoformat(response["expires_at"].replace("Z", "+00:00")).timestamp()
+            self._token, self._expires = response["token"], expires
+            return self._token
+
+    def invalidate(self):
+        with self._lock:
+            self._token = None
+            self._expires = 0
 
     def _exchange(self, token):
         request = Request(
@@ -108,4 +129,4 @@ class InstallationToken:
             },
         )
         with self.http.open(request, timeout=10) as response:
-            return json.load(response)["token"]
+            return json.load(response)

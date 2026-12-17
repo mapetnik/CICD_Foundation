@@ -5,10 +5,12 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 registry=$(python "$root/scripts/deployment_contract.py" registry)
 
 pools_for_scope() {
-  local scope="$1" document
+  local scope="$1" region="${2:-all}" document
   document=$(python "$root/scripts/environment_config.py" --scope "$scope" --domain services)
-  jq -c --arg scope "$scope" '
+  jq -c --arg scope "$scope" --arg region "$region" '
+    (.tenant.naming_standards.subnet_region_short_codes[$region] // $region) as $region_code |
     (.platform_ops.github_vmss_runners // {} | to_entries |
+      map(select($region == "all" or (.key | split("/")[0]) == $region_code)) |
       map(. as $entry |
         if ($entry.value.enabled | type) != "boolean" or ($entry.value.suspend_compute | type) != "boolean" then
           error("Invalid runner switches for " + $scope + "/" + $entry.key)
@@ -21,11 +23,11 @@ pools_for_scope() {
 }
 
 if [[ "${1:-}" == --target ]]; then
-  [[ $# -eq 3 ]] || { echo "Usage: $0 --target <scope> <stack>" >&2; exit 2; }
-  scope="$2"; stack="$3"
+  [[ $# -eq 3 || $# -eq 4 ]] || { echo "Usage: $0 --target <scope> <stack> [region]" >&2; exit 2; }
+  scope="$2"; stack="$3"; region="${4:-all}"
   jq -e --arg scope "$scope" --arg stack "$stack" '.bindings[$scope] | has($stack)' <<<"$registry" >/dev/null
   if jq -e --arg stack "$stack" '(.private_runner_domains // ["avd", "w365"]) | index($stack) != null' <<<"$registry" >/dev/null; then
-    pools_for_scope "$scope" |
+    pools_for_scope "$scope" "$region" |
       jq -ce 'to_entries | sort_by(.key) | map(select(.value != "ubuntu-latest")) | .[0].value // error("No active private runner pool")'
   else
     printf '%s\n' '"ubuntu-latest"'

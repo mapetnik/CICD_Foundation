@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 import azure.functions as func
-from azure.core.exceptions import ResourceExistsError, AzureError
+from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError, AzureError
 from azure.data.tables import TableClient
 from azure.identity import ManagedIdentityCredential
 from azure.storage.blob import BlobClient
@@ -102,7 +102,8 @@ def clients():
     receipts, queue = storage()
     lease = BlobClient.from_blob_url(os.environ["RUNNER_POOL_LEASE_URL"], credential=credential)
     admission = TableClient.from_table_url(os.environ["RUNNER_ADMIN_STATE_TABLE_URL"], credential=credential)
-    store = RuntimeStore(receipts.table, lease, os.environ["RUNNER_POOL"], admission_table=admission)
+    store = RuntimeStore(receipts.table, lease, os.environ["RUNNER_POOL"], admission_table=admission,
+                         registration_timeout_minutes=int(os.environ.get("RUNNER_REGISTRATION_TIMEOUT_MINUTES", "15")))
     azure = AzureVMSS(credential, os.environ["RUNNER_VMSS_ID"])
     github = GithubRunnerAPI(
         os.environ["RUNNER_GITHUB_ORG"], os.environ["RUNNER_GITHUB_REPOSITORY"],
@@ -144,9 +145,17 @@ def bootstrap_http(request, action):
         elif action == "challenge":
             verify_entra_token(body["token"], settings.tenant_id, settings.audience, settings.principal_id)
             vm_id = UUID(body["vm_id"])
-            instance = next(i for i in azure.instances() if UUID(i.vm_id) == vm_id)
-            store.registration_for(instance)
-            response = store.new_challenge(instance)
+            with store.pool_lease() as require_current:
+                instance = next(i for i in azure.instances() if UUID(i.vm_id) == vm_id)
+                try:
+                    store.registration_for(instance)
+                except ResourceNotFoundError:
+                    pool = store.get_pool()
+                    if not pool.accepts_jobs:
+                        raise PermissionError("Pool is not admitting runners")
+                    require_current()
+                    store.reserve(instance, pool.generation)
+                response = store.new_challenge(instance)
         else:
             verify_entra_token(body["token"], settings.tenant_id, settings.audience, settings.principal_id)
             claims = signed_imds_claims(body["document"], settings.imds_signer_bundle)

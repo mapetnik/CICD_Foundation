@@ -1,6 +1,6 @@
 locals {
   github_runners         = { for key, runner in local.settings.github_vmss_runners : key => runner if try(runner.enabled == true, false) }
-  runner_operations      = { for name, runner in local.github_runners : name => merge({ max_instances = 5, job_queue_timeout_minutes = 15, max_image_age_days = 30, log_retention_days = 30 }, try(local.config.global.runner_defaults, {}), { for key, value in runner : key => value if contains(["max_instances", "job_queue_timeout_minutes", "max_image_age_days", "log_retention_days"], key) }) }
+  runner_operations      = { for name, runner in local.github_runners : name => merge({ max_instances = 5, job_queue_timeout_minutes = 15, registration_timeout_minutes = 15, max_image_age_days = 30, log_retention_days = 30 }, try(local.config.global.runner_defaults, {}), { for key, value in runner : key => value if contains(["max_instances", "job_queue_timeout_minutes", "registration_timeout_minutes", "max_image_age_days", "log_retention_days"], key) }) }
   github_runners_enabled = length(local.github_runners) > 0
   budget_contacts        = try(local.config.global.contacts.budget_alert_emails, [])
   runner_network_backend = try(local.config.global.state_backend, {})
@@ -49,10 +49,11 @@ resource "azurerm_resource_group" "github_runners" {
     precondition {
       condition = alltrue([
         for key, maximum in {
-          max_instances             = yamldecode(file("${path.module}/../../scopes/registry.yml")).scopes[var.environment].security_profile == "production" ? 15 : 5
-          job_queue_timeout_minutes = 1440
-          max_image_age_days        = 365
-          log_retention_days        = 730
+          max_instances                = yamldecode(file("${path.module}/../../scopes/registry.yml")).scopes[var.environment].security_profile == "production" ? 15 : 5
+          job_queue_timeout_minutes    = 1440
+          registration_timeout_minutes = 120
+          max_image_age_days           = 365
+          log_retention_days           = 730
           } : try(floor(local.runner_operations[each.key][key]) == local.runner_operations[each.key][key] &&
           local.runner_operations[each.key][key] >= (key == "log_retention_days" ? 30 : 1) &&
         local.runner_operations[each.key][key] <= maximum, false)
@@ -109,10 +110,11 @@ module "github_vmss_runners" {
     workspace_id                     = try(data.terraform_remote_state.platform[0].outputs.log_analytics_workspace_id, null)
     diagnostics_enabled              = true
     control_settings = merge(try(each.value.runtime_app_settings, {}), {
-      RUNNER_POOL_LABEL                = "pool-${replace(each.key, "/", "-")}"
-      RUNNER_MAX_INSTANCES             = tostring(local.runner_operations[each.key].max_instances)
-      RUNNER_JOB_QUEUE_TIMEOUT_MINUTES = tostring(local.runner_operations[each.key].job_queue_timeout_minutes)
-      RUNNER_DRAIN_TIMEOUT_MINUTES     = tostring(try(each.value.drain_timeout_minutes, 60))
+      RUNNER_POOL_LABEL                   = "pool-${replace(each.key, "/", "-")}"
+      RUNNER_MAX_INSTANCES                = tostring(local.runner_operations[each.key].max_instances)
+      RUNNER_JOB_QUEUE_TIMEOUT_MINUTES    = tostring(local.runner_operations[each.key].job_queue_timeout_minutes)
+      RUNNER_REGISTRATION_TIMEOUT_MINUTES = tostring(local.runner_operations[each.key].registration_timeout_minutes)
+      RUNNER_DRAIN_TIMEOUT_MINUTES        = tostring(try(each.value.drain_timeout_minutes, 60))
     })
   }
 }

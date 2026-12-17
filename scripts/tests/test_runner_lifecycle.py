@@ -18,6 +18,7 @@ from runner_lifecycle import (
     delete_instance,
     drain_confirmed,
     issue_jit_config,
+    registration_cleanup_allowed,
     receive_webhook,
     valid_signature,
 )
@@ -30,6 +31,26 @@ class RunnerLifecycleTest(unittest.TestCase):
         self.store.admits.return_value = True
         self.store.compare_and_set.side_effect = lambda old, new: new
         self.github = Mock()
+
+    def test_registration_timeout_never_retires_an_uncertain_jit_request(self):
+        from pool_state import PoolState
+        pool = PoolState()
+        for state, age, allowed in (("reserved", 14, False), ("reserved", 15, True),
+                                    ("requesting", 60, False), ("deleting", 60, True)):
+            self.assertEqual(registration_cleanup_allowed(
+                replace(self.registration, state=state), pool, age, 15, [], self.github), allowed)
+        self.assertFalse(registration_cleanup_allowed(
+            self.registration, PoolState(state="blocked"), 60, 15, [], self.github))
+
+    def test_cleanup_requires_every_matching_job_to_be_completed(self):
+        from pool_state import PoolState
+        runner = replace(self.registration, state="bound", runner_id=42)
+        jobs = [{"runner_id": 42, "job_id": i} for i in (1, 2)]
+        self.github.get_job.side_effect = [
+            {"id": 1, "runner_id": 42, "status": "completed"},
+            {"id": 2, "runner_id": 42, "status": "in_progress"},
+        ]
+        self.assertFalse(registration_cleanup_allowed(runner, PoolState(), 60, 15, jobs, self.github))
 
     def test_signature_authenticates_the_original_body(self):
         body = b'{"action":"queued"}'

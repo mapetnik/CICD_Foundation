@@ -1,5 +1,28 @@
 # CICD Foundation - Overall Optimization
 
+## V4 - Private VMSS runner lifecycle and routing
+
+- Use the selected workload region and existing region-code mapping to route
+  PLAN and APPLY to active private pools. Reject missing regional pools rather
+  than falling back to hosted runners. Keep all-region selection deterministic.
+- Reserve a verified ARM instance at challenge time under the existing pool
+  lease when its registration does not yet exist. JIT issuance still requires
+  signed IMDS attestation, a current admission generation and durable binding.
+- Retire never-issued reservations after a configurable timeout (default 15
+  minutes, 1-120 allowed), or during drain. Reconcile confirmed deletion rows
+  without runner IDs; check every known matching GitHub job before deleting
+  a registered VM. Preserve log, lease, instance identity and ETag checks.
+- Reuse in-memory GitHub App installation tokens until near expiration;
+  invalidate on HTTP 401 without replaying mutating requests.
+- No changes to State keys, Terraform resource addresses, PROD configuration,
+  RBAC, network access or GitHub approval rules. Unknown JIT outcomes,
+  incomplete attestation, unproven job completion and unverified orphan
+  instances remain fail-closed. No live runner or Terraform validation.
+- Validation: 33 targeted local runner tests passed; Python and shell syntax,
+  YAML parsing and diff checks passed.
+- Integration: overlay the V4 changed files onto V3 only. Review on the local
+  optimization branch; do not activate deployment workflows.
+
 ## V3 - Bootstrap and initialization sequence
 
 - Resolve backend-only coordinates from registered scope and shared YAML,

@@ -30,10 +30,13 @@ def reap(store, azure, github, emit):
             if delete_instance(registration, store, azure, github):
                 emit("instance_deleted", instance_id=registration.instance.instance_id,
                      duration_seconds=monotonic() - start)
-        elif registration.runner_id is not None:
-            with store.pool_lease():
-                _, current = azure.snapshot()
-                if registration.instance in current or not store.safe_to_delete(registration, github):
+        elif registration.runner_id is not None or registration.state == "deleted":
+            with store.pool_lease() as require_current:
+                current_capacity, current = azure.snapshot()
+                if (current_capacity != len(current) or registration.instance in current
+                        or not store.safe_to_delete(registration, github)):
                     continue
-                github.delete_runner_if_present(registration.runner_id)
+                require_current()
+                if registration.runner_id is not None:
+                    github.delete_runner_if_present(registration.runner_id)
                 store.confirm_registration_removed(registration)

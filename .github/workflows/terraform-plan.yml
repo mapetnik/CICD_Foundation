@@ -57,8 +57,9 @@ jobs:
         env:
           SCOPE: ${{ inputs.scope }}
           STACK: ${{ inputs.stack }}
+          REGION: ${{ inputs.region }}
         run: |
-          target=$(bash scripts/resolve-domain-runners.sh --target "$SCOPE" "$STACK")
+          target=$(bash scripts/resolve-domain-runners.sh --target "$SCOPE" "$STACK" "$REGION")
           echo "target=$target" >> "$GITHUB_OUTPUT"
   execute:
     name: PLAN Execution

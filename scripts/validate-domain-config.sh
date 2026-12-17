@@ -70,6 +70,7 @@ for env in "${scopes[@]}"; do
     def valid_operations:
       (.max_instances | positive_integer(1; (if $profile == "production" then 15 else 5 end))) and
       (.job_queue_timeout_minutes | positive_integer(1; 1440)) and
+      ((.registration_timeout_minutes // 15) | positive_integer(1; 120)) and
       (.max_image_age_days | positive_integer(1; 365)) and
       (.log_retention_days | positive_integer(30; 730));
     def valid_runner($defaults; $profiles):
@@ -78,7 +79,7 @@ for env in "${scopes[@]}"; do
         or (.suspend_compute | type != "boolean") then false
       elif (keys - ["enabled", "suspend_compute", "vm_size", "os_disk_placement", "image_key",
         "image_version", "network", "github", "max_instances", "drain_timeout_minutes",
-        "monitoring", "runtime_app_settings", "job_queue_timeout_minutes", "max_image_age_days", "log_retention_days"] | length) > 0 then false
+        "monitoring", "runtime_app_settings", "job_queue_timeout_minutes", "registration_timeout_minutes", "max_image_age_days", "log_retention_days"] | length) > 0 then false
       elif (($defaults + .) | valid_operations | not) then false
       elif (all(.github.secondary_signing_key_secret_uri, .github.webhook_secondary_secret_uri; . == null or kv_secret) | not) then false
       elif .enabled == false then true

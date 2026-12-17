@@ -13,7 +13,7 @@ from azure.data.tables import UpdateMode
 import requests
 
 from pool_store import PoolStore
-from runner_lifecycle import Instance, Registration, ReconciliationRequired
+from runner_lifecycle import Instance, Registration, ReconciliationRequired, registration_cleanup_allowed
 
 
 class AzureVMSS:
@@ -106,6 +106,12 @@ class AzureVMSS:
 
 
 class RuntimeStore(PoolStore):
+    def __init__(self, table, lease_blob, pool_name, admission_table=None, registration_timeout_minutes=15):
+        super().__init__(table, lease_blob, pool_name, admission_table)
+        if not 1 <= registration_timeout_minutes <= 120:
+            raise ValueError("Invalid registration timeout")
+        self.registration_timeout_minutes = registration_timeout_minutes
+
     def initialize(self, suspended):
         try:
             self.admission_table.create_entity({
@@ -235,15 +241,14 @@ class RuntimeStore(PoolStore):
         self._new("logs-" + instance.vm_id, flushed=True)
 
     def safe_to_delete(self, registration, github):
-        if registration.state == "reserved":
-            return not self.get_pool().accepts_jobs
-        if registration.state not in {"bound", "deleting", "deleted"} or not registration.runner_id:
+        row = self.table.get_entity(self.pool_name, "vm-" + registration.instance.vm_id)
+        if self._registration(row) != registration:
             return False
-        for job in self.jobs():
-            if job["runner_id"] == registration.runner_id:
-                remote = github.get_job(job["job_id"])
-                return remote["status"] == "completed" and remote.get("runner_id") == registration.runner_id
-        return False
+        age = (datetime.now(timezone.utc) - row.metadata["timestamp"]).total_seconds() / 60
+        return registration_cleanup_allowed(
+            registration, self.get_pool(), age, self.registration_timeout_minutes,
+            self.jobs() if registration.runner_id is not None else (), github,
+        )
 
     def logs_flushed(self, registration):
         try:

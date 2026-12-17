@@ -120,10 +120,29 @@ def issue_jit_config(registration, attested_instance, store, github):
     return response["encoded_jit_config"]
 
 
+def registration_cleanup_allowed(registration, pool, age_minutes, timeout, jobs, github):
+    """Only retire never-issued reservations or positively completed jobs."""
+    if pool.state not in {"active", "draining"}:
+        return False
+    if registration.runner_id is None:
+        if registration.state == "reserved":
+            return pool.state == "draining" or age_minutes >= timeout
+        return registration.state in {"deleting", "deleted"}
+    if registration.state not in {"bound", "deleting", "deleted"}:
+        return False
+    matches = [job for job in jobs if job["runner_id"] == registration.runner_id]
+    for job in matches:
+        remote = github.get_job(job["job_id"])
+        if (remote.get("id") != job["job_id"] or remote.get("status") != "completed"
+                or remote.get("runner_id") != registration.runner_id):
+            return False
+    return bool(matches)
+
+
 def delete_instance(registration, store, azure, github):
     """Delete a proven idle VM and verify capacity and surviving VM identities."""
     with store.pool_lease() as lease:
-        if not store.safe_to_delete(registration, github):
+        if registration.state == "deleted" or not store.safe_to_delete(registration, github):
             return False
         if registration.runner_id is not None and not store.logs_flushed(registration):
             return False

@@ -63,9 +63,12 @@ class RunnerOperationalTest(unittest.TestCase):
     def test_secondary_app_key_is_used_for_auth_rejection_only(self):
         token = InstallationToken(123, 456, "old", "new")
         token.app_jwt = Mock(side_effect=lambda key=None: key or "old")
-        token._exchange = Mock(side_effect=[HTTPError("", 401, "", {}, BytesIO()), "installation"])
+        token._exchange = Mock(side_effect=[HTTPError("", 401, "", {}, BytesIO()), {"token": "installation", "expires_at": "2099-01-01T00:00:00Z"}])
         self.assertEqual(token(), "installation")
         self.assertEqual([call.args for call in token._exchange.call_args_list], [("old",), ("new",)])
+        self.assertEqual(token(), "installation")
+        self.assertEqual(token._exchange.call_count, 2)
+        token.invalidate()
         token._exchange = Mock(side_effect=HTTPError("", 429, "", {}, BytesIO()))
         with self.assertRaises(HTTPError) as error:
             token()
