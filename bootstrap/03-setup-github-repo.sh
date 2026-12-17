@@ -117,30 +117,56 @@ fi
 REPO="${GITHUB_ORG}/${GITHUB_REPO}"
 
 echo "==> Setting repository variables on ${REPO} (not secrets - OIDC needs no client secret)"
+# Read the repository inventory once. A failed or incomplete read must not
+# be interpreted as a missing variable.
+variable_endpoint="repos/${REPO}/actions/variables"
+repository_variables=$(gh api --paginate --slurp "${variable_endpoint}?per_page=100" |
+  jq -ce '
+    if type == "array" and length > 0 and
+      all(.[]; (.variables | type == "array") and
+        (.total_count | type == "number")) then
+      [.[].variables[]] as $vars |
+      if all(.[]; .total_count == ($vars | length)) and
+        all($vars[]; (.name | type == "string") and (.value | type == "string")) and
+        ([$vars[].name | ascii_upcase] | unique | length) == ($vars | length)
+      then [$vars[] | .name |= ascii_upcase] else error("Incomplete repository variable inventory") end
+    else error("Invalid repository variable inventory") end')
+
+set_repository_variable() {
+  local name="$1" value="$2"
+  if jq -e --arg name "$name" --arg value "$value" \
+      'any(.[]; .name == $name and .value == $value)' <<<"$repository_variables" >/dev/null; then
+    echo "==> Reusing repository variable: $name"
+  elif jq -e --arg name "$name" 'any(.[]; .name == $name)' <<<"$repository_variables" >/dev/null; then
+    gh api --method PATCH "${variable_endpoint}/${name}" -f value="$value" >/dev/null
+  else
+    gh api --method POST "$variable_endpoint" -f name="$name" -f value="$value" >/dev/null
+  fi
+}
 if [[ -z "$WORKLOAD_SCOPE" && "$ROLE_IDENTITIES_ONLY" == false ]]; then
-  gh variable set AZURE_TEST_CLIENT_ID --repo "${REPO}" --body "${TEST_CLIENT_ID}"
+  set_repository_variable AZURE_TEST_CLIENT_ID "${TEST_CLIENT_ID}"
   if [[ "$TEST_ONLY" == false ]]; then
-    gh variable set AZURE_TENANT_CLIENT_ID --repo "${REPO}" --body "${TENANT_CLIENT_ID}"
-    gh variable set AZURE_PROD_CLIENT_ID --repo "${REPO}" --body "${PROD_CLIENT_ID}"
+    set_repository_variable AZURE_TENANT_CLIENT_ID "${TENANT_CLIENT_ID}"
+    set_repository_variable AZURE_PROD_CLIENT_ID "${PROD_CLIENT_ID}"
   fi
 fi
-if [[ -z "$WORKLOAD_SCOPE" && "$TEST_ONLY" == false ]]; then gh variable set AZURE_TENANT_TENANT_ID --repo "${REPO}" --body "${TENANT_TENANT_ID}"; fi
+if [[ -z "$WORKLOAD_SCOPE" && "$TEST_ONLY" == false ]]; then set_repository_variable AZURE_TENANT_TENANT_ID "${TENANT_TENANT_ID}"; fi
 
 if [[ -n "$WORKLOAD_SCOPE" ]]; then
   scope_key="${WORKLOAD_SCOPE^^}"
   scope_key="${scope_key//-/_}"
-  gh variable set "AZURE_${scope_key}_TENANT_ID" --repo "${REPO}" --body "${WORKLOAD_TENANT_ID}"
+  set_repository_variable "AZURE_${scope_key}_TENANT_ID" "${WORKLOAD_TENANT_ID}"
   if [[ "$WORKLOAD_SCOPE" != tenant ]]; then
-    gh variable set "AZURE_${scope_key}_SUBSCRIPTION_ID" --repo "${REPO}" --body "${WORKLOAD_SUBSCRIPTION_ID}"
+    set_repository_variable "AZURE_${scope_key}_SUBSCRIPTION_ID" "${WORKLOAD_SUBSCRIPTION_ID}"
   fi
 else
-  gh variable set AZURE_TEST_TENANT_ID --repo "${REPO}" --body "${TEST_TENANT_ID}"
-  gh variable set AZURE_TEST_SUBSCRIPTION_ID --repo "${REPO}" --body "${TEST_SUBSCRIPTION_ID}"
+  set_repository_variable AZURE_TEST_TENANT_ID "${TEST_TENANT_ID}"
+  set_repository_variable AZURE_TEST_SUBSCRIPTION_ID "${TEST_SUBSCRIPTION_ID}"
 fi
 
 if [[ -z "$WORKLOAD_SCOPE" && "$TEST_ONLY" == false ]]; then
-  gh variable set AZURE_PROD_TENANT_ID --repo "${REPO}" --body "${PROD_TENANT_ID}"
-  gh variable set AZURE_PROD_SUBSCRIPTION_ID --repo "${REPO}" --body "${PROD_SUBSCRIPTION_ID}"
+  set_repository_variable AZURE_PROD_TENANT_ID "${PROD_TENANT_ID}"
+  set_repository_variable AZURE_PROD_SUBSCRIPTION_ID "${PROD_SUBSCRIPTION_ID}"
 fi
 
 create_environment() {

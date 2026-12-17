@@ -262,6 +262,11 @@ bash "$MOCK_MAIN" --scope "$MOCK_SCOPE" ${MOCK_PREPARE---prepare-authorization}
         shell = r'''
 gh() {
   printf 'GH_CALL %s\n' "$*" >&2
+  if [[ "$*" == *'actions/variables?per_page=100'* ]]; then
+    [[ "${MOCK_VARIABLE_READ_FAIL:-false}" == false ]] || return 91
+    printf '%s\n' "${MOCK_VARIABLES}"
+    return
+  fi
   if [[ "$1" == api && "$*" == *"--input -"* ]]; then
     request=$(</dev/stdin)
     if [[ "$*" == *"/environments/qa"* ]]; then
@@ -279,7 +284,9 @@ bash bootstrap/03-setup-github-repo.sh --test-only --role-identities-only -o org
   --test-tenant-id 22222222-2222-2222-2222-222222222222 \
   --test-subscription-id 33333333-3333-3333-3333-333333333333 -u reviewer
 '''
-        env = dict(os.environ)
+        env = dict(os.environ, MOCK_VARIABLES=json.dumps([{"total_count": 2, "variables": [
+            {"name": "AZURE_TEST_TENANT_ID", "value": "22222222-2222-2222-2222-222222222222"},
+            {"name": "AZURE_TEST_SUBSCRIPTION_ID", "value": "old-value"}]}]))
         result = subprocess.run([os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe" if os.name == "nt" else "bash"), "-c", shell],
                                 cwd=root, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -287,6 +294,17 @@ bash bootstrap/03-setup-github-repo.sh --test-only --role-identities-only -o org
         self.assertNotIn("environments/prod", result.stderr)
         self.assertNotIn("AZURE_PROD", result.stderr)
         self.assertNotIn("branches/main/protection", result.stderr)
+        self.assertIn("Reusing repository variable: AZURE_TEST_TENANT_ID", result.stdout)
+        self.assertIn("--method PATCH repos/org/repo/actions/variables/AZURE_TEST_SUBSCRIPTION_ID", result.stderr)
+        self.assertNotIn("--method POST", result.stderr)
+        self.assertNotIn("--method PATCH repos/org/repo/actions/variables/AZURE_TEST_TENANT_ID", result.stderr)
+        env["MOCK_VARIABLE_READ_FAIL"] = "true"
+        failed = subprocess.run([os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe" if os.name == "nt" else "bash"), "-c", shell],
+                                cwd=root, env=env, capture_output=True, text=True)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertNotIn("--method POST", failed.stderr)
+        self.assertNotIn("--method PATCH", failed.stderr)
+        self.assertNotIn("/environments/", failed.stderr)
 
     def test_nonproduction_workload_does_not_require_custom_reviewer_input(self):
         root = Path(__file__).resolve().parents[1]
@@ -294,6 +312,11 @@ bash bootstrap/03-setup-github-repo.sh --test-only --role-identities-only -o org
 python() { printf '%s\n' '{"security_profile":"nonproduction","github_apply_environment":"qa","github_plan_environment":"qa","github_rg_provisioner_environment":"qa-rg-provisioner"}'; }
 gh() {
   printf 'GH_CALL %s\n' "$*" >&2
+  if [[ "$*" == *'actions/variables?per_page=100'* ]]; then
+    [[ "${MOCK_VARIABLE_READ_FAIL:-false}" == false ]] || return 91
+    printf '%s\n' "${MOCK_VARIABLES}"
+    return
+  fi
   if [[ "$1" == api && "$*" == *"--input -"* ]]; then
     request=$(</dev/stdin)
     if [[ "$*" == *"/environments/qa"* ]]; then
@@ -311,11 +334,13 @@ bash bootstrap/03-setup-github-repo.sh --scope qa --role-identities-only -o org 
   --tenant-id 22222222-2222-2222-2222-222222222222 \
   --subscription-id 33333333-3333-3333-3333-333333333333 ${REVIEWER_ARGS:-}
 '''
-        env = dict(os.environ)
+        env = dict(os.environ, MOCK_VARIABLES='[{"total_count":0,"variables":[]}]')
         bash = os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe" if os.name == "nt" else "bash")
         result = subprocess.run([bash, "-c", shell], cwd=root, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("GH_CALL", result.stderr)
+        self.assertIn("--method POST repos/org/repo/actions/variables -f name=AZURE_QA_TENANT_ID", result.stderr)
+        self.assertIn("--method POST repos/org/repo/actions/variables -f name=AZURE_QA_SUBSCRIPTION_ID", result.stderr)
+        self.assertNotIn("--method PATCH", result.stderr)
         self.assertIn("environments/qa-rg-provisioner", result.stderr)
         env["REVIEWER_ARGS"] = "-u reviewer"
         result = subprocess.run([bash, "-c", shell], cwd=root, env=env, capture_output=True, text=True)
