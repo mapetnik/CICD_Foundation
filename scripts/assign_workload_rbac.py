@@ -19,7 +19,7 @@ def run(args, data=None):
         raise OSError("Azure CLI executable was not found")
     result = subprocess.run([executable, *args, "--only-show-errors", "--output", "json"],
                             input=data, text=True, capture_output=True, check=True)
-    return json.loads(result.stdout)
+    return json.loads(result.stdout) if result.stdout.strip() else None
 
 
 def operator_definition(scope, subscription, template, invoke=run, *, create=False):
@@ -62,6 +62,40 @@ def role_definition(subscription, expected, invoke=run, *, create=False):
     if not isinstance(role_id, str) or not UUID.fullmatch(role_id):
         raise ValueError("Invalid workload role definition ID")
     return role_id
+
+
+def migrate_legacy_operator(subscription, scope, apply, template, invoke=run, *, approved=False):
+    """Remove only the reviewed unconditional subscription-level APPLY grant."""
+    from deployment_contract import environment_registry
+    if (environment_registry()["scopes"].get(scope, {}).get("security_profile") != "nonproduction"
+            or not UUID.fullmatch(subscription) or not UUID.fullmatch(apply)):
+        raise ValueError("Legacy migration requires a registered nonproduction scope and valid IDs")
+    role_id = operator_definition(scope, subscription, template, invoke)
+    target = f"/subscriptions/{subscription}"
+    def inventory():
+        rows = invoke(["role", "assignment", "list", "--subscription", subscription,
+                       "--all", "--fill-principal-name", "false"])
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise ValueError("Invalid role assignment inventory")
+        return [row for row in rows if str(row.get("roleDefinitionId", "")).lower().endswith("/" + role_id.lower())
+                and str(row.get("scope", "")).lower() == target.lower()]
+    rows = inventory()
+    if not rows:
+        return
+    if len(rows) != 1:
+        raise ValueError("Ambiguous legacy operator assignments")
+    row = rows[0]
+    name = row.get("name", "")
+    if (not UUID.fullmatch(str(name)) or str(row.get("principalId", "")).lower() != apply.lower()
+            or row.get("principalType") != "ServicePrincipal" or row.get("condition") is not None
+            or row.get("conditionVersion") is not None):
+        raise ValueError("Unexpected legacy operator assignment; manual review required")
+    if not approved:
+        raise ValueError("Legacy operator assignment requires explicit migration approval")
+    invoke(["role", "assignment", "delete", "--subscription", subscription,
+            "--name", name, "--scope", target])
+    if inventory():
+        raise ValueError("Legacy operator assignment removal not verified")
 
 
 def assignment_exists(invoke, subscription, scope, principal, role_id):
@@ -116,6 +150,10 @@ def reconcile(subscription, backend, groups, plan, apply, template, invoke=run, 
 
 if __name__ == "__main__":
     try:
+        if len(sys.argv) == 6 and sys.argv[1] in ("--migrate-legacy-operator", "--check-legacy-operator"):
+            scope, subscription, apply, template = sys.argv[2:]
+            migrate_legacy_operator(subscription, scope, apply, template, approved=sys.argv[1] == "--migrate-legacy-operator")
+            sys.exit(0)
         if len(sys.argv) == 5 and sys.argv[1] == "--ensure-role":
             print(operator_definition(sys.argv[2], sys.argv[3], sys.argv[4], create=True))
             sys.exit(0)

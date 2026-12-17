@@ -2,6 +2,19 @@
 
 Author: Sebastian Staszek
 
+## TEST RBAC readiness correction
+
+- Remove unrestricted role assignment write/delete from the shared Operator
+  template. Existing TEST role matches the reduced permissions.
+- Require explicit continuation approval (`--migrate-legacy-operator`) to
+  remove the exact legacy subscription-level APPLY grant after scoped RBAC
+  reconciliation. Reject ambiguous or unexpected assignments.
+- Preserve existing AIB conditional delegation. AVD, W365 and AI Foundry
+  role assignment deployment requires separate restricted delegation before
+  activation; this correction targets Network readiness only.
+- No live changes performed. Production role definitions are not migrated;
+  the shared template change must be reviewed before production cutover.
+
 ## V6 - Configuration and dependency selection consolidation (partial)
 
 - Reuse the ordered YAML fragment loader for scope resolution and source

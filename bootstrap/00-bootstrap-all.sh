@@ -29,6 +29,7 @@ fi
 
 PREPARE_AUTHORIZATION=false
 CONTINUE_AUTHORIZATION=false
+MIGRATE_LEGACY_OPERATOR=false
 BOOTSTRAP_SCOPE=all
 AUTHORIZATION_FILE=""
 bootstrap_args=()
@@ -36,6 +37,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --prepare-authorization) PREPARE_AUTHORIZATION=true; shift ;;
     --continue-authorization) CONTINUE_AUTHORIZATION=true; shift ;;
+    --migrate-legacy-operator) MIGRATE_LEGACY_OPERATOR=true; shift ;;
     --scope) [[ $# -ge 2 && "$2" =~ ^[a-z][a-z0-9-]{0,31}$ ]] || { echo "Invalid bootstrap scope." >&2; exit 2; }; BOOTSTRAP_SCOPE="$2"; shift 2 ;;
     --authorization-file) [[ $# -ge 2 ]] || { echo "Missing authorization file." >&2; exit 2; }; AUTHORIZATION_FILE="$2"; shift 2 ;;
     *) bootstrap_args+=("$1"); shift ;;
@@ -46,6 +48,9 @@ set -- "${bootstrap_args[@]}"
 if [[ "$BOOTSTRAP_SCOPE" == all ]]; then
   echo "Combined tenant/production bootstrap remains disabled; select one workload environment." >&2
   exit 2
+fi
+if [[ "$MIGRATE_LEGACY_OPERATOR" == true && "$CONTINUE_AUTHORIZATION" != true ]]; then
+  echo "Legacy migration requires authorized continuation." >&2; exit 2
 fi
 if [[ "$PREPARE_AUTHORIZATION" == "$CONTINUE_AUTHORIZATION" ]]; then
   echo "Select exactly one authorization phase." >&2
@@ -595,6 +600,9 @@ for target in "${workload_targets[@]}"; do
   report=$(python "${REPO_ROOT}/scripts/assign_workload_rbac.py" "${SCRIPT_DIR}/azure-custom-role.json" <<<"$request") || status=$?
   if [[ "$status" -ne 0 && "$status" -ne 2 ]]; then exit "$status"; fi
   echo "Workload RBAC [$target]: $report"
+  migration_action=--check-legacy-operator
+  if [[ "$MIGRATE_LEGACY_OPERATOR" == true ]]; then migration_action=--migrate-legacy-operator; fi
+  python "${REPO_ROOT}/scripts/assign_workload_rbac.py" "$migration_action" "$target" "$subscription" "${PRINCIPAL_IDS[$target/APPLY]}" "${SCRIPT_DIR}/azure-custom-role.json"
   if [[ "$status" -eq 2 ]]; then pending_workload_rbac=true; fi
 done
 if [[ "$pending_workload_rbac" == true ]]; then

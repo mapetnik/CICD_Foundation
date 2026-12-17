@@ -22,8 +22,8 @@ class RunnerRbacTest(unittest.TestCase):
             )),
         }
         self.assertFalse(actions & forbidden)
-        self.assertIn(f"{AUTHORIZATION}/roleAssignments/write", actions)
-        self.assertIn(f"{AUTHORIZATION}/roleAssignments/delete", actions)
+        self.assertNotIn(f"{AUTHORIZATION}/roleAssignments/write", actions)
+        self.assertNotIn(f"{AUTHORIZATION}/roleAssignments/delete", actions)
         self.assertEqual({action for action in actions if "*" in action}, {"*/read"})
 
     def test_runtime_roles_only_have_required_vmss_actions(self):
