@@ -104,7 +104,9 @@ class ProvisionIntegrationTest(unittest.TestCase):
                 data = [{"id": f"/subscriptions/{uid(1)}/resourceGroups/rg-state/providers/Microsoft.Authorization/locks/cicd-state-backend-protection", "level": "CanNotDelete"}]
             elif args[:3] == ["role", "definition", "list"]:
                 selected = provisioner_role if args[args.index("--name") + 1] == provisioner_role["Name"] else role
-                data = [{"name": uid(12) if selected is provisioner_role else uid(11), "permissions": [{k[0].lower() + k[1:]: selected[k]
+                data = [{"name": uid(12) if selected is provisioner_role else uid(11),
+                         "roleName": args[args.index("--name") + 1], "roleType": "CustomRole",
+                         "assignableScopes": [f"/subscriptions/{uid(1)}"], "permissions": [{k[0].lower() + k[1:]: selected[k]
                     for k in ("Actions", "NotActions", "DataActions", "NotDataActions")}]}]
             elif args[:3] == ["role", "assignment", "list"]:
                 data = [provisioner_assignment] if args[args.index("--assignee") + 1] == uid(8) else assignments

@@ -1,0 +1,154 @@
+# CICD Foundation - Overall Optimization
+
+## Status
+
+Offline implementation revision against the supplied CICD_Foundation.zip.
+This is a consolidated, locally checked improvement, not a live-qualified
+release or a completed zero-touch bootstrap. No Azure or GitHub operations,
+State writes, deployment, remote commits or pushes were performed.
+
+## Implemented
+
+- Registry: retain every original State binding, scope and dependency.
+  Add optional deployment selection presets and a private-runner domain
+  policy. Preserve the mandatory private routing for AVD and W365.
+- Configuration: share the runner fragment normalization between committed
+  Git snapshots and scope resolution. Use the selected repository root and
+  registered configuration aliases. Keep strict duplicate/placeholder checks.
+- Bootstrap: use the same scoped operator role name for creation, lookup,
+  conditional RBAC grant and runtime reconciliation. Create missing reviewed
+  definitions only through the privileged bootstrap; runtime only resolves
+  the reviewed definition. Remove the unreachable legacy shared-app path
+  that assigned Operator on the entire subscription.
+- RBAC: consolidate exact assignment readback and role definition matching.
+  Add a narrowly defined, scope-named metadata verification reader role for
+  the existing RBAC administrator. It grants subscription-level read of
+  policy definitions/assignments/exemptions, locks, role definitions,
+  assignments and resource groups only. It has no mutation or data actions.
+  Conditional role assignment writes remain group-scoped. This metadata
+  grant is an additional permission and requires review before live use.
+- Terraform provisioning: honor a provisioner-supplied pending inventory.
+  Plan and apply each resource-group root in registry dependency order,
+  retaining saved-plan checks and native locks. This avoids invalidating
+  previously generated downstream plans when upstream State changes. A
+  later root failure may leave earlier authorized group creation completed;
+  continuation is idempotent, not transactional. Accept the current keyed
+  runner group address instead of the retired count address.
+- Terraform integration: consume exact registry binding keys for remote
+  State readers; resolve configuration directory aliases for workload roots.
+  Do not move addresses or alter ownership of existing resources.
+- VMSS: consume the existing runner VM size setting (default and approved
+  value remain Standard_D4ds_v5). Preserve zero initial capacity, ephemeral
+  OS disk, trusted launch, private NIC, pinned Gallery version, locks and
+  runtime-controlled instance counts. Existing disabled pools stay disabled.
+  Consolidate PLAN/APPLY runner selection into the existing routing script;
+  resolve only the requested scope when selecting a runner. Private domains
+  never fall back to hosted execution when no active pool exists.
+- Workflows: preserve reusable PLAN/APPLY workflows, OIDC paths, permissions
+  and protected environment boundaries. Derive wave membership from the
+  registry, use scope/domain job names, and display actual job results.
+  Stop dependent planning on failed selected predecessor phases. Summary
+  fails if a required preparation or selected execution job did not succeed.
+  Explicit scope selection no longer enumerates unrelated scopes for
+  manual all-stack discovery.
+- Formatting: canonical LF text in the archive and patch, with a small
+  .gitattributes policy for cross-platform execution. Changed source is
+  English ASCII. No new Python/Shell framework or extra test files.
+
+## Deployment selection
+
+The workflow dispatch interface now offers `profile`. The presets in
+`scopes/registry.yml` are an explicit initial design choice, not claims about
+GitHub subscription capabilities or Azure pricing:
+
+| Preset | Permitted domain selection |
+| --- | --- |
+| configured | Existing enabled configuration; default |
+| free | network, platform, services |
+| standard | free plus avd, w365 |
+| enterprise | standard plus identity, security, endpoint |
+
+These presets filter selected domains for PLAN/APPLY. They do not change
+YAML enabled flags, grant access, change security profiles or activate
+optional resources. An explicit selected stack must belong to the preset
+and the selected scope. The tenant scope must still be selected to deploy
+tenant domains. A free preset is not a guarantee of zero Azure cost or
+compatibility with GitHub Free. License-specific controls require separate
+verification. Use the existing per-scope YAML fragments and protected values
+file; no new parallel configuration hierarchy is introduced.
+
+The native Actions graph keeps two registry dependency tiers and four
+matrix lanes (tenant/workload PLAN/APPLY). Unused jobs can still be displayed
+as skipped; the job graph is not fully dynamic. Selecting a specific stack
+still assumes its separately managed prerequisites are ready.
+
+## Validation
+
+- Compared all 13 registry State bindings, original scope entries,
+  dependencies, domains and empty-branch contracts against the archive;
+  unchanged.
+- Changed Python parsed, YAML loaded and changed Shell plus inline workflow
+  shell checked with bash -n. Changed source decoded as ASCII.
+- 36 targeted existing unit tests passed across workload RBAC and adapter,
+  provisioning, pending group mapping/plan, greenfield backend resolution,
+  OIDC idempotency and scope values. Cloud commands in these tests were
+  mocked. Test fixtures now represent the scoped Azure role response.
+- Local TEST discovery for all four selection presets chose only the
+  enabled network domain. Explicit network selection resolved only TEST.
+  Hosted network runner resolved; disabled private AVD runner correctly
+  failed closed. No live workflow was dispatched.
+- Terraform CLI and python-hcl2 were unavailable. No provider validation,
+  Terraform plan, full CI test suite or real Azure authorization verification
+  was performed. The deployment-contract test module could not be imported
+  because python-hcl2 was missing. Do not treat this as a release approval.
+
+## Remaining integration boundaries
+
+1. The repository intentionally blocks privileged runner initialization and
+   destruction in the workflow, Shell and Python entry points pending
+   coordinated privileged State migration. These gates remain. Removing
+   them without the required security design would reduce existing
+   guarantees. A private admin execution context, DNS and Blob private
+   connectivity, GitHub App installation/secret references, Gallery image,
+   and approved monitoring/journal/lease configuration still have to exist
+   or be established via the authorized Bootstrap. No credentials were
+   invented and no private backend was opened.
+2. The RBAC administrator has conditional writes at existing groups only.
+   New groups cannot grant that administrator its own role. The privileged
+   bootstrap continuation must establish scoped admin grants before runtime
+   reconciliation can complete for newly created groups. No subscription-
+   wide role-assignment write permission was added. Existing unsuffixed
+   Operator definitions, legacy/inherited assignments and condition
+   migrations were not automatically deleted or migrated.
+3. Production evidence gates, the reviewed TEST exception, identity
+   separation, backend policy and locks, State integrity, and runner
+   authorization remain as supplied. The scope-specific metadata reader is
+   a proposed minimal bootstrap addition, not a verified live grant.
+4. Existing resource group provisioning may require Platform outputs
+   before Services groups can be planned. The broader initial private
+   backend/runner dependency and full greenfield execution path are not
+   proven solved. Full registry-driven registration of additional domain
+   types, all feature/profile capabilities, and the complete removal of
+   unnecessary historical audit/evidence code are not completed.
+5. The supplied archive has no original Git history or real protected
+   values. There is no live proof of TEST, PROD, or enterprise support.
+   No PROD scope configuration files were changed; shared implementation
+   affects future deployments and therefore needs normal review before use.
+
+## Integration
+
+The patch is a unified Git diff against the supplied revision with text
+normalized to LF. Check it against the exact local source revision first:
+
+    git apply --check --ignore-space-change framework-changes.patch
+
+If it applies cleanly, inspect and apply it:
+
+    git apply --ignore-space-change framework-changes.patch
+
+Do not overwrite a newer checkout, local values, .terraform, State or .git.
+If the check fails, stop and compare with the supplied ZIP. The archive is
+a standalone copy without Git metadata or generated files. Neither file
+starts a deployment automatically, but pushing changes to the existing main
+branch can trigger its existing automation. Review in a separate branch
+first.

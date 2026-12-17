@@ -25,9 +25,11 @@ def routine_pim_enabled(scope, stack):
     if stack == "security" and scope == "tenant":
         config = load_config(root / "global.yaml", root / "tenant")
         return config.get("stacks", {}).get("security", {}).get("pim", {}).get("enabled") is True
-    if stack == "platform" and scope in {"test", "prod"}:
-        config = load_config(root / "global.yaml", root / scope)
-        return config.get("platform_ops", {}).get("governance", {}).get("pim", {}).get("enabled") is True
+    if stack == "platform":
+        entry = environment_registry()["scopes"].get(scope)
+        if entry and entry["enabled"]:
+            config = load_config(root / "global.yaml", root / entry["configuration_scope"])
+            return config.get("platform_ops", {}).get("governance", {}).get("pim", {}).get("enabled") is True
     return False
 
 
@@ -141,7 +143,10 @@ def environment_registry(path=None):
     path = path or Path(__file__).resolve().parents[1] / "scopes" / "registry.yml"
     with path.open(encoding="ascii") as stream:
         registry = yaml.load(stream, Loader=EnvironmentLoader)
-    if not isinstance(registry, dict) or set(registry) != {"schema_version", "tenant_backend", "domains", "dependencies", "bindings", "scopes", "permitted_empty_branches"} or type(registry["schema_version"]) is not int or registry["schema_version"] != 1:
+    required = {"schema_version", "tenant_backend", "domains", "dependencies", "bindings", "scopes", "permitted_empty_branches"}
+    optional = {"deployment_profiles", "private_runner_domains"}
+    if (not isinstance(registry, dict) or not required <= set(registry) <= required | optional
+            or type(registry["schema_version"]) is not int or registry["schema_version"] != 1):
         raise ValueError("Invalid environment registry")
     scopes = registry["scopes"]
     if not isinstance(scopes, dict) or not scopes:
@@ -183,6 +188,21 @@ def environment_registry(path=None):
     if registry["domains"] != list(STACKS):
         raise ValueError("Registry domains do not match the canonical roots")
     deployment_order(registry["dependencies"])
+    private_domains = registry.get("private_runner_domains", ["avd", "w365"])
+    if (not isinstance(private_domains, list) or not all(isinstance(item, str) for item in private_domains)
+            or len(private_domains) != len(set(private_domains))
+            or not {"avd", "w365"} <= set(private_domains) <= set(STACKS[3:])):
+        raise ValueError("Invalid private runner domains")
+    profiles = registry.get("deployment_profiles", {})
+    if not isinstance(profiles, dict) or set(profiles) not in (set(), {"free", "standard", "enterprise"}):
+        raise ValueError("Invalid deployment profiles")
+    for domains in profiles.values():
+        if (not isinstance(domains, list) or not domains or
+                any(not isinstance(domain, str) or domain not in registry["domains"] for domain in domains)
+                or len(domains) != len(set(domains))):
+            raise ValueError("Invalid deployment profile domains")
+        if any(set(registry["dependencies"][domain]) - set(domains) for domain in domains):
+            raise ValueError("Deployment profile omits a registered prerequisite")
     expected_bindings = {
         "tenant": {name: STATE_KEYS[name] for name in STACKS[:3]},
         **{
@@ -228,6 +248,14 @@ def workflow_environment(scope, role):
     if not entry or not entry["enabled"]:
         raise ValueError("Unknown or disabled environment")
     return entry[f"github_{role}_environment"]
+
+
+def operator_role_name(scope):
+    entry = environment_registry()["scopes"].get(scope)
+    if not entry or not entry["enabled"]:
+        raise ValueError("Unknown or disabled workload scope")
+    template = Path(__file__).resolve().parents[1] / "bootstrap" / "azure-custom-role.json"
+    return f"{json.loads(template.read_text(encoding='ascii'))['Name']} ({scope})"
 
 
 def rg_provisioner_environment(scope):
@@ -422,6 +450,8 @@ def main():
     workflow.add_argument("role", choices=("plan", "apply"))
     rg_environment = commands.add_parser("rg-provisioner-environment")
     rg_environment.add_argument("scope")
+    operator = commands.add_parser("operator-role-name")
+    operator.add_argument("scope")
     domain_stack = commands.add_parser("stack-for-domain")
     domain_stack.add_argument("domain", choices=DOMAIN_STACKS)
     backend_scope = commands.add_parser("storage-scope")
@@ -462,6 +492,9 @@ def main():
             return 0
         if args.command == "rg-provisioner-environment":
             print(rg_provisioner_environment(args.scope))
+            return 0
+        if args.command == "operator-role-name":
+            print(operator_role_name(args.scope))
             return 0
         if args.command == "stack-for-domain":
             print(stack_for_domain(args.domain))

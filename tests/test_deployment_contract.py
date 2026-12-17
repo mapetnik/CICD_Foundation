@@ -43,7 +43,7 @@ class DeploymentContractTest(unittest.TestCase):
         self.assertTrue(expected.issubset(jobs))
         for name in expected:
             self.assertIn("matrix", jobs[name]["strategy"])
-            self.assertNotIn("${{ matrix.", jobs[name]["name"])
+            self.assertIn("${{ matrix.request.domain }}", jobs[name]["name"])
         self.assertFalse(any(name.startswith("plan-identity") for name in jobs))
         summary = jobs["summary"]
         self.assertTrue(summary["if"].endswith("always()"))

@@ -21,7 +21,7 @@ class PendingMappingTest(unittest.TestCase):
                              "location": "westeurope", "state_backend": {"resource_group_name": "rg-state"}},
                   "network": {"hubs": {"westeurope": {"hub": {"enabled": True}}}}}
         groups = resolve("test", config, tenant)
-        report = reconcile(SUB, "rg-state", groups, PLAN, APPLY, "unused", lambda args: False)
+        report = reconcile(SUB, "rg-state", groups, PLAN, APPLY, "unused", lambda args: False, scope="test")
         mapping = pending_plan_mappings("test", groups, report["pending"], "rg-state")
         result = mapping["network"]
         self.assertEqual(result["backend_binding"], {"storage_scope": "test", "key": "greenfield/test/network.tfstate"})

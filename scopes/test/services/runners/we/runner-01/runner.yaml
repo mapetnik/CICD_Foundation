@@ -10,6 +10,8 @@ platform_ops:
   github_vmss_runners:
     enabled: false # Resource switch | Options: false, true
     suspend_compute: false # Suspend runner compute | Options: false, true
+    vm_size: Standard_D4ds_v5 # Reviewed ephemeral runner SKU
+    os_disk_placement: ResourceDisk # Ephemeral OS disk placement
     network:
       egress_profile_ref: enterprise # Egress policy | Options: network.egress_profiles key such as enterprise
       runner_subnet_ref: spokes.westeurope.spoke-1.we-test-snet-runners # Network state reference | Options: spokes.region.spoke.subnet

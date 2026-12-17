@@ -818,9 +818,9 @@ for target in "${workload_targets[@]}"; do
   gh variable set RBAC_ADMIN_OBJECT_ID --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$provision_env" --body "${PRINCIPAL_IDS[$target/RBAC_ADMIN]}"
 done
 
-# The administrator has no subscription assignment.  It is granted only on
-# resolved workload groups and only for the two reviewed deployment principals
-# and role definitions.
+# The administrator has no subscription-scoped mutation permission.
+# The separate metadata reader supports the mandatory authorization checks;
+# conditional writes remain limited to resolved workload resource groups.
 for target in "${workload_targets[@]}"; do
   subscription="$TEST_SUBSCRIPTION_ID"
   definition=$(sed "s|__BOOTSTRAP_SUBSCRIPTION_ID__|${subscription}|g" "${SCRIPT_DIR}/rbac-administrator-role.json")
@@ -835,8 +835,8 @@ for target in "${workload_targets[@]}"; do
       ((.permissions[0].notDataActions // []) == [])' <<<"$definitions" >/dev/null
     admin_role=$(jq -r '.[0].name' <<<"$definitions")
   else echo "Ambiguous RBAC administrator role." >&2; exit 1; fi
-  operator_role=$(az role definition list --subscription "$subscription" \
-    --name "CICD Foundation Terraform Operator (${target})" --query '[0].name' -o tsv --only-show-errors)
+  operator_role=$(python "${REPO_ROOT}/scripts/assign_workload_rbac.py" --ensure-role "$target" "$subscription" "${SCRIPT_DIR}/azure-custom-role.json")
+  python "${REPO_ROOT}/scripts/assign_workload_rbac.py" --ensure-admin-read "$target" "$subscription" "${PRINCIPAL_IDS[$target/RBAC_ADMIN]}"
   [[ "$operator_role" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "Missing workload operator role." >&2; exit 1; }
   condition="((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$operator_role, acdd72a7-3385-48ef-bd42-f606fba81ae7} AND @Request[Microsoft.Authorization/roleAssignments:PrincipalId] ForAnyOfAnyValues:GuidEquals {${PRINCIPAL_IDS[$target/PLAN]}, ${PRINCIPAL_IDS[$target/APPLY]}} AND @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}))"
   while IFS= read -r group; do
@@ -869,7 +869,7 @@ cat <<EOF
 
 ==> Bootstrap complete. Next steps:
     1. Verify the generated GitHub variables and environment protections.
-    2. Initialize State through the protected resource group provisioning workflow.
+    2. Initialize only missing State bindings through the protected provisioning workflow.
     3. Provision pending groups, then use the protected deployment workflows.
     4. Enable only the approved environment's cutover gate after Enterprise prerequisites are verified.
 EOF

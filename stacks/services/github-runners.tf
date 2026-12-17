@@ -25,7 +25,7 @@ data "terraform_remote_state" "runner_network" {
     resource_group_name  = local.runner_network_backend.resource_group_name
     storage_account_name = local.runner_network_backend.storage_account_name
     container_name       = local.runner_network_backend.container_name
-    key                  = "${yamldecode(file("${path.module}/../../scopes/registry.yml")).scopes[var.environment].state_prefix}/network.tfstate"
+    key                  = yamldecode(file("${path.module}/../../scopes/registry.yml")).bindings[var.environment].network
     use_oidc             = true
     use_azuread_auth     = true
   }
@@ -87,6 +87,7 @@ module "github_vmss_runners" {
     name           = "vmss-${local.runner_suffix[each.key]}-github"
     location       = azurerm_resource_group.github_runners[each.key].location
     resource_group = azurerm_resource_group.github_runners[each.key].name
+    vm_size        = try(each.value.vm_size, "Standard_D4ds_v5")
     source_image_id = try(
       data.terraform_remote_state.platform[0].outputs.published_image_version_ids["${each.value.image_key}/${each.value.image_version}"],
       "${data.terraform_remote_state.platform[0].outputs.managed_image_definition_ids[each.value.image_key]}/versions/${each.value.image_version}",

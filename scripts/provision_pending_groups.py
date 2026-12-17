@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 
-from deployment_contract import binding, rg_provisioner_environment, environment_registry
+from deployment_contract import binding, deployment_order, rg_provisioner_environment, environment_registry
 from pending_group_plan import validate
 from resolve_workload_scopes import pending_plan_mappings, resolve
 from state_fingerprint import require_same_snapshot
@@ -27,12 +27,14 @@ def provision(scope, config, tenant, *, admin=None, terraform, authorization_evi
     backend_group = config["global"]["state_backend"]["resource_group_name"]
     if authorization_evidence is not None:
         admin.verify_authorization(authorization_evidence)
-    pending = admin.pending(inventory) if admin is not None else pending
+    pending = admin.pending(inventory) if pending is None and admin is not None else pending
     if not isinstance(pending, list):
         raise ValueError("Missing resource group inventory")
     mappings = pending_plan_mappings(scope, inventory, pending, backend_group)
-    plans = []
-    for root, spec in sorted(mappings.items()):
+    for root in deployment_order(environment_registry()["dependencies"]):
+        if root not in mappings:
+            continue
+        spec = mappings[root]
         if authorization_evidence is not None:
             admin.verify_authorization(authorization_evidence)
         if spec["backend_binding"] != dict(zip(("storage_scope", "key"), binding(scope, root))):
@@ -47,12 +49,11 @@ def provision(scope, config, tenant, *, admin=None, terraform, authorization_evi
         saved, plan = terraform.plan(scope, root, backend, spec["expected"], lock=True)
         validate(plan, spec["expected"])
         baseline = terraform.snapshot(scope, root, backend, config)
-        plans.append((root, backend, baseline, saved, spec["expected"]))
-    for root, backend, before, saved, expected in plans:
+        expected = spec["expected"]
         if authorization_evidence is not None:
             admin.verify_authorization(authorization_evidence)
         terraform.require_controls(scope, root, backend)
-        require_same_snapshot(before, terraform.snapshot(scope, root, backend, config), generation=True)
+        require_same_snapshot(baseline, terraform.snapshot(scope, root, backend, config), generation=True)
         validate(terraform.show(scope, root, saved), expected)
         terraform.apply(scope, root, backend, saved, lock=True)
     if authorization_evidence is not None:

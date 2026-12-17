@@ -28,7 +28,7 @@ variable "config_path" {
 }
 
 locals {
-  environment_dir = "${path.module}/../../scopes/${var.environment}"
+  environment_dir = "${path.module}/../../scopes/${yamldecode(file("${path.module}/../../scopes/registry.yml")).scopes[var.environment].configuration_scope}"
   fragments = concat([
     for name in sort(concat(
       ["env.yaml"],
@@ -145,7 +145,7 @@ data "terraform_remote_state" "platform" {
     resource_group_name  = local.config.global.state_backend.resource_group_name
     storage_account_name = local.config.global.state_backend.storage_account_name
     container_name       = local.config.global.state_backend.container_name
-    key                  = "${yamldecode(file("${path.module}/../../scopes/registry.yml")).scopes[var.environment].state_prefix}/platform-ops.tfstate"
+    key                  = yamldecode(file("${path.module}/../../scopes/registry.yml")).bindings[var.environment].platform
     use_oidc             = true
     use_azuread_auth     = true
   }

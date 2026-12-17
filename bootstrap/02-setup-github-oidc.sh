@@ -44,7 +44,6 @@ DEFAULT_BRANCH="main"
 GITHUB_ORG=""
 GITHUB_REPO=""
 SUBSCRIPTION_ID=""
-ROLE_NAME_PREFIX="CICD Foundation Terraform Operator"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROLE_TEMPLATE="${SCRIPT_DIR}/azure-custom-role.json"
 ROLE_ONLY=false
@@ -154,13 +153,17 @@ if [[ -n "$IDENTITY_ROLE" ]]; then
 else
   APP_NAME="${APP_NAME:-gh-oidc-cicd-foundation-${TARGET}}"
 fi
-ROLE_NAME="${ROLE_NAME_PREFIX} (${TARGET})"
+if [[ "$TARGET" != tenant ]]; then
+  ROLE_NAME=$(python "${SCRIPT_DIR}/../scripts/deployment_contract.py" operator-role-name "$TARGET")
+fi
 
 update_operator_role() {
-  local definition role_id
+  local definition role_id matches
   command -v jq >/dev/null || { echo "jq is required to update the operator role." >&2; return 1; }
-  definition=$(sed -e "s|__BOOTSTRAP_SUBSCRIPTION_ID__|${SUBSCRIPTION_ID}|g" -e "s|${ROLE_NAME_PREFIX}|${ROLE_NAME}|g" "${ROLE_TEMPLATE}")
-  role_id=$(az role definition list --subscription "${SUBSCRIPTION_ID}" --name "${ROLE_NAME}" --query "[0].name" -o tsv)
+  definition=$(jq --arg name "$ROLE_NAME" --arg scope "/subscriptions/$SUBSCRIPTION_ID" '.Name = $name | .AssignableScopes = [$scope]' "$ROLE_TEMPLATE")
+  matches=$(az role definition list --subscription "${SUBSCRIPTION_ID}" --name "${ROLE_NAME}" --output json --only-show-errors)
+  [[ $(jq -er 'length' <<<"$matches") -le 1 ]] || { echo "Ambiguous operator role." >&2; return 1; }
+  role_id=$(jq -r '.[0].name // empty' <<<"$matches")
   if [[ -n "$role_id" ]]; then
     jq --arg id "$role_id" '. + {Id: $id}' <<<"$definition" |
       az role definition update --subscription "${SUBSCRIPTION_ID}" --role-definition @- --only-show-errors --output none
@@ -325,69 +328,4 @@ print("true" if any(uses_names(document) for document in documents) else "false"
     --arg subject "$reported_subject" \
     '{scope:$scope,role:$role,app_name:$name,client_id:$client_id,principal_object_id:$principal_object_id,tenant_id:$tenant_id,federated_subject:$subject}'
   exit 0
-fi
-
-if [[ -n "${CICD_IMMUTABLE_SUBJECT_PREFIX:-}" ]]; then
-  REPOSITORY_SUBJECT_PREFIX="$CICD_IMMUTABLE_SUBJECT_PREFIX"
-else
-  REPOSITORY_SUBJECT_PREFIX="repo:${GITHUB_ORG}/${GITHUB_REPO}"
-fi
-
-# Environment-scoped credential: used by deploy.yml's 'apply' job,
-# gated by this GitHub Environment's protection rules (required reviewers
-# on 'prod').
-create_federated_credential \
-  "gh-${GITHUB_REPO}-env-${TARGET}" \
-  "${REPOSITORY_SUBJECT_PREFIX}:environment:${TARGET}"
-
-if [[ "${TARGET}" == "prod" ]]; then
-  create_federated_credential \
-    "gh-${GITHUB_REPO}-env-prod-apply" \
-    "${REPOSITORY_SUBJECT_PREFIX}:environment:prod-apply"
-fi
-if [[ "${TARGET}" == "test" || "${TARGET}" == "prod" ]]; then
-  create_federated_credential \
-    "gh-${GITHUB_REPO}-env-${TARGET}-plan" \
-    "${REPOSITORY_SUBJECT_PREFIX}:environment:${TARGET}-plan"
-fi
-
-if [[ "${TARGET}" != "tenant" ]]; then
-  echo "==> [${TARGET}] Registering Azure resource providers"
-  for provider in Microsoft.Network Microsoft.Storage Microsoft.Compute Microsoft.DesktopVirtualization Microsoft.Insights Microsoft.OperationalInsights Microsoft.KeyVault Microsoft.Web Microsoft.App Microsoft.ManagedIdentity; do
-    az provider register --subscription "${SUBSCRIPTION_ID}" --namespace "$provider" --wait --only-show-errors
-  done
-
-  echo "==> [${TARGET}] Creating/updating custom RBAC role: ${ROLE_NAME}"
-  update_operator_role
-
-  echo "==> [${TARGET}] Assigning custom role on subscription ${SUBSCRIPTION_ID}"
-  az role assignment create \
-    --assignee "${APP_ID}" \
-    --role "${ROLE_NAME}" \
-    --scope "/subscriptions/${SUBSCRIPTION_ID}" \
-    --only-show-errors \
-    --output none
-fi
-
-VAR_PREFIX=$(echo "${TARGET}" | tr '[:lower:]' '[:upper:]')
-cat <<EOF
-
-==> [${TARGET}] Done. Add the following as GitHub Actions repository VARIABLES
-    (Settings > Secrets and variables > Actions > Variables tab - these are
-    not secrets, since OIDC needs no client secret):
-
-AZURE_${VAR_PREFIX}_CLIENT_ID       = ${APP_ID}
-AZURE_${VAR_PREFIX}_TENANT_ID       = ${TENANT_ID}
-$( [[ "${TARGET}" != "tenant" ]] && echo "AZURE_${VAR_PREFIX}_SUBSCRIPTION_ID = ${SUBSCRIPTION_ID}" )
-
-(bootstrap/03-setup-github-repo.sh can set these automatically via the gh CLI.)
-EOF
-
-if [[ "${TARGET}" != "tenant" ]]; then
-  cat <<EOF
-Custom role '${ROLE_NAME}' was assigned at subscription ${SUBSCRIPTION_ID}.
-Use the separate administrator path for role assignments, management locks,
-and resource-group deletion. This role update affects existing assignments of
-this definition. Review inherited and additional assignments independently.
-EOF
 fi

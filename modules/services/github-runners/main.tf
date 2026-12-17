@@ -12,6 +12,7 @@ variable "pool" {
     location        = string
     resource_group  = string
     source_image_id = string
+    vm_size         = optional(string, "Standard_D4ds_v5")
     subnet_id       = string
     tags            = map(string)
   })
@@ -57,7 +58,7 @@ resource "azurerm_linux_virtual_machine_scale_set" "runner" {
   name                            = var.pool.name
   resource_group_name             = var.pool.resource_group
   location                        = var.pool.location
-  sku                             = "Standard_D4ds_v5"
+  sku                             = var.pool.vm_size
   instances                       = 0
   overprovision                   = false
   upgrade_mode                    = "Manual"
@@ -113,6 +114,10 @@ resource "azurerm_linux_virtual_machine_scale_set" "runner" {
 
   lifecycle {
     ignore_changes = [instances]
+    precondition {
+      condition     = var.pool.vm_size == "Standard_D4ds_v5"
+      error_message = "Use the reviewed runner VM SKU until additional SKUs are validated."
+    }
     precondition {
       condition     = can(regex("(?i)/versions/[0-9]+[.][0-9]+[.][0-9]+$", var.pool.source_image_id))
       error_message = "Pin the runner image to a concrete Gallery version."

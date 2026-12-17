@@ -55,13 +55,8 @@ jobs:
           SCOPE: ${{ inputs.scope }}
           STACK: ${{ inputs.stack }}
         run: |
-          if [[ "$STACK" != avd && "$STACK" != w365 ]]; then
-            echo 'target="ubuntu-latest"' >> "$GITHUB_OUTPUT"
-          else
-            pools=$(bash scripts/resolve-domain-runners.sh)
-            target=$(jq -cer --arg scope "$SCOPE" '.[$scope] | to_entries | sort_by(.key) | map(select(.value != "ubuntu-latest")) | .[0].value // error("No active private runner pool")' <<<"$pools")
-            echo "target=$target" >> "$GITHUB_OUTPUT"
-          fi
+          target=$(bash scripts/resolve-domain-runners.sh --target "$SCOPE" "$STACK")
+          echo "target=$target" >> "$GITHUB_OUTPUT"
   execute:
     name: APPLY Execution
     needs: runner

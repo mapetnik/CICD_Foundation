@@ -5,10 +5,9 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from assign_workload_rbac import READER, ROLE, UUID, reconcile as reconcile_roles
+from assign_workload_rbac import UUID, reconcile as reconcile_roles
 from plan_manifest import strict_json
 from resolve_workload_scopes import pending_plan_mappings, resolve
-from state_security_evidence import authorize_provisioner
 
 
 class WorkloadRbacAdapter:
@@ -109,6 +108,7 @@ class WorkloadRbacAdapter:
             return {"status": "DEPLOYMENT_CONTROLS_VERIFIED", "policy_status": status["status"]}
         if evidence_file is None or evidence_file is True:
             raise ValueError("Independent provisioner authorization evidence is required")
+        from state_security_evidence import authorize_provisioner
         evidence = strict_json(Path(evidence_file).read_bytes())
         authorize_provisioner(
             evidence["export"], scope=self.scope, subscription=self.subscription, backend=self.backend,
@@ -132,22 +132,5 @@ class WorkloadRbacAdapter:
     def reconcile(self, inventory):
         self._validate(inventory)
         self._authorize()
-        report = reconcile_roles(self.subscription, self.backend, inventory, self.plan, self.apply,
-                                 self.template, invoke=self._az)
-        if report["assigned"]:
-            definitions = self._az(["role", "definition", "list", "--subscription", self.subscription, "--name", ROLE])
-            if not isinstance(definitions, list) or len(definitions) != 1 or not UUID.fullmatch(str(definitions[0].get("name", ""))):
-                raise ValueError("Workload role verification failed")
-            role_id = definitions[0]["name"]
-            for scope in report["assigned"]:
-                for principal, role in ((self.plan, READER), (self.apply, role_id)):
-                    assignments = self._az(["role", "assignment", "list", "--subscription", self.subscription,
-                                            "--assignee", principal, "--scope", scope, "--role", role])
-                    if not isinstance(assignments, list) or not any(
-                        str(item.get("scope", "")).lower() == scope.lower()
-                        and str(item.get("principalId", "")).lower() == principal.lower()
-                        and str(item.get("roleDefinitionId", "")).lower().endswith("/" + role.lower())
-                        and not item.get("condition") for item in assignments
-                    ):
-                        raise ValueError("Required workload assignment not verified")
-        return report
+        return reconcile_roles(self.subscription, self.backend, inventory, self.plan, self.apply,
+                               self.template, invoke=self._az, scope=self.scope)

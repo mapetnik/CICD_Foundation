@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from resolve_workload_scopes import resolve
 from workload_rbac_adapter import WorkloadRbacAdapter
+from deployment_contract import operator_role_name
 
 
 def uid(n):
@@ -41,7 +42,9 @@ class WorkloadRbacAdapterTest(unittest.TestCase):
             elif args[:2] == ["group", "exists"]:
                 data = True
             elif args[:3] == ["role", "definition", "list"]:
-                data = [{"name": uid(11), "permissions": [{k[0].lower() + k[1:]: role[k]
+                self.assertEqual(args[args.index("--name") + 1], operator_role_name("test"))
+                data = [{"name": uid(11), "roleName": operator_role_name("test"), "roleType": "CustomRole",
+                         "assignableScopes": [f"/subscriptions/{uid(1)}"], "permissions": [{k[0].lower() + k[1:]: role[k]
                     for k in ("Actions", "NotActions", "DataActions", "NotDataActions")}]}]
             elif args[:3] == ["role", "assignment", "list"]:
                 data = assignments

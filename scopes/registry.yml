@@ -1,5 +1,13 @@
 schema_version: 1
 tenant_backend: prod
+# Private execution is mandatory for desktop domains. Add other domains only
+# after an authorized private runner can reach their backend.
+private_runner_domains: [avd, w365]
+# Selection presets only. Resource enabled flags and security profiles remain authoritative.
+deployment_profiles:
+  free: [network, platform, services]
+  standard: [network, platform, services, avd, w365]
+  enterprise: [identity, security, endpoint, network, platform, services, avd, w365]
 domains:
   - identity
   - security

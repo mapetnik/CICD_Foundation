@@ -1,4 +1,4 @@
-name: Coordinated Deployment
+name: Infrastructure Deployment
 
 on:
   push:
@@ -20,10 +20,14 @@ on:
         default: test
       stack:
         description: Domain or all
-        type: choice
+        type: string
         required: true
         default: all
-        options: [all, identity, security, endpoint, network, platform, services, avd, w365]
+      profile:
+        description: Optional deployment selection preset (not a license tier)
+        type: choice
+        default: configured
+        options: [configured, free, standard, enterprise]
       action:
         description: Operation
         type: choice
@@ -44,7 +48,7 @@ permissions:
 
 jobs:
   preflight:
-    name: Deployment Controller / Selection and Discovery
+    name: Resolve deployment
     runs-on: ubuntu-latest
     outputs:
       operation: ${{ steps.request.outputs.operation }}
@@ -53,6 +57,7 @@ jobs:
       azure_foundation: ${{ steps.request.outputs.azure_foundation }}
       azure_dependent: ${{ steps.request.outputs.azure_dependent }}
       selected_domains: ${{ steps.request.outputs.selected_domains }}
+      profile: ${{ steps.request.outputs.profile }}
       scope: ${{ steps.request.outputs.scope }}
       provision_environment: ${{ steps.request.outputs.provision_environment }}
       provision_queue: ${{ steps.request.outputs.provision_queue }}
@@ -77,6 +82,7 @@ jobs:
           BASE: ${{ github.event.before }}
           SCOPE: ${{ inputs.scope }}
           STACK: ${{ inputs.stack }}
+          PROFILE: ${{ inputs.profile }}
           ACTION: ${{ inputs.action }}
           REF_PROTECTED: ${{ github.ref_protected }}
         run: |
@@ -86,6 +92,20 @@ jobs:
           requested_stack="$STACK"
           [[ -n "$selected_scope" ]] || selected_scope=all
           [[ -n "$requested_stack" ]] || requested_stack=all
+          registry=$(python scripts/deployment_contract.py registry)
+          profile="${PROFILE:-configured}"
+          allowed=$(jq -ce --arg profile "$profile" '
+            if $profile == "configured" then .domains
+            else .deployment_profiles[$profile] // error("Unknown deployment profile") end
+          ' <<<"$registry")
+          [[ "$requested_stack" == all ]] ||
+            jq -e --arg stack "$requested_stack" 'index($stack) != null' <<<"$allowed" >/dev/null
+          if [[ "$selected_scope" != tenant && "$selected_scope" != all ]]; then
+            python scripts/deployment_contract.py environment "$selected_scope" >/dev/null
+          fi
+          if [[ "$selected_scope" != all && "$requested_stack" != all ]]; then
+            jq -e --arg scope "$selected_scope" --arg stack "$requested_stack"               '.bindings[$scope] | has($stack)' <<<"$registry" >/dev/null
+          fi
           blocked_reason=""
           if [[ "$GITHUB_REF" != refs/heads/main ]]; then
             blocked_reason="Execution requires main."
@@ -116,44 +136,41 @@ jobs:
               fi
               if [[ "$selected_scope" != tenant ]]; then
                 if [[ "$requested_stack" == all ]]; then
-                  workload=$(bash scripts/domain-matrix.sh --enabled)
+                  workload=$(bash scripts/domain-matrix.sh --enabled --environment "$selected_scope")
                 else
                   workload=$(bash scripts/domain-matrix.sh --domain all --environment "$selected_scope")
                 fi
               fi
             fi
           fi
-          select_entries() {
-            local source="$1" domains="$2"
-            jq -c --arg source "$source" --arg requested "$requested_stack" --arg scope "$selected_scope" --argjson domains "$domains" '
-              [select(. != null) | .[] |
-                select(.stack_name == $requested or $requested == "all") |
-                select($scope == "" or $scope == "all" or .environment == $scope or .env == $scope) |
-                select(.stack_name as $domain | $domains | index($domain)) |
-                . + {domain:.stack_name}]
-            ' <<<"$source"
-          }
-          select_workload() {
-            local tier="$1" domains="$2"
-            jq -c --arg requested "$requested_stack" --arg scope "$selected_scope" --argjson domains "$domains" \
-              '.[]
-              | select(.stack_name == $requested or $requested == "all")
-              | select($scope == "" or $scope == "all" or .env == $scope)
-              | select(.stack_name as $domain | $domains | index($domain))
-              | . + {domain:.stack_name}' <<<"$tier" |
-              jq -sc .
-          }
-          tenant_source=$(jq -c '.' <<<"$tenant")
-          tenant_foundation=$(select_entries "$tenant_source" '["identity"]')
-          tenant_dependent=$(select_entries "$tenant_source" '["security","endpoint"]')
-          azure_foundation=$(select_workload "$(jq -c '.tier1' <<<"$workload")" '["network","platform"]')
-          azure_dependent=$(select_workload "$(jq -c '.tier2' <<<"$workload")" '["services","avd","w365"]')
+          # Preserve the fixed two-tier workflow boundary, using registry domain
+          # membership rather than a second hardcoded domain mapping.
+          tiers=$(python scripts/deployment_contract.py deployment-tiers)
+          jq -e 'length == 2' <<<"$tiers" >/dev/null
+          selection=$(jq -cn --argjson tenant "$tenant" --argjson workload "$workload" \
+            --argjson tiers "$tiers" --argjson allowed "$allowed" \
+            --arg requested "$requested_stack" --arg scope "$selected_scope" '
+              def selected:
+                select($requested == "all" or .stack_name == $requested) |
+                select($scope == "all" or (.environment // .env) == $scope) |
+                select(.stack_name as $domain | $allowed | index($domain)) |
+                . + {domain: .stack_name};
+              {tenant_foundation: [$tenant[] | selected |
+                select(.domain as $domain | $tiers[0] | index($domain))],
+               tenant_dependent: [$tenant[] | selected |
+                select(.domain as $domain | $tiers[1] | index($domain))],
+               azure_foundation: [$workload.tier1[] | selected],
+               azure_dependent: [$workload.tier2[] | selected]}')
+          tenant_foundation=$(jq -c '.tenant_foundation' <<<"$selection")
+          tenant_dependent=$(jq -c '.tenant_dependent' <<<"$selection")
+          azure_foundation=$(jq -c '.azure_foundation' <<<"$selection")
+          azure_dependent=$(jq -c '.azure_dependent' <<<"$selection")
           selected=$(jq -cn \
             --argjson a "$tenant_foundation" --argjson b "$tenant_dependent" \
             --argjson c "$azure_foundation" --argjson d "$azure_dependent" \
             '$a + $b + $c + $d | map(.domain) | unique')
           for pair in \
-            "operation=$operation" "scope=$selected_scope" \
+            "operation=$operation" "scope=$selected_scope" "profile=$profile" \
             "tenant_foundation=$tenant_foundation" "tenant_dependent=$tenant_dependent" \
             "azure_foundation=$azure_foundation" "azure_dependent=$azure_dependent" \
             "selected_domains=$selected" "provision_environment=$provision_environment" \
@@ -162,7 +179,7 @@ jobs:
           done
 
   preparation:
-    name: Deployment Preparation / State and Resource Groups
+    name: Prepare infrastructure
     needs: preflight
     if: >-
       needs.preflight.result == 'success' &&
@@ -182,7 +199,7 @@ jobs:
       operation: ${{ needs.preflight.outputs.operation }}
 
   tenant-plan-1:
-    name: Tenant / Foundation / PLAN
+    name: tenant / ${{ matrix.request.domain }} / PLAN
     needs: preflight
     if: needs.preflight.outputs.blocked_reason == '' && needs.preflight.outputs.tenant_foundation != '[]'
     strategy:
@@ -205,7 +222,7 @@ jobs:
       state_writer_queue: single
 
   tenant-apply-1:
-    name: Tenant / Foundation / Approval and APPLY
+    name: tenant / ${{ matrix.request.domain }} / APPLY
     needs: [preflight, tenant-plan-1]
     if: ${{ !cancelled() && needs.preflight.outputs.operation == 'apply' && needs.tenant-plan-1.result == 'success' }}
     strategy:
@@ -226,9 +243,9 @@ jobs:
       state_writer_queue: single
 
   tenant-plan-2:
-    name: Tenant / Dependent / PLAN
-    needs: [preflight, tenant-apply-1]
-    if: ${{ !cancelled() && needs.preflight.outputs.tenant_dependent != '[]' && (needs.tenant-apply-1.result == 'success' || needs.tenant-apply-1.result == 'skipped') }}
+    name: tenant / ${{ matrix.request.domain }} / PLAN
+    needs: [preflight, tenant-plan-1, tenant-apply-1]
+    if: ${{ !cancelled() && needs.preflight.outputs.blocked_reason == '' && needs.preflight.outputs.tenant_dependent != '[]' && (needs.preflight.outputs.tenant_foundation == '[]' || (needs.tenant-plan-1.result == 'success' && (needs.preflight.outputs.operation == 'plan' || needs.tenant-apply-1.result == 'success'))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -249,7 +266,7 @@ jobs:
       state_writer_queue: single
 
   tenant-apply-2:
-    name: Tenant / Dependent / Approval and APPLY
+    name: tenant / ${{ matrix.request.domain }} / APPLY
     needs: [preflight, tenant-plan-2]
     if: ${{ !cancelled() && needs.preflight.outputs.operation == 'apply' && needs.tenant-plan-2.result == 'success' }}
     strategy:
@@ -270,7 +287,7 @@ jobs:
       state_writer_queue: single
 
   azure-plan-1:
-    name: Azure Infrastructure / Foundation / PLAN
+    name: ${{ matrix.request.env }} / ${{ matrix.request.domain }} / PLAN
     needs: preflight
     if: needs.preflight.outputs.blocked_reason == '' && needs.preflight.outputs.azure_foundation != '[]'
     strategy:
@@ -293,7 +310,7 @@ jobs:
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   azure-apply-1:
-    name: Azure Infrastructure / Foundation / Approval and APPLY
+    name: ${{ matrix.request.env }} / ${{ matrix.request.domain }} / APPLY
     needs: [preflight, azure-plan-1]
     if: ${{ !cancelled() && needs.preflight.outputs.operation == 'apply' && needs.azure-plan-1.result == 'success' }}
     strategy:
@@ -316,13 +333,18 @@ jobs:
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   azure-plan-2:
-    name: Azure Infrastructure / Dependent / PLAN
-    needs: [preflight, tenant-apply-2, azure-apply-1]
+    name: ${{ matrix.request.env }} / ${{ matrix.request.domain }} / PLAN
+    needs: [preflight, tenant-plan-1, tenant-apply-1, tenant-plan-2, tenant-apply-2, azure-plan-1, azure-apply-1]
     if: >-
       ${{ !cancelled() &&
+          needs.preflight.outputs.blocked_reason == '' &&
           needs.preflight.outputs.azure_dependent != '[]' &&
-          (needs.azure-apply-1.result == 'success' || needs.azure-apply-1.result == 'skipped') &&
-          (needs.tenant-apply-2.result == 'success' || needs.tenant-apply-2.result == 'skipped') }}
+          (needs.preflight.outputs.azure_foundation == '[]' ||
+            (needs.azure-plan-1.result == 'success' && (needs.preflight.outputs.operation == 'plan' || needs.azure-apply-1.result == 'success'))) &&
+          (needs.preflight.outputs.tenant_foundation == '[]' ||
+            (needs.tenant-plan-1.result == 'success' && (needs.preflight.outputs.operation == 'plan' || needs.tenant-apply-1.result == 'success'))) &&
+          (needs.preflight.outputs.tenant_dependent == '[]' ||
+            (needs.tenant-plan-2.result == 'success' && (needs.preflight.outputs.operation == 'plan' || needs.tenant-apply-2.result == 'success'))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -343,7 +365,7 @@ jobs:
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   azure-apply-2:
-    name: Azure Infrastructure / Dependent / Approval and APPLY
+    name: ${{ matrix.request.env }} / ${{ matrix.request.domain }} / APPLY
     needs: [preflight, azure-plan-2]
     if: ${{ !cancelled() && needs.preflight.outputs.operation == 'apply' && needs.azure-plan-2.result == 'success' }}
     strategy:
@@ -366,7 +388,7 @@ jobs:
       state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   summary:
-    name: Deployment / Summary
+    name: Summary
     needs:
       - preflight
       - preparation
@@ -391,6 +413,9 @@ jobs:
           OPERATION: ${{ needs.preflight.outputs.operation }}
           SCOPE: ${{ needs.preflight.outputs.scope }}
           DOMAINS: ${{ needs.preflight.outputs.selected_domains }}
+          PROFILE: ${{ needs.preflight.outputs.profile }}
+          REGION: ${{ inputs.region || 'all' }}
+          COMPONENT: ${{ inputs.component || 'all' }}
           BLOCKED_REASON: ${{ needs.preflight.outputs.blocked_reason }}
           NEEDS: ${{ toJSON(needs) }}
         run: |
@@ -398,8 +423,24 @@ jobs:
           failed=$(jq '[.[] | select(.result == "failure" or .result == "cancelled")] | length' <<<"$NEEDS")
           overall="success"
           [[ "$failed" -eq 0 ]] || overall="failed"
-          if [[ "$OPERATION" == initialize-state ]] &&
-             [[ "$(jq -r '.preparation.result // "skipped"' <<<"$NEEDS")" != success ]]; then
+          if [[ "$OPERATION" == initialize-state || "$OPERATION" == provision-resource-groups ]]; then
+            [[ "$(jq -r '.preparation.result // "skipped"' <<<"$NEEDS")" == success ]] || overall="failed"
+          elif [[ "$OPERATION" == plan || "$OPERATION" == apply ]]; then
+            for phase in tenant-foundation tenant-dependent azure-foundation azure-dependent; do
+              case "$phase" in
+                tenant-foundation) output=tenant_foundation; job=tenant; tier=1 ;;
+                tenant-dependent) output=tenant_dependent; job=tenant; tier=2 ;;
+                azure-foundation) output=azure_foundation; job=azure; tier=1 ;;
+                azure-dependent) output=azure_dependent; job=azure; tier=2 ;;
+              esac
+              if jq -e --arg output "$output" '.preflight.outputs[$output] | fromjson | length > 0' <<<"$NEEDS" >/dev/null; then
+                [[ "$(jq -r --arg job "$job-plan-$tier" '.[$job].result' <<<"$NEEDS")" == success ]] || overall="failed"
+                if [[ "$OPERATION" == apply ]]; then
+                  [[ "$(jq -r --arg job "$job-apply-$tier" '.[$job].result' <<<"$NEEDS")" == success ]] || overall="failed"
+                fi
+              fi
+            done
+          else
             overall="failed"
           fi
           [[ -z "$BLOCKED_REASON" ]] || overall="blocked"
@@ -412,45 +453,16 @@ jobs:
             echo "| Event | \`${GITHUB_EVENT_NAME}\` |"
             echo "| Scope | \`${SCOPE:-unavailable}\` |"
             echo "| Action | \`${OPERATION:-unavailable}\` |"
-            echo "| Region / Component | \`${{ inputs.region || 'all' }} / ${{ inputs.component || 'all' }}\` |"
+            echo "| Region / Component | \`${REGION} / ${COMPONENT}\` |"
+            echo "| Selection profile | \`${PROFILE:-configured}\` |"
             echo "| Overall | **${overall}** |"
-            echo
-            echo "### Domains"
-            echo
-            echo "| Domain | Selected | PLAN | APPLY | Notes |"
-            echo "|---|---:|---:|---:|---|"
-          } >>"$GITHUB_STEP_SUMMARY"
-          domain_status() {
-            local domain="$1" operation="$2" result
-            case "$domain" in
-              identity) stage="tenant-${operation}-1" ;;
-              security|endpoint) stage="tenant-${operation}-2" ;;
-              network|platform) stage="azure-${operation}-1" ;;
-              services|avd|w365) stage="azure-${operation}-2" ;;
-            esac
-            jq -e --arg domain "$domain" 'index($domain) != null' <<<"${DOMAINS:-[]}" >/dev/null || {
-              echo "not selected"
-              return
-            }
-            jq -r --arg stage "$stage" '.[$stage].result // "skipped"' <<<"$NEEDS"
-          }
-          for domain in identity security endpoint network platform services avd w365; do
-            selected="No"; jq -e --arg domain "$domain" 'index($domain) != null' <<<"${DOMAINS:-[]}" >/dev/null && selected="Yes"
-            plan=$(domain_status "$domain" plan)
-            apply=$(domain_status "$domain" apply)
-            note="No issue"
-            [[ "$selected" == Yes ]] || note="Not selected by change or dispatch filters."
-            [[ "$selected" == No || "$OPERATION" == apply ]] || note="APPLY not requested."
-            [[ -z "$BLOCKED_REASON" ]] || note="$BLOCKED_REASON"
-            printf '| %s | %s | %s | %s | %s |\n' "$domain" "$selected" "$plan" "$apply" "$note" >>"$GITHUB_STEP_SUMMARY"
-          done
-          {
+            echo "| Selected domains | $(jq -r 'join(", ")' <<<"${DOMAINS:-[]}") |"
             echo
             echo "### Authorization and resources"
             echo
             echo "| Check | Result |"
             echo "|---|---|"
-            echo "| Protected-main gate | $([[ -z "$BLOCKED_REASON" ]] && echo Passed || echo Blocked) |"
+            echo "| Ref eligibility | $([[ -z "$BLOCKED_REASON" && "$overall" != failed ]] && echo Eligible || echo "Not verified") |"
             if [[ "$OPERATION" == apply ]]; then
               echo "| APPLY authorization | Managed and verified by protected Environment approval gates in each selected APPLY job |"
             else
@@ -464,11 +476,11 @@ jobs:
             echo "|---|---|---:|"
           } >>"$GITHUB_STEP_SUMMARY"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --paginate |
-            jq -r --arg summary "Deployment / Summary" '
+            jq -r --arg summary "Summary" '
               .jobs[]
               | select(.name != $summary)
               | (.started_at | fromdateiso8601) as $start
               | ((.completed_at // .started_at) | fromdateiso8601) as $end
               | "| \(.name) | \(.conclusion // .status) | \(($end - $start))s |"
             ' >>"$GITHUB_STEP_SUMMARY"
-          [[ "$OPERATION" != initialize-state || "$overall" == success ]]
+          [[ "$overall" == success ]]

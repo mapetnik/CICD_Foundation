@@ -2,7 +2,7 @@
 import re
 
 
-ADDRESS = re.compile(r'^azurerm_resource_group\.(network|avd|storage)\["[a-z0-9]+"\]$|^azurerm_resource_group\.(platform|gallery|github_runners)\[0\]$')
+ADDRESS = re.compile(r'^azurerm_resource_group\.(network|avd|storage)\["[a-z0-9]+"\]$|^azurerm_resource_group\.(platform|gallery)\[0\]$|^azurerm_resource_group\.github_runners\["[a-z0-9-]+/[a-z0-9-]+"\]$')
 
 
 def validate(plan, expected):

@@ -15,7 +15,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from environment_config import load_config
-from scope_values import SCOPES, inventory, load_scope, load_values, security_gate
+from scope_values import inventory, load_scope, load_values, security_gate
+from deployment_contract import environment_registry
+
+SCOPES = tuple(environment_registry()["bindings"])
 
 
 class ScopeValuesTest(unittest.TestCase):

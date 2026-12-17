@@ -28,7 +28,7 @@ variable "config_path" {
 }
 
 locals {
-  environment_dir = "${path.module}/../../scopes/${var.environment}"
+  environment_dir = "${path.module}/../../scopes/${yamldecode(file("${path.module}/../../scopes/registry.yml")).scopes[var.environment].configuration_scope}"
   fragments = concat([
     for name in sort(concat(
       ["env.yaml"],

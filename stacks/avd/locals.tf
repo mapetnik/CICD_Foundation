@@ -10,7 +10,7 @@ locals {
     for code in local.active_region_codes : can(regex("^[a-z][a-z0-9]{1,5}$", code))
   ])
 
-  environment_dir = "${path.module}/../../scopes/${var.environment}"
+  environment_dir = "${path.module}/../../scopes/${yamldecode(file("${path.module}/../../scopes/registry.yml")).scopes[var.environment].configuration_scope}"
   fragments = concat([
     for name in sort(concat(["env.yaml"], tolist(fileset(local.environment_dir, "services/shared-images/**/*.yaml")), tolist(fileset(local.environment_dir, "avd/**/*.yaml")))) :
     yamldecode(file("${local.environment_dir}/${name}")) if var.resolved_scope_json == null && var.config_path == null

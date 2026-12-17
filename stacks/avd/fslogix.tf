@@ -19,7 +19,7 @@ data "terraform_remote_state" "network" {
     resource_group_name  = local.network_backend.resource_group_name
     storage_account_name = local.network_backend.storage_account_name
     container_name       = local.network_backend.container_name
-    key                  = "${yamldecode(file("${path.module}/../../scopes/registry.yml")).scopes[var.environment].state_prefix}/network.tfstate"
+    key                  = yamldecode(file("${path.module}/../../scopes/registry.yml")).bindings[var.environment].network
     use_oidc             = true
     use_azuread_auth     = true
   }

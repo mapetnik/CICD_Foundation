@@ -14,7 +14,6 @@ from environment_config import DuplicateYamlKey, EnvironmentLoader, merge, merge
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCOPES = ("tenant", "test", "prod")
 TOKEN = re.compile(r"__[A-Z0-9_]+__")
 SHARED = {
     "__TENANT_ID__", "__COMPANY_CODE__", "__COUNTRY_CODE__",
@@ -218,13 +217,7 @@ def _load_scope_files(paths, sources):
     document = {}
     for path in paths:
         with path.open(encoding="ascii") as stream:
-            if len(path.parts) >= 4 and path.name == "runner.yaml" and path.parts[-4] == "runners":
-                original = yaml.load(stream, Loader=EnvironmentLoader)
-                runner = original["platform_ops"]["github_vmss_runners"]
-                fragment = {"platform_ops": {"github_vmss_runners": {f"{path.parts[-3]}/{path.parts[-2]}": runner}}}
-                merge(document, fragment, path)
-            else:
-                fragment = merge_document(document, stream, path)
+            fragment = merge_document(document, stream, path, runner_instances=True)
         record_sources(fragment, path, sources)
     return document
 
@@ -305,7 +298,7 @@ def load_scope_domains(root, scope, values_file=None, require_values=False, *, t
     """Resolve each bound domain separately, then assemble an inspection view."""
     from deployment_contract import deployment_order, environment_registry
 
-    registry = environment_registry()
+    registry = environment_registry(root / "scopes" / "registry.yml")
     bound = registry["bindings"].get(scope)
     if not isinstance(bound, dict):
         raise ValueError("Unknown scope bindings")

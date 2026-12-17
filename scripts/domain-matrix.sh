@@ -8,8 +8,8 @@ for tool in git jq; do
   command -v "$tool" >/dev/null || { echo "ERROR: $tool is required." >&2; exit 1; }
 done
 command -v "$python_bin" >/dev/null || { echo "ERROR: $python_bin is required." >&2; exit 1; }
-registered=$("$python_bin" scripts/deployment_contract.py scopes)
 registry=$("$python_bin" scripts/deployment_contract.py registry)
+registered=$(jq -c '.scopes | to_entries | map(select(.value.enabled) | .key)' <<<"$registry")
 mapfile -t scopes < <(jq -er '.[]' <<<"$registered")
 for index in "${!scopes[@]}"; do scopes[$index]="${scopes[$index]%$'\r'}"; done
 [[ ${#scopes[@]} -gt 0 ]] || { echo 'ERROR: no enabled scopes.' >&2; exit 1; }
@@ -20,13 +20,13 @@ select_domain() {
 }
 head_config() {
   local configuration_scope
-  configuration_scope=$("$python_bin" scripts/deployment_contract.py environment "$1" | jq -r '.configuration_scope')
+  configuration_scope=$(jq -er --arg scope "$1" '.scopes[$scope].configuration_scope' <<<"$registry")
   "$python_bin" scripts/environment_config.py --git-ref HEAD \
     "scopes/global.yaml" "scopes/$configuration_scope/env.yaml" "scopes/$configuration_scope"
 }
 select_runner_network() {
-  local env="$1" config
-  config=$(head_config "$env")
+  local env="$1" config="${2:-}"
+  [[ -n "$config" ]] || config=$(head_config "$env")
   if jq -e '
     any((.platform_ops.github_vmss_runners // {})[]; .enabled? == true) or
     (.platform_ops.enabled? == true and .platform_ops.ai.enabled? == true and .platform_ops.ai.private_endpoint_subnet_ref? != null) or
@@ -36,20 +36,17 @@ select_runner_network() {
   fi
 }
 select_all() {
-  local env
+  local env domain
   for env in "${scopes[@]}"; do
-    select_domain "$env" network
-    select_domain "$env" avd
-    select_domain "$env" w365
-    select_domain "$env" platform
-    select_domain "$env" services
+    while IFS= read -r domain; do select_domain "$env" "$domain"; done \
+      < <(jq -r --arg env "$env" '.bindings[$env] | keys[]' <<<"$registry")
   done
 }
 
 select_enabled() {
   local env="$1" entry config
   config=$(head_config "$env")
-  select_runner_network "$env"
+  select_runner_network "$env" "$config"
   for entry in network:network avd:avd w365:w365 platform_ops:platform; do
     if jq -e --arg key "${entry%%:*}" '
       .[$key] |
@@ -99,8 +96,13 @@ base_fragment_domain_enabled() {
 
 case "${1:-}" in
   --enabled)
-    [[ $# -eq 1 ]] || exit 1
-    for env in "${scopes[@]}"; do select_enabled "$env"; done
+    [[ $# -eq 1 || ( $# -eq 3 && "$2" == --environment ) ]] || exit 1
+    requested_env="${3:-all}"
+    [[ "$requested_env" == all ]] || jq -e --arg env "$requested_env" 'index($env) != null' <<<"$registered" >/dev/null
+    for env in "${scopes[@]}"; do
+      [[ "$requested_env" == all || "$requested_env" == "$env" ]] || continue
+      select_enabled "$env"
+    done
     ;;
   --domain)
     [[ $# -eq 4 && "$3" == --environment ]] || { echo "Usage: $0 --domain <network|platform|services|avd|w365|all> --environment <registered-environment|all>" >&2; exit 1; }
@@ -110,9 +112,9 @@ case "${1:-}" in
     fi
     for env in "${scopes[@]}"; do
       [[ "$4" == all || "$4" == "$env" ]] || continue
-      for domain in network platform services avd w365; do
+      while IFS= read -r domain; do
         [[ "$2" == all || "$2" == "$domain" ]] && select_domain "$env" "$domain"
-      done
+      done < <(jq -r --arg env "$env" '.bindings[$env] | keys[]' <<<"$registry")
     done
     ;;
   --base)
@@ -222,19 +224,18 @@ fi
 
 entries=()
 for env in "${scopes[@]}"; do
-  for domain in network platform services avd w365; do
+  scope_config=$(jq -ce --arg env "$env" '.scopes[$env]' <<<"$registry")
+  plan_environment=$(jq -er '.github_plan_environment' <<<"$scope_config")
+  apply_environment=$(jq -er '.github_apply_environment' <<<"$scope_config")
+  queue=$(jq -er '.state_writer_queue' <<<"$scope_config")
+  while IFS= read -r domain; do
     if [[ "${selected[$env/$domain]:-}" == true ]]; then
-      case "$domain" in
-        network|platform|services|avd|w365) stack=$("$python_bin" scripts/deployment_contract.py stack-for-domain "$domain") ;;
-      esac
-      plan_environment=$("$python_bin" scripts/deployment_contract.py workflow-environment "$env" plan)
-      apply_environment=$("$python_bin" scripts/deployment_contract.py workflow-environment "$env" apply)
-      queue=$("$python_bin" scripts/deployment_contract.py environment "$env" | jq -er '.state_writer_queue')
+      stack=$domain
       entries+=("$(jq -cn --arg env "$env" --arg domain "$domain" --arg stack "$stack" --arg github_plan_environment "$plan_environment" --arg github_apply_environment "$apply_environment" --arg queue "$queue" '
         {env:$env,domain:$domain,path:("stacks/"+$stack),stack:$stack,stack_name:$stack,github_plan_environment:$github_plan_environment,github_apply_environment:$github_apply_environment,state_writer_queue:$queue}
       ')")
     fi
-  done
+  done < <(jq -r --arg env "$env" '.bindings[$env] | keys[]' <<<"$registry")
 done
 tiers=$("$python_bin" scripts/deployment_contract.py deployment-tiers)
 if [[ ${#entries[@]} -eq 0 ]]; then
