@@ -51,6 +51,23 @@ remaining files in lexical relative-path order.
 `services/shared-images` when present. This is a resolver rule, not a general
 cross-domain import mechanism.
 
+## V6 implementation boundaries
+
+The registry selects deployment targets and dependency waves. Profiles select
+eligible domains, not license entitlements or resource activation. YAML owns
+configuration and defaults; Python resolves and validates the ordered fragments
+and injects the resolved JSON into Terraform through the existing runtime.
+Terraform owns resource graphs, module interfaces, provider configuration and
+State addresses. Shell handles CLI integration; GitHub Actions owns orchestration
+and authorization. No additional configuration layer is required.
+
+Direct Terraform fixture and fallback YAML loading remains supported. Its
+behavior must be compared with the resolved JSON path before removing it.
+Do not change module ownership, resource addresses or State bindings merely
+to reduce line count. Keep global, scope and runner instance defaults in their
+existing precedence order. New instances of supported types use configuration
+only; new resource types require an explicit module implementation.
+
 ## Dynamic scopes, regions, instances, and dependencies
 
 The resolver discovers fragments recursively. A resource is identified by its

@@ -3,4 +3,3 @@ variable "resolved_scope_json" {
   type        = string
   default     = null
 }
-

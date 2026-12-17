@@ -43,16 +43,6 @@ STATE_KEYS = {
     "avd": "avd.tfstate",
     "w365": "w365.tfstate",
 }
-DOMAIN_STACKS = {
-    "identity": "identity",
-    "security": "security",
-    "endpoint": "endpoint",
-    "network": "network",
-    "platform": "platform",
-    "services": "services",
-    "avd": "avd",
-    "w365": "w365",
-}
 
 # These declarations are shipped independently or are required before the
 # repository configuration can be loaded. Keep their syntax static, but
@@ -300,10 +290,9 @@ def rg_provisioner_environment(scope):
 
 
 def stack_for_domain(domain):
-    try:
-        return DOMAIN_STACKS[domain]
-    except KeyError:
-        raise ValueError("Unknown workload domain") from None
+    if domain not in STACKS:
+        raise ValueError("Unknown workload domain")
+    return domain
 
 
 def runner_config_paths(scope, *, root=None):
@@ -351,10 +340,7 @@ def storage_scope(scope):
 
 
 def check_terraform(executable):
-    import yaml
-
-    with (Path(__file__).resolve().parents[1] / "scopes/global.yaml").open(encoding="utf-8") as stream:
-        version = yaml.safe_load(stream)["tenant"]["technical"]["terraform_cli"]
+    version = load_config(Path(__file__).resolve().parents[1] / "scopes/global.yaml")["tenant"]["technical"]["terraform_cli"]
     if version != TERRAFORM_VERSION:
         raise ValueError("Terraform CLI version requires saved-plan compatibility review")
     details = json.loads(subprocess.check_output([executable, "version", "-json"]))
@@ -366,10 +352,7 @@ def check_terraform(executable):
 def check_versions(root):
     """Check static declarations that Terraform and CI cannot read from YAML."""
     import hcl2
-    import yaml
-
-    with (root / "scopes/global.yaml").open(encoding="utf-8") as stream:
-        technical = yaml.safe_load(stream)["tenant"]["technical"]
+    technical = load_config(root / "scopes/global.yaml")["tenant"]["technical"]
     if technical["terraform_cli"] != TERRAFORM_VERSION:
         raise ValueError("Terraform CLI version differs from scopes/global.yaml")
     static_versions(root, technical)
@@ -419,10 +402,7 @@ def check_versions(root):
 
 def sync_versions(root):
     """Update literal declarations while leaving provider lockfiles intact."""
-    import yaml
-
-    with (root / "scopes/global.yaml").open(encoding="utf-8") as stream:
-        technical = yaml.safe_load(stream)["tenant"]["technical"]
+    technical = load_config(root / "scopes/global.yaml")["tenant"]["technical"]
     # Saved-plan decoding is tied to this version and must be reviewed before
     # synchronizing a different CLI version into deployment workflows.
     if technical["terraform_cli"] != TERRAFORM_VERSION:
@@ -491,7 +471,7 @@ def main():
     operator = commands.add_parser("operator-role-name")
     operator.add_argument("scope")
     domain_stack = commands.add_parser("stack-for-domain")
-    domain_stack.add_argument("domain", choices=DOMAIN_STACKS)
+    domain_stack.add_argument("domain", choices=STACKS)
     backend_scope = commands.add_parser("storage-scope")
     backend_scope.add_argument("scope")
     runner_config = commands.add_parser("runner-config")

@@ -96,11 +96,6 @@ def resolve(root: Path, changed: set[str] | None, scopes: list[str]) -> dict:
         if environment != "tenant":
             # Subscription domains use the workload selector below.
             continue
-        stack_sources = {
-            "identity": ("scopes", "tenant", "identity"),
-            "security": ("scopes", "tenant", "security"),
-            "endpoint": ("scopes", "tenant", "endpoint"),
-        }
         if not isinstance(config.get("stacks"), dict):
             raise ValueError(f"{config_path}: expected a stacks mapping")
         enabled: dict[str, set[str]] = {}
@@ -128,7 +123,7 @@ def resolve(root: Path, changed: set[str] | None, scopes: list[str]) -> dict:
         for stack, validators in sorted(enabled.items()):
             if len(validators) > 1:
                 raise ValueError(f"{config_path}: conflicting validation scripts for {stack}")
-            fragment_changed = any(path.parts[:3] == stack_sources.get(stack) for path in files)
+            fragment_changed = any(path.parts[:3] == ("scopes", configuration_scope, stack) for path in files)
             if fragment_changed:
                 validate.add(stack)
             if changed is None or config_changed or fragment_changed or stack in affected:
@@ -146,7 +141,8 @@ def resolve(root: Path, changed: set[str] | None, scopes: list[str]) -> dict:
             [
                 path.relative_to(root).as_posix()
                 for path in sorted(module_root.glob("*/*"))
-                if path.is_dir() and any(path.glob("*.tf"))
+                if path.is_dir() and any(file.is_file() and file.name.endswith((".tf", ".tf.json"))
+                                         for file in path.iterdir())
             ]
             if changed is None else [
                 f"modules/{name.as_posix()}" for name in sorted(changed_modules)

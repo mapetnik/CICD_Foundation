@@ -7,7 +7,7 @@ RUNNER_SCOPE="${RUNNER_SCOPE:-}"
 : "${RUNNER_INSTANCE:?Select a runner instance as region/instance}"
 binding=$(python scripts/deployment_contract.py binding "$RUNNER_SCOPE" services)
 state_key=$(jq -er '.key' <<<"$binding")
-config=$(python scripts/deployment_contract.py runner-config "$RUNNER_SCOPE" ${RUNNER_INSTANCE:+"$RUNNER_INSTANCE"})
+config=$(python scripts/deployment_contract.py runner-config "$RUNNER_SCOPE" "$RUNNER_INSTANCE")
 yq -e '.platform_ops.github_vmss_runners.enabled == false' "$config" >/dev/null
 tmp=$(mktemp -d)
 trap 'rm -f -- "$tmp/runner.plan"; rmdir -- "$tmp"' EXIT

@@ -10,7 +10,7 @@ import subprocess
 
 import yaml
 
-from environment_config import DuplicateYamlKey, EnvironmentLoader, merge, merge_document, record_sources
+from environment_config import DuplicateYamlKey, EnvironmentLoader, load_fragments
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -213,15 +213,6 @@ def _domain_files(scope_path, domain, permitted=()):
                               key=lambda path: path.relative_to(directory).as_posix())]
 
 
-def _load_scope_files(paths, sources):
-    document = {}
-    for path in paths:
-        with path.open(encoding="ascii") as stream:
-            fragment = merge_document(document, stream, path, runner_instances=True)
-        record_sources(fragment, path, sources)
-    return document
-
-
 def load_scope(root, scope, values_file=None, require_values=False, *, domain=None, paths=(), test_preparation=False, bootstrap_context=False):
     from deployment_contract import environment_registry
     registry = environment_registry(root / "scopes" / "registry.yml")
@@ -241,7 +232,7 @@ def load_scope(root, scope, values_file=None, require_values=False, *, domain=No
     if bootstrap_context:
         if domain or paths:
             raise ValueError("Bootstrap context cannot include a domain or explicit paths")
-        document = _load_scope_files((root / "scopes" / "global.yaml", scope_path / "env.yaml"), sources)
+        document = load_fragments((root / "scopes" / "global.yaml", scope_path / "env.yaml"), sources=sources, runner_instances=True)
     elif domain not in STACKS:
         raise ValueError("A registered target domain is required")
     elif scope == "tenant" and domain not in STACKS[:3]:
@@ -258,7 +249,7 @@ def load_scope(root, scope, values_file=None, require_values=False, *, domain=No
             if shared_images.is_dir():
                 shared_paths.extend(_domain_files(scope_path / "services", "shared-images"))
         configured_paths = (root / "scopes" / "global.yaml", scope_path / "env.yaml", *shared_paths, *_domain_files(scope_path, domain, permitted))
-        document = _load_scope_files(configured_paths, sources)
+        document = load_fragments(configured_paths, sources=sources, runner_instances=True)
     settings = document.get("global")
     if not isinstance(settings, dict) or settings.get("environment") != configuration_scope:
         raise ValueError(f"{scope} {scope_path}: global.environment must match the registered configuration scope")

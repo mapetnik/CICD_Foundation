@@ -1,5 +1,27 @@
 # CICD Foundation - Overall Optimization
 
+Author: Sebastian Staszek
+
+## V6 - Configuration and dependency selection consolidation (partial)
+
+- Reuse the ordered YAML fragment loader for scope resolution and source
+  tracking, preserving strict duplicate detection and runner instance handling.
+- Remove the redundant identity mapping between domains and stack names.
+- Use the existing strict YAML loader for toolchain version configuration.
+- Keep Terraform roots, module addresses, registry bindings, security profiles
+  and runner defaults unchanged. No live operations performed.
+- Derive tenant fragment routing from the selected stack and configuration scope.
+- Include JSON-only Terraform modules in full module discovery.
+- Simplify required runner instance argument forwarding without changing gates.
+- Normalize trailing blank lines in existing Terraform configuration inputs.
+- Reuse one Graph device management API version local across endpoint resources.
+- Document the configuration ownership and deployment boundaries in the existing
+  architecture guide. Preserve the direct Terraform fixture and fallback paths
+  until their parity with resolved JSON can be validated.
+- Full Terraform and dependency-graph validation remains pending because
+  Terraform and python-hcl2 are unavailable in the validation environment.
+  Structural Terraform module changes remain deferred until validation is available.
+
 ## V5 - Inherited deployment profiles and runner defaults
 
 - Resolve the manual selection preset once from the existing registry.

@@ -23,7 +23,7 @@ SCOPES = tuple(environment_registry()["bindings"])
 
 class ScopeValuesTest(unittest.TestCase):
     def test_runner_files_resolve_as_independent_instances(self):
-        from scope_values import _load_scope_files
+        from environment_config import load_fragments
         with TemporaryDirectory() as folder:
             base = Path(folder) / "runners"
             paths = [base / region / instance / "runner.yaml" for region, instance in
@@ -32,7 +32,7 @@ class ScopeValuesTest(unittest.TestCase):
                 path.parent.mkdir(parents=True)
                 path.write_text(yaml.safe_dump({"platform_ops": {"github_vmss_runners": {
                     "enabled": enabled, "max_instances": 3 if enabled else 7}}}), encoding="ascii")
-            config = _load_scope_files(paths, {})
+            config = load_fragments(paths, sources={}, runner_instances=True)
             runners = config["platform_ops"]["github_vmss_runners"]
             self.assertEqual(set(runners), {"we/runner-01", "ne/runner-02"})
             self.assertEqual(runners["we/runner-01"]["max_instances"], 3)

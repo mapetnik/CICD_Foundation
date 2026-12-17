@@ -1,5 +1,7 @@
 # CICD Foundation
 
+Author: Sebastian Staszek
+
 Configuration-driven Terraform foundation for Azure networking, platform
 operations, services, AVD, Windows 365, and tenant configuration.
 

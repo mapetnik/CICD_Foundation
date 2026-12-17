@@ -2,7 +2,8 @@
 locals {
   # Single Source of Truth - see
   # docs/architecture-guide.md
-  environment_dir = "${path.module}/../../scopes/${var.environment}"
+  graph_api_version = yamldecode(file("${path.module}/../../scopes/global.yaml")).tenant.technical.graph_api.device_management
+  environment_dir   = "${path.module}/../../scopes/${var.environment}"
   fragments = concat([
     for name in sort(concat(["env.yaml"], tolist(fileset(local.environment_dir, "endpoint/**/*.yaml")))) :
     yamldecode(file("${local.environment_dir}/${name}")) if var.resolved_scope_json == null && var.config_path == null
@@ -49,7 +50,7 @@ module "intune" {
   count  = local.is_enabled ? 1 : 0
   source = "../../modules/endpoint/intune-policies"
 
-  graph_api_version             = yamldecode(file("${path.module}/../../scopes/global.yaml")).tenant.technical.graph_api.device_management
+  graph_api_version             = local.graph_api_version
   feature_updates_deferral_days = local.config.stacks.endpoint.w365_update_ring_deferral_days
   enabled_templates             = local.config.stacks.endpoint.enabled_templates
   template_instances            = local.template_instances

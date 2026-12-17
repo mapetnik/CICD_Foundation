@@ -67,12 +67,17 @@ def load_config(*paths, sources=None):
     })
     if not files:
         raise ValueError(f"No YAML fragments in {', '.join(map(str, paths))}")
+    return load_fragments(files, sources=sources)
+
+
+def load_fragments(files, *, sources=None, runner_instances=False):
+    """Merge ordered local fragments, optionally recording their provenance."""
     config = {}
     for path in files:
         with path.open(encoding="ascii") as stream:
-            fragment = merge_document(config, stream, path)
-            if sources is not None:
-                record_sources(fragment, path, sources)
+            fragment = merge_document(config, stream, path, runner_instances=runner_instances)
+        if sources is not None:
+            record_sources(fragment, path, sources)
     return config
 
 
