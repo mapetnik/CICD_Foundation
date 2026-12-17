@@ -130,7 +130,7 @@ def main(scope):
 
 def check_runner(config, runner):
     global_config = config["global"]
-    defaults = global_config["runner_defaults"]
+    defaults = config["tenant"]["runner_defaults"] | global_config.get("runner_defaults", {})
     operations = defaults | runner
     network = config["network"]
     check_egress(network, runner, global_config["subscription_id"])

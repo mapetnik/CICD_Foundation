@@ -1,6 +1,6 @@
 locals {
   github_runners         = { for key, runner in local.settings.github_vmss_runners : key => runner if try(runner.enabled == true, false) }
-  runner_operations      = { for name, runner in local.github_runners : name => merge({ max_instances = 5, job_queue_timeout_minutes = 15, registration_timeout_minutes = 15, max_image_age_days = 30, log_retention_days = 30 }, try(local.config.global.runner_defaults, {}), { for key, value in runner : key => value if contains(["max_instances", "job_queue_timeout_minutes", "registration_timeout_minutes", "max_image_age_days", "log_retention_days"], key) }) }
+  runner_operations      = { for name, runner in local.github_runners : name => merge(local.tenant.runner_defaults, try(local.config.global.runner_defaults, {}), { for key, value in runner : key => value if contains(keys(local.tenant.runner_defaults), key) }) }
   github_runners_enabled = length(local.github_runners) > 0
   budget_contacts        = try(local.config.global.contacts.budget_alert_emails, [])
   runner_network_backend = try(local.config.global.state_backend, {})

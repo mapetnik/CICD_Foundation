@@ -62,6 +62,46 @@ The last command resolves the selected domain without exposing protected CI
 values. Supply authorized values only in a secure local environment when a
 full identifier check is required.
 
+## Deployment profiles and runner defaults
+
+Configure manual deployment selection in `scopes/registry.yml`. The
+workflow input `profile=auto` inherits `default_deployment_profile` unless
+the selected scope specifies `deployment_profile` (or
+`tenant_deployment_profile` for the tenant). Existing scopes inherit
+`configured`, which retains the previous selection behavior.
+
+| Profile | Domain selection |
+| --- | --- |
+| configured | All registered domains for the selected scope |
+| free | Network, Platform, Services |
+| standard | Free plus AVD and W365 |
+| enterprise | Standard plus tenant Identity, Security and Endpoint |
+
+The registry lists the allowed domains. The existing per-resource YAML
+`enabled` switches and explicit PLAN selection rules still determine what
+Terraform evaluates. Select a different preset explicitly for an individual
+manual dispatch. Inspect the selection without contacting Azure or GitHub:
+
+```bash
+python scripts/deployment_contract.py deployment-selection test auto
+python scripts/deployment_contract.py deployment-selection all standard
+```
+
+Profiles do not represent verified GitHub subscription entitlements, Azure
+licenses or a cost estimate. They do not automatically enable or disable
+resources, change a runner's mandatory private routing, change identity
+privileges or remove independent approval requirements. Push reconciliation,
+drift detection and State/resource-group preparation are not restricted by
+manual presets, so existing State roots remain visible after configuration
+changes. A profile change alone is not a resource retirement operation.
+
+Shared runner operational thresholds live in
+`scopes/global.yaml` under `tenant.runner_defaults`. Override only the
+necessary values in a scope's `global.runner_defaults`, or for an individual
+runner in its existing `runner.yaml`. Terraform, configuration validation
+and runner readiness use that precedence in the same order. Production
+capacity limits and existing security gates are independent of these defaults.
+
 ## Configuration-only resource changes
 
 Make normal changes by editing YAML under the owning scope and domain. Keep

@@ -70,7 +70,7 @@ for env in "${scopes[@]}"; do
     def valid_operations:
       (.max_instances | positive_integer(1; (if $profile == "production" then 15 else 5 end))) and
       (.job_queue_timeout_minutes | positive_integer(1; 1440)) and
-      ((.registration_timeout_minutes // 15) | positive_integer(1; 120)) and
+      (.registration_timeout_minutes | positive_integer(1; 120)) and
       (.max_image_age_days | positive_integer(1; 365)) and
       (.log_retention_days | positive_integer(30; 730));
     def valid_runner($defaults; $profiles):
@@ -118,9 +118,10 @@ for env in "${scopes[@]}"; do
         ($contacts | type == "array" and length > 0 and
           all(.[]; type == "string" and test("^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$")))
       end;
+    (.tenant.runner_defaults + (.global.runner_defaults // {})) as $defaults |
     .global.contacts.budget_alert_emails as $contacts |
     (.global | .environment == $env and
-      (.runner_defaults | valid_operations) and
+      ($defaults | valid_operations) and
       (.location | type == "string" and test("^([a-z][a-z0-9]*|__[A-Z][A-Z0-9_]*__)$")) and
       (.contacts.budget_alert_emails | type == "array" and length > 0 and all(.[]; type == "string" and length > 0)) and
       (.state_backend | type == "object" and
@@ -138,7 +139,7 @@ for env in "${scopes[@]}"; do
             (.key == "github-runner-ubuntu" and .value.enabled == false) or
             (.value.definition_id | type == "string" and test("^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft[.]Compute/galleries/[^/]+/images/[^/]+$"; "i"))))))) and
     (.platform_ops | .enabled | type == "boolean") and
-    (.global.runner_defaults as $defaults | .network.runner_egress_profiles as $profiles |
+    (.network.runner_egress_profiles as $profiles |
       .platform_ops.github_vmss_runners | object_or_empty | type == "object" and all(to_entries[];
         (.key | test("^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$")) and (.value | valid_runner($defaults; $profiles)))) and
     (. as $document | all((.platform_ops.github_vmss_runners // {})[];

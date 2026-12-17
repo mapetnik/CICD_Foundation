@@ -89,6 +89,39 @@ class DomainMatrixTest(unittest.TestCase):
             for tier, entries in result.items()
         }
 
+    def test_profile_inheritance_and_explicit_selection(self):
+        path = self.root / "scopes/registry.yml"
+        registry = yaml.safe_load(path.read_text(encoding="ascii"))
+        registry["default_deployment_profile"] = "standard"
+        registry["tenant_deployment_profile"] = "enterprise"
+        registry["scopes"]["test"]["deployment_profile"] = "free"
+        path.write_text(yaml.safe_dump(registry), encoding="ascii")
+        command = [sys.executable, str(self.root / "scripts/deployment_contract.py"), "deployment-selection"]
+        selected = json.loads(subprocess.check_output(command + ["all", "auto"], cwd=self.root, text=True))
+        self.assertEqual(selected["test"], {"profile": "free", "domains": ["network", "platform", "services"]})
+        self.assertEqual(set(selected["tenant"]["domains"]), {"identity", "security", "endpoint"})
+        self.assertEqual(selected["prod"]["profile"], "standard")
+        explicit = json.loads(subprocess.check_output(command + ["test", "enterprise", "avd"], cwd=self.root, text=True))
+        self.assertEqual(explicit["test"]["domains"], ["avd"])
+        rejected = subprocess.run(command + ["test", "auto", "avd"], cwd=self.root, capture_output=True)
+        self.assertNotEqual(rejected.returncode, 0)
+        registry["scopes"]["test"]["deployment_profile"] = "invalid"
+        path.write_text(yaml.safe_dump(registry), encoding="ascii")
+        rejected = subprocess.run(command + ["test", "auto"], cwd=self.root, capture_output=True)
+        self.assertNotEqual(rejected.returncode, 0)
+
+    def test_manual_profile_does_not_hide_changed_state_roots(self):
+        path = self.root / "scopes/registry.yml"
+        registry = yaml.safe_load(path.read_text(encoding="ascii"))
+        registry["scopes"]["prod"]["deployment_profile"] = "free"
+        path.write_text(yaml.safe_dump(registry), encoding="ascii")
+        self.commit("manual selection profile")
+        base = self.git("rev-parse", "HEAD")
+        self.config["avd"]["hostpools"]["westeurope"]["pool"]["enabled"] = False
+        self.write_config()
+        self.commit("disable AVD")
+        self.assertEqual(self.matrix("--base", base), {"tier1": [], "tier2": [("prod", "avd")]})
+
     def test_disabling_last_instance_still_selects_its_domain(self):
         self.config["avd"]["hostpools"]["westeurope"]["pool"]["enabled"] = False
         self.write_config()

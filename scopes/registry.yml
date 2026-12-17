@@ -3,7 +3,9 @@ tenant_backend: prod
 # Private execution is mandatory for desktop domains. Add other domains only
 # after an authorized private runner can reach their backend.
 private_runner_domains: [avd, w365]
-# Selection presets only. Resource enabled flags and security profiles remain authoritative.
+# Manual deployment presets. Resource enabled flags and security profiles remain authoritative.
+# Scopes may override this default using deployment_profile; auto uses that selection.
+default_deployment_profile: configured
 deployment_profiles:
   free: [network, platform, services]
   standard: [network, platform, services, avd, w365]

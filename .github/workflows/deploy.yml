@@ -24,10 +24,10 @@ on:
         required: true
         default: all
       profile:
-        description: Optional deployment selection preset (not a license tier)
+        description: Deployment preset; auto uses the scope registry (not a license tier)
         type: choice
-        default: configured
-        options: [configured, free, standard, enterprise]
+        default: auto
+        options: [auto, configured, free, standard, enterprise]
       action:
         description: Operation
         type: choice
@@ -92,20 +92,14 @@ jobs:
           requested_stack="$STACK"
           [[ -n "$selected_scope" ]] || selected_scope=all
           [[ -n "$requested_stack" ]] || requested_stack=all
-          registry=$(python scripts/deployment_contract.py registry)
-          profile="${PROFILE:-configured}"
-          allowed=$(jq -ce --arg profile "$profile" '
-            if $profile == "configured" then .domains
-            else .deployment_profiles[$profile] // error("Unknown deployment profile") end
-          ' <<<"$registry")
-          [[ "$requested_stack" == all ]] ||
-            jq -e --arg stack "$requested_stack" 'index($stack) != null' <<<"$allowed" >/dev/null
-          if [[ "$selected_scope" != tenant && "$selected_scope" != all ]]; then
-            python scripts/deployment_contract.py environment "$selected_scope" >/dev/null
+          profile="${PROFILE:-auto}"
+          # Profiles are a manual selection policy, not a resource or authorization switch.
+          # Push reconciliation and bootstrap preparation retain every registered binding.
+          if [[ "$EVENT" == push || "$operation" == initialize-state || "$operation" == provision-resource-groups ]]; then
+            profile=configured
           fi
-          if [[ "$selected_scope" != all && "$requested_stack" != all ]]; then
-            jq -e --arg scope "$selected_scope" --arg stack "$requested_stack"               '.bindings[$scope] | has($stack)' <<<"$registry" >/dev/null
-          fi
+          allowed=$(python scripts/deployment_contract.py deployment-selection "$selected_scope" "$profile" "$requested_stack")
+          profile_summary=$(jq -r 'to_entries | map(.key + "=" + .value.profile) | join(", ")' <<<"$allowed")
           blocked_reason=""
           if [[ "$GITHUB_REF" != refs/heads/main ]]; then
             blocked_reason="Execution requires main."
@@ -129,13 +123,10 @@ jobs:
               tenant=$(python scripts/resolve-matrices.py --base "$BASE" --scopes tenant | jq -c '.tenant')
               workload=$(python scripts/resolve-matrices.py --workload --base "$BASE")
             else
-              [[ "$selected_scope" == tenant || "$selected_scope" == all ]] ||
-                python scripts/deployment_contract.py environment "$selected_scope" >/dev/null
-              if [[ "$selected_scope" == tenant || "$selected_scope" == all ]]; then
+              if jq -e '(.tenant.domains // []) | length > 0' <<<"$allowed" >/dev/null; then
                 tenant=$(python scripts/resolve-matrices.py --scopes tenant | jq -c '.tenant')
               fi
-              if [[ "$selected_scope" != tenant ]] &&
-                { [[ "$requested_stack" == all ]] || jq -e --arg stack "$requested_stack" 'any(.bindings | to_entries[] | select(.key != "tenant"); .value | has($stack))' <<<"$registry" >/dev/null; }; then
+              if jq -e 'any(to_entries[]; .key != "tenant" and (.value.domains | length > 0))' <<<"$allowed" >/dev/null; then
                 if [[ "$requested_stack" == all ]]; then
                   workload=$(python scripts/resolve-matrices.py --workload --enabled --environment "$selected_scope")
                 else
@@ -149,12 +140,10 @@ jobs:
           tiers=$(python scripts/deployment_contract.py deployment-tiers)
           jq -e 'length == 2' <<<"$tiers" >/dev/null
           selection=$(jq -cn --argjson tenant "$tenant" --argjson workload "$workload" \
-            --argjson tiers "$tiers" --argjson allowed "$allowed" \
-            --arg requested "$requested_stack" --arg scope "$selected_scope" '
+            --argjson tiers "$tiers" --argjson allowed "$allowed" '
               def selected:
-                select($requested == "all" or .stack_name == $requested) |
-                select($scope == "all" or (.environment // .env) == $scope) |
-                select(.stack_name as $domain | $allowed | index($domain)) |
+                select((.environment // .env) as $env | .stack_name as $domain |
+                  ($allowed[$env].domains // []) | index($domain)) |
                 . + {domain: .stack_name};
               {tenant_foundation: [$tenant[] | selected |
                 select(.domain as $domain | $tiers[0] | index($domain))],
@@ -171,7 +160,7 @@ jobs:
             --argjson c "$azure_foundation" --argjson d "$azure_dependent" \
             '$a + $b + $c + $d | map(.domain) | unique')
           for pair in \
-            "operation=$operation" "scope=$selected_scope" "profile=$profile" \
+            "operation=$operation" "scope=$selected_scope" "profile=$profile_summary" \
             "tenant_foundation=$tenant_foundation" "tenant_dependent=$tenant_dependent" \
             "azure_foundation=$azure_foundation" "azure_dependent=$azure_dependent" \
             "selected_domains=$selected" "provision_environment=$provision_environment" \

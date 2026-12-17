@@ -144,7 +144,7 @@ def environment_registry(path=None):
     with path.open(encoding="ascii") as stream:
         registry = yaml.load(stream, Loader=EnvironmentLoader)
     required = {"schema_version", "tenant_backend", "domains", "dependencies", "bindings", "scopes", "permitted_empty_branches"}
-    optional = {"deployment_profiles", "private_runner_domains"}
+    optional = {"deployment_profiles", "private_runner_domains", "default_deployment_profile", "tenant_deployment_profile"}
     if (not isinstance(registry, dict) or not required <= set(registry) <= required | optional
             or type(registry["schema_version"]) is not int or registry["schema_version"] != 1):
         raise ValueError("Invalid environment registry")
@@ -156,7 +156,7 @@ def environment_registry(path=None):
     prefixes, identity_prefixes, github_owners = set(), set(), {}
     for name, config in scopes.items():
         if (not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", name) or name == "tenant"
-                or not isinstance(config, dict) or set(config) != fields or type(config["enabled"]) is not bool
+                or not isinstance(config, dict) or not fields <= set(config) <= fields | {"deployment_profile"} or type(config["enabled"]) is not bool
                 or type(config["allow_self_review"]) is not bool
                 or config["state_writer_queue"] not in {"single", "max"}
                 or config["security_profile"] not in {"production", "nonproduction"}
@@ -203,6 +203,12 @@ def environment_registry(path=None):
             raise ValueError("Invalid deployment profile domains")
         if any(set(registry["dependencies"][domain]) - set(domains) for domain in domains):
             raise ValueError("Deployment profile omits a registered prerequisite")
+    valid_profiles = {"configured", *profiles}
+    defaults = [registry.get("default_deployment_profile", "configured")]
+    defaults.append(registry.get("tenant_deployment_profile", defaults[0]))
+    defaults.extend(entry.get("deployment_profile", defaults[0]) for entry in scopes.values())
+    if not all(isinstance(name, str) and name in valid_profiles for name in defaults):
+        raise ValueError("Invalid default deployment profile")
     expected_bindings = {
         "tenant": {name: STATE_KEYS[name] for name in STACKS[:3]},
         **{
@@ -227,6 +233,34 @@ def environment_registry(path=None):
                     or len(paths) != len(set(paths))):
                 raise ValueError("Invalid permitted empty branch path")
     return registry
+
+
+def deployment_selection(registry, scope, profile="auto", stack="all"):
+    """Resolve manual selection only; never change enabled flags or security."""
+    bindings = registry["bindings"]
+    if scope != "all" and scope not in bindings:
+        raise ValueError("Unknown or disabled environment")
+    profiles = {"configured": registry["domains"], **registry.get("deployment_profiles", {})}
+    if profile != "auto" and profile not in profiles:
+        raise ValueError("Unknown deployment profile")
+    if stack != "all" and stack not in registry["domains"]:
+        raise ValueError("Unknown deployment domain")
+    default = registry.get("default_deployment_profile", "configured")
+    selection = {}
+    for name, domains in bindings.items():
+        if scope not in ("all", name):
+            continue
+        effective = profile
+        if effective == "auto":
+            effective = (registry.get("tenant_deployment_profile", default) if name == "tenant"
+                         else registry["scopes"][name].get("deployment_profile", default))
+        allowed = [domain for domain in domains
+                   if domain in profiles[effective] and stack in ("all", domain)]
+        if allowed:
+            selection[name] = {"profile": effective, "domains": allowed}
+    if not selection:
+        raise ValueError("No registered domain matches the selected scope and profile")
+    return selection
 
 
 def binding(scope, stack):
@@ -437,6 +471,10 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("registry")
     commands.add_parser("deployment-tiers")
+    selection = commands.add_parser("deployment-selection")
+    selection.add_argument("scope")
+    selection.add_argument("profile", nargs="?", default="auto")
+    selection.add_argument("stack", nargs="?", default="all")
     commands.add_parser("check-versions")
     commands.add_parser("sync-versions")
     lookup = commands.add_parser("binding")
@@ -477,6 +515,9 @@ def main():
             return 0
         if args.command == "deployment-tiers":
             print(json.dumps(deployment_tiers(environment_registry()["dependencies"])))
+            return 0
+        if args.command == "deployment-selection":
+            print(json.dumps(deployment_selection(environment_registry(), args.scope, args.profile, args.stack)))
             return 0
         if args.command == "scopes":
             print(json.dumps([name for name, config in environment_registry()["scopes"].items() if config["enabled"]]))

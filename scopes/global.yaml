@@ -72,6 +72,13 @@ tenant:
       azure-storage-blob: ">=12.25,<13" # Azure Blob dependency | Options: >=12.25,<13
       PyJWT[crypto]: ">=2.10,<3" # PyJWT crypto dependency | Options: >=2.10,<3
       requests: ">=2.32,<3" # Requests | Options: ">=2.32,<3"
+  # Shared runner operation defaults. Scope and runner instance settings may override them.
+  runner_defaults:
+    max_instances: 5 # Capacity ceiling | Options: nonproduction 1-5, production 1-15
+    registration_timeout_minutes: 15 # Never-registered VM cleanup in minutes | Options: 1-120
+    job_queue_timeout_minutes: 15 # Queue alert in minutes | Options: 1-1440
+    max_image_age_days: 30 # Maximum pinned image age in days | Options: 1-365
+    log_retention_days: 30 # Logs retention in days | Options: 30-730
   tenant_id: &tenant_id "__TENANT_ID__" # Directory identifier | Options: Microsoft Entra tenant UUID
   company_code: &company_code "__COMPANY_CODE__" # Organization prefix | Options: short lowercase alphanumeric code such as contoso
   global_tags:

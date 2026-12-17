@@ -1,5 +1,27 @@
 # CICD Foundation - Overall Optimization
 
+## V5 - Inherited deployment profiles and runner defaults
+
+- Resolve the manual selection preset once from the existing registry.
+  The new auto mode inherits the shared default or a scope-specific profile.
+  An explicit dispatch preset overrides that selection for one execution.
+  Workflow matrices use the resolved scope/domain map and report the effective
+  profiles. Existing scopes retain the configured selection by default.
+- Keep profile selection separate from resource enabled flags, GitHub plan
+  entitlements, authorization, security profiles and mandatory private runner
+  routing. Push reconciliation, drift and State/group preparation retain the
+  full binding inventory; no profile change implicitly retires resources.
+- Move common runner operation defaults from duplicate TEST and Terraform
+  declarations to shared tenant YAML. Terraform, configuration validation and
+  readiness merge shared, scope and instance settings in that order. Existing
+  PROD values and security-based capacity ceilings remain unchanged.
+- Validation: 26 focused matrix/runner/workflow tests passed, five local preflight
+  selection cases passed and TEST/PROD runner configuration predicates passed.
+  Python, Bash, YAML and diff checks passed. Terraform and python-hcl2 are
+  unavailable here; full version/HCL validation remains pending. No license
+  discovery, remote execution, State or Azure modification was performed.
+- Integration: overlay the V5 changed files onto V4 only.
+
 ## V4 - Private VMSS runner lifecycle and routing
 
 - Use the selected workload region and existing region-code mapping to route

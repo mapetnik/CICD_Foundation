@@ -290,6 +290,6 @@ class EnterpriseRolloutTest(unittest.TestCase):
             self.assertIn("matrix", dispatcher[name]["strategy"])
         discovery = next(step["run"] for step in dispatcher["preflight"]["steps"] if step.get("id") == "request")
         self.assertIn("deployment-tiers", discovery)
-        self.assertIn("deployment_profiles", discovery)
+        self.assertIn("deployment-selection", discovery)
         apply_text = (ROOT / ".github/workflows/terraform-apply.yml").read_text(encoding="utf-8")
         self.assertIn("steps.plan-artifact.outputs.id", apply_text)
