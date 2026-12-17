@@ -41,7 +41,8 @@ python() {
 }
 az() {
   case "$1 $2" in
-    'identity show') printf '{"id":"/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-images/providers/Microsoft.ManagedIdentity/userAssignedIdentities/fixture-test-golden-image-builder","location":"westeurope","principalId":"%s"}\n' "${MOCK_PRINCIPAL:-33333333-3333-3333-3333-333333333333}" ;;
+    'group exists') printf '%s\n' "${MOCK_GROUP_EXISTS:-true}" ;;
+    'identity list') if [[ "${MOCK_IDENTITY_MISSING:-false}" == true ]]; then printf '[]\n'; else printf '[{"id":"/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-images/providers/Microsoft.ManagedIdentity/userAssignedIdentities/fixture-test-golden-image-builder","location":"westeurope","principalId":"%s"}]\n' "${MOCK_PRINCIPAL:-33333333-3333-3333-3333-333333333333}"; fi ;;
     'role assignment')
       case "$3" in
         list) printf '%s\n' "${MOCK_ASSIGNMENTS:-[]}" ;;
@@ -72,6 +73,12 @@ az() {
             self.assertIn("@Resource[Microsoft.Authorization/roleAssignments:PrincipalId]", item["condition"])
             self.assertIn("33333333-3333-3333-3333-333333333333", item["condition"])
         env = dict(os.environ, MOCK_ASSIGNMENTS=json.dumps(assignments))
+        deferred = subprocess.run([bash], input=shell, cwd=ROOT,
+                                  env=dict(env, MOCK_IDENTITY_MISSING="true"), capture_output=True, text=True)
+        self.assertEqual(deferred.returncode, 0, deferred.stderr)
+        self.assertIn("delegation pending", deferred.stderr)
+        self.assertEqual(deferred.stdout, "")
+        self.assertNotIn("DELETE ", deferred.stderr)
         repeated = subprocess.run([bash], input=shell, cwd=ROOT, env=env, capture_output=True, text=True)
         self.assertEqual(repeated.returncode, 0, repeated.stderr)
         self.assertEqual(repeated.stdout, "")
@@ -123,6 +130,7 @@ PRINCIPAL_IDS[test/APPLY]="22222222-2222-2222-2222-222222222222"
 workload_config='{"compute_gallery":{"enabled":true,"name":"gallery","resource_group":"rg-images"},"image_definitions":{"golden":{"enabled":true,"image_builder":{"enabled":true}}}}'
 az() {
   case "$1 $2 $3" in
+    'group exists --subscription') printf 'true\n' ;;
     'role definition list') printf '[]\n' ;;
     'role definition create') jq -e '.Actions == ["Microsoft.ManagedIdentity/userAssignedIdentities/read","Microsoft.ManagedIdentity/userAssignedIdentities/write"]' >/dev/null; printf '44444444-4444-4444-4444-444444444444\n' ;;
     'role assignment list') printf '[]\n' ;;
@@ -142,7 +150,7 @@ az() {
         script = (ROOT / "bootstrap/00-bootstrap-all.sh").read_text(encoding="utf-8")
         identity = script.index('PRINCIPAL_IDS["$target/RG_PROVISIONER"]')
         start = script.index('for target in "${workload_targets[@]}"; do', identity)
-        end = script.index("# Existing environment protection setup", start)
+        end = script.index("# Configure State permissions", start)
         block = script[start:end]
         shell = r'''
 set -euo pipefail

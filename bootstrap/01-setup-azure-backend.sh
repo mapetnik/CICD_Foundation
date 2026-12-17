@@ -10,7 +10,7 @@
 # Usage:
 #   ./bootstrap/01-setup-azure-backend.sh -g <resource-group> -l <location> -s <storage-account-name> -c <container-name>
 #
-# Requires: az CLI logged in (az login) with resource provisioning rights and Storage Blob Data Contributor.
+# Requires: az CLI logged in (az login) with management-plane resource and container provisioning rights.
 
 set -euo pipefail
 
@@ -19,16 +19,18 @@ LOCATION=""
 STORAGE_ACCOUNT=""
 CONTAINER_NAME=""
 STORAGE_SKU="Standard_ZRS"
+SUBSCRIPTION_ID=""
 
-while getopts "g:l:s:c:k:h" opt; do
+while getopts "g:l:s:c:k:i:h" opt; do
   case "$opt" in
     g) RESOURCE_GROUP="$OPTARG" ;;
     l) LOCATION="$OPTARG" ;;
     s) STORAGE_ACCOUNT="$OPTARG" ;;
     c) CONTAINER_NAME="$OPTARG" ;;
     k) STORAGE_SKU="$OPTARG" ;;
+    i) SUBSCRIPTION_ID="$OPTARG" ;;
     h)
-      echo "Usage: $0 -g resource-group -l location -s storage-account-name -c container-name [-k storage-sku]"
+      echo "Usage: $0 -g resource-group -l location -s storage-account-name -c container-name [-k storage-sku] [-i subscription-id]"
       exit 0
       ;;
     *)
@@ -55,11 +57,16 @@ for value in "$RESOURCE_GROUP" "$LOCATION" "$STORAGE_ACCOUNT" "$CONTAINER_NAME";
   fi
 done
 
-available=$(az storage account check-name --name "$STORAGE_ACCOUNT" --query nameAvailable --output tsv --only-show-errors)
+# Pin all requests to one subscription, even if the CLI context changes.
+SUBSCRIPTION_ID="${SUBSCRIPTION_ID:-$(az account show --query id --output tsv --only-show-errors)}"
+[[ "$SUBSCRIPTION_ID" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] || {
+  echo "Invalid Azure subscription ID." >&2; exit 2;
+}
+available=$(az storage account check-name --subscription "$SUBSCRIPTION_ID" --name "$STORAGE_ACCOUNT" --query nameAvailable --output tsv --only-show-errors)
 case "${available,,}" in
   true) create_account=true ;;
   false)
-    marker=$(az storage account show --name "$STORAGE_ACCOUNT" --resource-group "$RESOURCE_GROUP" --query 'tags.cicd_foundation_backend' --output tsv --only-show-errors)
+    marker=$(az storage account show --subscription "$SUBSCRIPTION_ID" --name "$STORAGE_ACCOUNT" --resource-group "$RESOURCE_GROUP" --query 'tags.cicd_foundation_backend' --output tsv --only-show-errors)
     if [[ "$marker" != greenfield-v1 ]]; then
       echo "Storage account name is unavailable or is not a dedicated foundation backend." >&2
       exit 1
@@ -69,15 +76,15 @@ case "${available,,}" in
   *) echo "Storage account name availability could not be verified." >&2; exit 1 ;;
 esac
 
-group_exists=$(az group exists --name "${RESOURCE_GROUP}" --output tsv --only-show-errors)
+group_exists=$(az group exists --subscription "$SUBSCRIPTION_ID" --name "${RESOURCE_GROUP}" --output tsv --only-show-errors)
 case "${group_exists,,}" in
   true)
-    actual_location=$(az group show --name "${RESOURCE_GROUP}" --query location --output tsv --only-show-errors)
+    actual_location=$(az group show --subscription "$SUBSCRIPTION_ID" --name "${RESOURCE_GROUP}" --query location --output tsv --only-show-errors)
     [[ "${actual_location,,}" == "${LOCATION,,}" ]] || { echo "Existing backend resource group has an unexpected location." >&2; exit 1; }
     ;;
   false)
     echo "==> Creating resource group: ${RESOURCE_GROUP} (${LOCATION})"
-    az group create --name "${RESOURCE_GROUP}" --location "${LOCATION}" --only-show-errors --output none
+    az group create --subscription "$SUBSCRIPTION_ID" --name "${RESOURCE_GROUP}" --location "${LOCATION}" --only-show-errors --output none
     ;;
   *) echo "Backend resource group existence could not be verified." >&2; exit 1 ;;
 esac
@@ -85,6 +92,7 @@ esac
 if [[ "$create_account" == true ]]; then
   echo "==> Creating storage account: ${STORAGE_ACCOUNT}"
   az storage account create \
+  --subscription "$SUBSCRIPTION_ID" \
   --name "${STORAGE_ACCOUNT}" \
   --resource-group "${RESOURCE_GROUP}" \
   --location "${LOCATION}" \
@@ -99,8 +107,17 @@ if [[ "$create_account" == true ]]; then
   --output none
 fi
 
+secure_account=$(az storage account show --subscription "$SUBSCRIPTION_ID" \
+  --resource-group "$RESOURCE_GROUP" --name "$STORAGE_ACCOUNT" \
+  --query 'allowBlobPublicAccess == `false` && allowSharedKeyAccess == `false`' \
+  --output tsv --only-show-errors)
+[[ "${secure_account,,}" == true ]] || {
+  echo "Backend account must deny anonymous Blob access and shared keys." >&2; exit 1;
+}
+
 echo "==> Enabling blob versioning and soft delete"
 az storage account blob-service-properties update \
+  --subscription "$SUBSCRIPTION_ID" \
   --account-name "${STORAGE_ACCOUNT}" \
   --resource-group "${RESOURCE_GROUP}" \
   --enable-versioning true \
@@ -111,12 +128,24 @@ az storage account blob-service-properties update \
   --only-show-errors \
   --output none
 
-echo "==> Creating blob container: ${CONTAINER_NAME}"
-az storage container create \
-  --name "${CONTAINER_NAME}" \
-  --account-name "${STORAGE_ACCOUNT}" \
-  --auth-mode login \
-  --only-show-errors \
-  --output none
-
-echo "==> Backend provisioned. Generate Terraform backend arguments from the environment YAML with scripts/generate-backend-config.sh."
+# Container metadata is an ARM resource. Do not require Blob data access
+# or open the storage firewall to create the container.
+container_args=(--subscription "$SUBSCRIPTION_ID" --resource-group "$RESOURCE_GROUP"
+  --storage-account "$STORAGE_ACCOUNT" --name "$CONTAINER_NAME" --only-show-errors)
+container_count=$(az storage container-rm list --subscription "$SUBSCRIPTION_ID" \
+  --resource-group "$RESOURCE_GROUP" --storage-account "$STORAGE_ACCOUNT" \
+  --query "[?name=='${CONTAINER_NAME}'] | length(@)" --output tsv --only-show-errors)
+case "$container_count" in
+  0)
+    echo "==> Creating blob container: ${CONTAINER_NAME}"
+    az storage container-rm create "${container_args[@]}" --public-access off --fail-on-exist --output none
+    ;;
+  1) echo "==> Reusing existing blob container: ${CONTAINER_NAME}" ;;
+  *) echo "Container inventory is ambiguous." >&2; exit 1 ;;
+esac
+public_access=$(az storage container-rm show "${container_args[@]}" --query publicAccess --output tsv)
+case "${public_access,,}" in
+  none|off) ;;
+  *) echo "Backend container privacy could not be verified." >&2; exit 1 ;;
+esac
+echo "==> Backend management-plane setup complete. State data access must be verified separately."

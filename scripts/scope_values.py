@@ -222,7 +222,7 @@ def _load_scope_files(paths, sources):
     return document
 
 
-def load_scope(root, scope, values_file=None, require_values=False, *, domain=None, paths=(), test_preparation=False):
+def load_scope(root, scope, values_file=None, require_values=False, *, domain=None, paths=(), test_preparation=False, bootstrap_context=False):
     from deployment_contract import environment_registry
     registry = environment_registry(root / "scopes" / "registry.yml")
     environment = None
@@ -238,7 +238,11 @@ def load_scope(root, scope, values_file=None, require_values=False, *, domain=No
     if paths:
         raise ValueError("Explicit template paths are not permitted for scoped resolution")
     from deployment_contract import STACKS
-    if domain not in STACKS:
+    if bootstrap_context:
+        if domain or paths:
+            raise ValueError("Bootstrap context cannot include a domain or explicit paths")
+        document = _load_scope_files((root / "scopes" / "global.yaml", scope_path / "env.yaml"), sources)
+    elif domain not in STACKS:
         raise ValueError("A registered target domain is required")
     elif scope == "tenant" and domain not in STACKS[:3]:
         raise ValueError("Tenant scope requires a tenant target domain")

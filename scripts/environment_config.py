@@ -106,6 +106,7 @@ if __name__ == "__main__":
     parser.add_argument("--scope")
     parser.add_argument("--domain")
     parser.add_argument("--all-domains", action="store_true")
+    parser.add_argument("--bootstrap-context", action="store_true", help="Resolve only shared and environment backend settings.")
     parser.add_argument("--values-file", type=Path)
     parser.add_argument("--require-values", action="store_true")
     parser.add_argument("--test-preparation", action="store_true")
@@ -116,15 +117,16 @@ if __name__ == "__main__":
             if args.git_ref:
                 parser.error("--scope requires working-tree templates")
             if args.all_domains:
-                if args.domain or args.paths:
+                if args.domain or args.paths or args.bootstrap_context:
                     parser.error("--all-domains cannot be combined with a domain or template paths")
                 config = load_scope_domains(ROOT, args.scope, args.values_file, args.require_values,
                                            test_preparation=args.test_preparation)
             else:
                 config = load_scope(ROOT, args.scope, args.values_file, args.require_values,
-                                    domain=args.domain, paths=args.paths, test_preparation=args.test_preparation)
+                                    domain=args.domain, paths=args.paths, test_preparation=args.test_preparation,
+                                    bootstrap_context=args.bootstrap_context)
         else:
-            if args.values_file or args.require_values:
+            if args.values_file or args.require_values or args.bootstrap_context:
                 parser.error("--values-file and --require-values require --scope")
             if not args.paths:
                 parser.error("supply template paths or --scope")

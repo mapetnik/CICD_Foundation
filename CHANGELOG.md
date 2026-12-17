@@ -1,5 +1,31 @@
 # CICD Foundation - Overall Optimization
 
+## V3 - Bootstrap and initialization sequence
+
+- Resolve backend-only coordinates from registered scope and shared YAML,
+  without requiring resource-domain templates. The main bootstrap also uses
+  this context for tenant naming and repository settings.
+- Pin backend management requests to the resolved subscription. Create
+  missing containers through the native ARM storage resource provider
+  (`az storage container-rm`); skip existing containers, check privacy, and
+  reject accounts that permit anonymous Blob access or shared keys. Keep
+  network restrictions and existing State bindings unchanged.
+- Reuse the already validated repository identity and immutable OIDC subject
+  response. Remove an unreachable second subject-discovery branch and align
+  the RBAC administrator workflow name with the provisioning workflow.
+- Configure backend, workflow identities, State roles and workload group RBAC
+  before optional Image Builder work. Missing AIB groups or identities are
+  reported as pending; never reconcile or delete delegation based on an
+  incomplete identity inventory.
+- Keep the existing protected State initialization and runner write
+  interlocks. No new resource ownership, role grants, State migration,
+  private endpoint deployment or alternate runner is introduced.
+- Validation: 10 targeted mocked backend, authorization and AIB tests passed;
+  shell and Python syntax and Git diff checks passed. Azure/GitHub and
+  Terraform were not executed. Private backend reachability and a fully
+  authorized runner bootstrap remain external prerequisites. Full workload
+  configuration is still required by the authorization continuation.
+
 ## V2 - Configuration and deployment selection
 
 - Consolidate workload and tenant/CI selection in the existing Python resolver.

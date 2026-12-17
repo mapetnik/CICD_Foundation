@@ -9,9 +9,38 @@ BASH = os.environ.get("BASH", r"C:\Program Files\Git\bin\bash.exe" if os.name ==
 
 
 class BackendBootstrapSkuTests(unittest.TestCase):
-    def invoke(self, sku, account="stexampletest123", available="true", marker=""):
-        command = 'az() { if [[ "$1 $2 $3" == "storage account check-name" ]]; then printf "%s\\n" "$TEST_AVAILABLE"; elif [[ "$1 $2 $3" == "storage account show" ]]; then printf "%s\\n" "$TEST_MARKER"; elif [[ "$1 $2" == "group exists" ]]; then printf "true\\n"; elif [[ "$1 $2" == "group show" ]]; then printf "westeurope\\n"; else printf "AZ: %s\\n" "$*"; fi; }; export -f az; bash bootstrap/01-setup-azure-backend.sh -g rg-example -l westeurope -s "$TEST_ACCOUNT" -c tfstate -k "$TEST_SKU"'
-        return subprocess.run([BASH, "-c", command], cwd=ROOT, env=dict(os.environ, TEST_ACCOUNT=account, TEST_SKU=sku, TEST_AVAILABLE=available, TEST_MARKER=marker), capture_output=True, text=True, check=False)
+    def invoke(self, sku, account="stexampletest123", available="true", marker="", containers="0", privacy="None"):
+        command = r"""
+az() {
+  case "$1 $2 $3" in
+    "storage account check-name") printf '%s\n' "$TEST_AVAILABLE" ;;
+    "storage account show") if [[ "$*" == *"allowBlobPublicAccess"* ]]; then printf 'true\n'; else printf '%s\n' "$TEST_MARKER"; fi ;;
+    "storage container-rm list") printf '%s\n' "$TEST_CONTAINERS" ;;
+    "storage container-rm show") printf '%s\n' "$TEST_PRIVACY" ;;
+    *) case "$1 $2" in
+      "group exists") printf 'true\n' ;;
+      "group show") printf 'westeurope\n' ;;
+      *) printf 'AZ: %s\n' "$*" ;;
+    esac ;;
+  esac
+}
+export -f az
+bash bootstrap/01-setup-azure-backend.sh -g rg-example -l westeurope -s "$TEST_ACCOUNT" -c tfstate -k "$TEST_SKU" -i 11111111-1111-1111-1111-111111111111
+"""
+        return subprocess.run([BASH, "-c", command], cwd=ROOT, env=dict(
+            os.environ, TEST_ACCOUNT=account, TEST_SKU=sku, TEST_AVAILABLE=available, TEST_MARKER=marker,
+            TEST_CONTAINERS=containers, TEST_PRIVACY=privacy), capture_output=True, text=True, check=False)
+
+    def test_backend_container_is_management_plane_and_create_only(self):
+        created = self.invoke("Standard_ZRS")
+        self.assertEqual(created.returncode, 0, created.stderr)
+        self.assertIn("storage container-rm create", created.stdout)
+        self.assertIn("--public-access off", created.stdout)
+        self.assertNotIn("--auth-mode", created.stdout)
+        existing = self.invoke("Standard_ZRS", available="false", marker="greenfield-v1", containers="1")
+        self.assertEqual(existing.returncode, 0, existing.stderr)
+        self.assertNotIn("storage container-rm create", existing.stdout)
+        self.assertNotEqual(self.invoke("Standard_ZRS", containers="1", privacy="Blob").returncode, 0)
 
     def test_configured_sku_reaches_storage_create(self):
         result = self.invoke("Standard_LRS")

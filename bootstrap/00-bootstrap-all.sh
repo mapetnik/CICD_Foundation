@@ -2,24 +2,9 @@
 #
 # 00-bootstrap-all.sh
 #
-# Orchestrates the one-time bootstrap (see docs/deployment-guide.md) by
-# running the scripts in this folder in sequence, reading shared parameters
-# from the environment parameter files (via the scope values loader) instead of repeating them on the command
-# line:
-#
-#   1. 01-setup-azure-backend.sh  - creates the TWO Terraform state backends
-#                                 (shared: tenant+prod, and a separate one
-#                                 for test - see global.state_backend)
-#   2. 02-setup-github-oidc.sh    - creates THREE separate Entra ID App
-#                                 Registrations (tenant / test / prod),
-#                                 their OIDC federation, and (per-target)
-#                                 either Microsoft Graph application
-#                                 permissions (tenant) or a custom RBAC role
-#                                 assignment (test, prod) - see
-#                                 docs/security-and-permissions.md
-#   3. 03-setup-github-repo.sh    - configures GitHub repo variables for all
-#                                 three identities, the tenant/test/prod
-#                                 Environments, and branch protection
+# Reconcile one registered nonproduction environment via the existing
+# authorization phases. Establish backend, OIDC, scoped RBAC and protected
+# workflow configuration before optional image-building dependencies.
 #
 # Usage:
 #   ./bootstrap/00-bootstrap-all.sh --scope test --prepare-authorization \
@@ -29,9 +14,8 @@
 # already set up with sufficient privileges - see each script's own header
 # comment for the exact roles/permissions required.
 #
-# Re-running is safe: every step below is idempotent (az/gh resource
-# create-or-update), so 00-bootstrap-all.sh can also be used to reconcile
-# drift in the bootstrap layer itself, not just for the very first run.
+# Resume using the same scope after Terraform-owned prerequisites are ready.
+# Existing State blobs and workload ownership remain unchanged.
 
 set -euo pipefail
 
@@ -83,7 +67,7 @@ if [[ "$security_profile" != nonproduction ]]; then
   exit 2
 fi
 python "${REPO_ROOT}/scripts/scope_values.py" --security-gate
-tenant_config=$(python "${REPO_ROOT}/scripts/environment_config.py" --scope tenant --all-domains --require-values --test-preparation "$@")
+tenant_config=$(python "${REPO_ROOT}/scripts/environment_config.py" --scope tenant --bootstrap-context --require-values "$@")
 workload_config=$(python "${REPO_ROOT}/scripts/environment_config.py" --scope "$BOOTSTRAP_SCOPE" --all-domains --require-values)
 workload_targets=("$BOOTSTRAP_SCOPE")
 identity_targets=(tenant "$BOOTSTRAP_SCOPE")
@@ -211,7 +195,12 @@ if [[ "$PREPARE_AUTHORIZATION" == true ]]; then
       group=$(jq -er '.resource_group' <<<"$candidate")
       name=$(jq -er '.name' <<<"$candidate")
       location=$(jq -er '.location' <<<"$candidate")
-      identities=$(az identity list --subscription "$TEST_SUBSCRIPTION_ID" --resource-group "$group" --output json --only-show-errors)
+      group_exists=$(az group exists --subscription "$TEST_SUBSCRIPTION_ID" --name "$group" --output tsv --only-show-errors)
+      case "$group_exists" in
+        true) identities=$(az identity list --subscription "$TEST_SUBSCRIPTION_ID" --resource-group "$group" --output json --only-show-errors) ;;
+        false) identities='[]' ;;
+        *) echo "AIB group existence could not be verified." >&2; exit 1 ;;
+      esac
       expected_id="/subscriptions/${TEST_SUBSCRIPTION_ID}/resourceGroups/${group}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/${name}"
       match=$(jq -ce --arg name "$name" --arg id "$expected_id" --arg location "$location" '
         [ .[] | select((.name | ascii_downcase) == ($name | ascii_downcase)) ] |
@@ -232,53 +221,6 @@ if [[ "$PREPARE_AUTHORIZATION" == true ]]; then
   exit 0
 fi
 
-oidc_template=""
-if [[ "$PREPARE_AUTHORIZATION" != true ]]; then
-  oidc_template=$(gh api "repos/${GITHUB_ORG}/${GITHUB_REPO}/actions/oidc/customization/sub")
-fi
-if [[ -n "$oidc_template" ]] && ! jq -e '
-  .use_default == true or
-  (.use_default == false and .include_claim_keys == ["repo", "environment", "job_workflow_ref"])
-' <<<"$oidc_template" >/dev/null; then
-  echo "Repository OIDC subject customization is neither default nor the approved workflow-isolated template." >&2
-  exit 2
-fi
-if [[ -n "$oidc_template" && -z "${CICD_IMMUTABLE_SUBJECT_PREFIX:-}" ]] && jq -e '.use_default == true' <<<"$oidc_template" >/dev/null; then
-  verify_existing_federated_trust() {
-    local environment="$1" variable="$2" workflow="$3" client_id subject credentials
-    client_id=$(gh variable get "$variable" --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" 2>/dev/null || true)
-    [[ "$client_id" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] || {
-      echo "Cannot safely change repository OIDC subjects: $environment/$variable is missing or invalid." >&2
-      return 1
-    }
-    subject="repo:${GITHUB_ORG}/${GITHUB_REPO}:environment:${environment}:job_workflow_ref:${GITHUB_ORG}/${GITHUB_REPO}/.github/workflows/${workflow}@refs/heads/${DEFAULT_BRANCH}"
-    credentials=$(az ad app federated-credential list --id "$client_id" --output json --only-show-errors)
-    jq -e --arg subject "$subject" '
-      any(.[]; .issuer == "https://token.actions.githubusercontent.com"
-        and .subject == $subject
-        and .audiences == ["api://AzureADTokenExchange"])
-    ' <<<"$credentials" >/dev/null || {
-      echo "Cannot safely change repository OIDC subjects: $environment lacks the exact $workflow trust." >&2
-      return 1
-    }
-  }
-  verify_optional_federated_trust() {
-    local environment="$1" variable="$2" workflow="$3" client_id
-    client_id=$(gh variable get "$variable" --repo "${GITHUB_ORG}/${GITHUB_REPO}" --env "$environment" 2>/dev/null || true)
-    [[ -z "$client_id" ]] || verify_existing_federated_trust "$environment" "$variable" "$workflow"
-  }
-
-  for role in PLAN APPLY; do
-    role_lower="${role,,}"
-    verify_existing_federated_trust "tenant" "ARM_CLIENT_ID_${role}" "terraform-${role_lower}.yml"
-    verify_existing_federated_trust "prod-${role_lower}" "ARM_CLIENT_ID_${role}" "terraform-${role_lower}.yml"
-  done
-  verify_existing_federated_trust "prod-rg-provisioner" ARM_CLIENT_ID_RG_PROVISIONER terraform-provision.yml
-  verify_optional_federated_trust "prod-runner-admin" RUNNER_ADMIN_CLIENT_ID runner-admin.yml
-  verify_optional_federated_trust "prod-runner-initialize" RUNNER_INITIALIZE_CLIENT_ID runner-admin.yml
-  verify_optional_federated_trust "prod-runner-destroy" RUNNER_DESTROY_CLIENT_ID runner-admin.yml
-fi
-
 echo
 echo "==> Step 1/3: 01-setup-azure-backend.sh (${BOOTSTRAP_SCOPE})"
 az account set --subscription "${TEST_SUBSCRIPTION_ID}"
@@ -290,7 +232,8 @@ test_policy_request=$(jq -cn --arg subscription "$TEST_SUBSCRIPTION_ID" --arg ba
 TEST_BACKEND_POLICY_STATUS=$(python "${REPO_ROOT}/scripts/backend_policy_assignment.py" "${SCRIPT_DIR}/backend-resource-group-policy.json" <<<"$test_policy_request")
 backend_exemption_id=""
 cleanup_backend_exemption() {
-  local final_action="${1:-exit}" status=$? exemptions
+  local status=$?
+  local final_action="${1:-exit}" exemptions
   trap - EXIT
   if [[ -n "$backend_exemption_id" ]]; then
     az rest --method delete --url "https://management.azure.com${backend_exemption_id}?api-version=${POLICY_EXEMPTIONS_API}" \
@@ -337,7 +280,8 @@ fi
   -l "${TEST_STATE_LOCATION}" \
   -s "${TEST_STATE_ACCOUNT}" \
   -c "${TEST_STATE_CONTAINER}" \
-  -k "${TEST_STATE_SKU}"
+  -k "${TEST_STATE_SKU}" \
+  -i "${TEST_SUBSCRIPTION_ID}"
 
 if [[ -n "$backend_exemption_id" ]]; then
   cleanup_backend_exemption continue
@@ -398,7 +342,9 @@ for target in "${identity_targets[@]}"; do
     else
       environment=$(jq -er --arg key "github_${role_lower}_environment" '.[$key]' <<<"$environment_config")
     fi
-    subject=$(role_subject "$environment" "terraform-${role_lower}.yml")
+    subject_workflow="terraform-${role_lower}.yml"
+    [[ "$identity_role" != RBAC_ADMIN ]] || subject_workflow=terraform-provision.yml
+    subject=$(role_subject "$environment" "$subject_workflow")
     args=(--target "$target" -o "$GITHUB_ORG" -r "$GITHUB_REPO" -a "$app_name" -b "$DEFAULT_BRANCH" --identity-role "$identity_role" --federated-subject "$subject")
     if [[ "$target" != tenant ]]; then args+=(-s "$TEST_SUBSCRIPTION_ID"); fi
     identity=$("${SCRIPT_DIR}/02-setup-github-oidc.sh" "${args[@]}")
@@ -474,215 +420,7 @@ for target in "${workload_targets[@]}"; do
   fi
 done
 
-# Existing environment protection setup is retained without shared client variables.
-# Image Builder custom roles are bootstrap-owned. Look up by name before
-# creating so roles originally created by Services retain their Azure role IDs.
-declare -A AIB_ROLE_IDS
-for target in "${workload_targets[@]}"; do
-  image_builder_count=$(jq -er '((.compute_gallery.images // {}) + (.image_definitions // {})) | [to_entries[] | select(.value.image_builder.enabled == true)] | length' <<<"$workload_config")
-  [[ "$image_builder_count" != 0 ]] || continue
-  company=$(jq -er '.global.company_code | ascii_downcase | gsub("[^a-z0-9]"; "") | select(length > 0)' <<<"$workload_config")
-  subscription_scope="/subscriptions/$TEST_SUBSCRIPTION_ID"
-  for role_suffix in gallery network gallery-reader; do
-    case "$role_suffix" in
-      gallery) role_actions='["Microsoft.Compute/galleries/images/read","Microsoft.Compute/galleries/images/versions/read","Microsoft.Compute/galleries/images/versions/write"]' ;;
-      network) role_actions='["Microsoft.Network/virtualNetworks/read","Microsoft.Network/virtualNetworks/subnets/join/action"]' ;;
-      gallery-reader) role_actions='["Microsoft.Compute/galleries/read","Microsoft.Compute/galleries/images/read","Microsoft.Compute/galleries/images/versions/read"]' ;;
-    esac
-    role_name="${company}-${target}-image-builder-${role_suffix}"
-    role_definition=$(jq -cn --arg name "$role_name" --arg scope "$subscription_scope" --argjson actions "$role_actions" '
-      {Name:$name,IsCustom:true,Description:"Azure Image Builder runtime role.",Actions:$actions,NotActions:[],DataActions:[],NotDataActions:[],AssignableScopes:[$scope]}')
-    definitions=$(az role definition list --subscription "$TEST_SUBSCRIPTION_ID" --name "$role_name" --output json --only-show-errors)
-    count=$(jq -er 'length' <<<"$definitions")
-    if [[ "$count" == 0 ]]; then
-      role_id=$(az role definition create --subscription "$TEST_SUBSCRIPTION_ID" --role-definition @- --query name -o tsv --only-show-errors <<<"$role_definition")
-    elif [[ "$count" == 1 ]]; then
-      jq -e --argjson expected "$role_definition" '
-        .[0] | .roleName == $expected.Name and .type == "CustomRole" and (.permissions | length == 1) and
-        ((.permissions[0].actions | sort) == ($expected.Actions | sort)) and ((.permissions[0].notActions // []) == []) and
-        ((.permissions[0].dataActions // []) == []) and ((.permissions[0].notDataActions // []) == []) and
-        (([.assignableScopes[] | ascii_downcase] | sort) == ([$expected.AssignableScopes[] | ascii_downcase] | sort))
-      ' <<<"$definitions" >/dev/null || { echo "Image Builder role differs from the approved definition: $role_name" >&2; exit 1; }
-      role_id=$(jq -er '.[0].name' <<<"$definitions")
-    else
-      echo "Ambiguous Image Builder role definition: $role_name" >&2; exit 1
-    fi
-    [[ "$role_id" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] || { echo "Invalid Image Builder role ID." >&2; exit 1; }
-    AIB_ROLE_IDS["$target/$role_suffix"]="$role_id"
-  done
-done
-
-# Grant identity creation only to APPLY and only on configured AIB groups.
-# This role has no role-assignment or role-definition mutation permissions.
-for target in "${workload_targets[@]}"; do
-  aib_groups=$(jq -ce --arg subscription "$TEST_SUBSCRIPTION_ID" '
-    . as $config | (($config.compute_gallery.images // {}) + ($config.image_definitions // {})) |
-    [to_entries[] | select(.value.image_builder.enabled == true) | . as $entry |
-      (if ($config.compute_gallery.enabled == true and ($config.compute_gallery.name // "") != "" and
-           ($config.image_definitions[$entry.key].enabled // false) == true)
-       then $config.compute_gallery.resource_group
-       else (($entry.value.definition_id // "" | split("/")) as $parts |
-         if ($parts | length) == 11 and ($parts[2] | ascii_downcase) == ($subscription | ascii_downcase) and
-            ($parts[3] | ascii_downcase) == "resourcegroups" and ($parts[5] | ascii_downcase) == "providers" and
-            ($parts[6] | ascii_downcase) == "microsoft.compute" and ($parts[7] | ascii_downcase) == "galleries" and
-            ($parts[9] | ascii_downcase) == "images" then $parts[4] else error("Invalid AIB gallery definition") end) end) |
-      if type == "string" and test("^[A-Za-z0-9_.()-]{1,90}$") then . else error("Invalid AIB resource group") end] | unique
-  ' <<<"$workload_config")
-  if [[ "$(jq 'length' <<<"$aib_groups")" == 0 ]]; then continue; fi
-  role_name="CICD Foundation AIB Identity Creator"
-  role_definition=$(jq -cn --arg name "$role_name" --arg subscription "/subscriptions/$TEST_SUBSCRIPTION_ID" '
-    {Name:$name,IsCustom:true,Description:"Create Image Builder managed identities in approved resource groups.",
-     Actions:["Microsoft.ManagedIdentity/userAssignedIdentities/read","Microsoft.ManagedIdentity/userAssignedIdentities/write"],
-     NotActions:[],DataActions:[],NotDataActions:[],AssignableScopes:[$subscription]}')
-  definitions=$(az role definition list --subscription "$TEST_SUBSCRIPTION_ID" --name "$role_name" --output json --only-show-errors)
-  count=$(jq -er 'length' <<<"$definitions")
-  if [[ "$count" == 0 ]]; then
-    role_id=$(az role definition create --subscription "$TEST_SUBSCRIPTION_ID" --role-definition @- --query name -o tsv --only-show-errors <<<"$role_definition")
-  elif [[ "$count" == 1 ]]; then
-    jq -e --argjson expected "$role_definition" '
-      .[0] | (.permissions | length == 1) and
-      ((.permissions[0].actions | sort) == ($expected.Actions | sort)) and
-      ((.permissions[0].notActions // []) == []) and ((.permissions[0].dataActions // []) == []) and
-      ((.permissions[0].notDataActions // []) == []) and
-      (([.assignableScopes[] | ascii_downcase] | sort) == ([$expected.AssignableScopes[] | ascii_downcase] | sort))
-    ' <<<"$definitions" >/dev/null || { echo "AIB identity role differs from the approved definition." >&2; exit 1; }
-    role_id=$(jq -er '.[0].name' <<<"$definitions")
-  else
-    echo "Ambiguous AIB identity role." >&2; exit 1
-  fi
-  [[ "$role_id" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] || { echo "Invalid AIB identity role ID." >&2; exit 1; }
-  while IFS= read -r group; do
-    [[ "${group,,}" != "${TEST_STATE_RG,,}" ]] || { echo "AIB identity group cannot be the state backend." >&2; exit 1; }
-    scope="/subscriptions/$TEST_SUBSCRIPTION_ID/resourceGroups/$group"
-    principal="${PRINCIPAL_IDS[$target/APPLY]}"
-    assignments=$(az role assignment list --subscription "$TEST_SUBSCRIPTION_ID" --assignee "$principal" --role "$role_id" --scope "$scope" --output json --only-show-errors)
-    count=$(jq -er --arg scope "$scope" --arg principal "$principal" --arg role "$role_id" '
-      [.[] | select((.scope | ascii_downcase) == ($scope | ascii_downcase) and (.principalId | ascii_downcase) == ($principal | ascii_downcase) and
-       ((.roleDefinitionId | ascii_downcase) | endswith("/" + ($role | ascii_downcase))) and (.condition == null or .condition == ""))] | length' <<<"$assignments")
-    if [[ "$count" == 0 ]]; then
-      az role assignment create --subscription "$TEST_SUBSCRIPTION_ID" --assignee-object-id "$principal" --assignee-principal-type ServicePrincipal --role "$role_id" --scope "$scope" --only-show-errors --output none
-    elif [[ "$count" != 1 ]]; then
-      echo "Ambiguous AIB identity creation assignment." >&2; exit 1
-    fi
-  done < <(jq -r '.[]' <<<"$aib_groups")
-done
-
-# Initial AIB delegation. Only assignments carrying the exact ownership
-# description and deterministic ID are eligible for reconciliation.
-aib_original_pathconv="${MSYS_NO_PATHCONV-}"
-unset MSYS_NO_PATHCONV
-for target in "${workload_targets[@]}"; do
-  aib_marker="CICD Foundation AIB delegation v1: $target"
-  aib_delegate_role="f58310d9-a9f6-439a-9e8d-f62e7b41a168"
-  aib_apply="${PRINCIPAL_IDS[$target/APPLY]}"
-  [[ "$aib_apply" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] || { echo "Invalid APPLY principal." >&2; exit 1; }
-  aib_entries=$(jq -ce --arg subscription "$TEST_SUBSCRIPTION_ID" --arg target "$target" '
-    . as $c | (($c.global.company_code // "" | ascii_downcase | gsub("[^a-z0-9]"; ""))) as $company |
-    (($c.compute_gallery.images // {}) + ($c.image_definitions // {})) |
-    [to_entries[] | select(.value.image_builder.enabled == true) | . as $entry |
-      (if ($c.compute_gallery.enabled == true and ($c.compute_gallery.name // "") != "" and ($c.image_definitions[$entry.key].enabled // false) == true)
-       then "/subscriptions/" + $subscription + "/resourceGroups/" + $c.compute_gallery.resource_group + "/providers/Microsoft.Compute/galleries/" + $c.compute_gallery.name + "/images/" + $entry.key
-       else $entry.value.definition_id end) as $destination |
-      ($destination | split("/")) as $p |
-      if ($company | test("^[a-z0-9]+$")) and ($entry.key | test("^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$")) and
-        ($p | length == 11) and ($p[1] | ascii_downcase) == "subscriptions" and ($p[2] | ascii_downcase) == ($subscription | ascii_downcase) and
-        ($p[3] | ascii_downcase) == "resourcegroups" and ($p[5] | ascii_downcase) == "providers" and
-        ($p[6] | ascii_downcase) == "microsoft.compute" and ($p[7] | ascii_downcase) == "galleries" and ($p[9] | ascii_downcase) == "images" and
-        all([$p[4],$p[8],$p[10]][]; type == "string" and test("^[A-Za-z0-9_.()-]+$") and (startswith("__") | not))
-      then {image:$entry.key, destination:$destination, gallery:($p[:9] | join("/")), group:$p[4],
-        identity:($company + "-" + $target + "-" + $entry.key + "-image-builder"),
-        location:($entry.value.image_builder.location // $c.compute_gallery.location // $c.global.location), source:$entry.value.image_builder.source}
-      else error("Invalid image definition") end]' <<<"$workload_config")
-  aib_pairs='[]'
-  if [[ "$(jq 'length' <<<"$aib_entries")" != 0 ]]; then
-    aib_networks=$(jq -c --arg scope "$target" '{scope:$scope,config:.}' <<<"$workload_config" |
-      python "${REPO_ROOT}/scripts/state_fingerprint.py")
-    export MSYS_NO_PATHCONV=1
-    while IFS= read -r entry; do
-      image=$(jq -er '.image' <<<"$entry"); group=$(jq -er '.group' <<<"$entry"); identity=$(jq -er '.identity' <<<"$entry")
-      identity_id="/subscriptions/$TEST_SUBSCRIPTION_ID/resourceGroups/$group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/$identity"
-      identity_info=$(az identity show --subscription "$TEST_SUBSCRIPTION_ID" --resource-group "$group" --name "$identity" --output json --only-show-errors)
-      principal=$(jq -er --arg id "$identity_id" --arg location "$(jq -er '.location' <<<"$entry")" '
-        select((.id | ascii_downcase) == ($id | ascii_downcase) and (.location | ascii_downcase) == ($location | ascii_downcase)) |
-        .principalId | select(type == "string" and test("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"))' <<<"$identity_info")
-      vnet=$(jq -er --arg image "$image" '.[$image].virtual_network_id | select(type == "string")' <<<"$aib_networks")
-      aib_pairs=$(jq -cn --argjson pairs "$aib_pairs" --argjson entry "$entry" --arg principal "$principal" --arg vnet "$vnet" \
-        --arg gallery "${AIB_ROLE_IDS[$target/gallery]}" --arg network "${AIB_ROLE_IDS[$target/network]}" --arg reader "${AIB_ROLE_IDS[$target/gallery-reader]}" \
-        --arg subscription "$TEST_SUBSCRIPTION_ID" '
-        ($pairs + [{scope:$entry.destination,principal:$principal,role:$gallery}, {scope:$vnet,principal:$principal,role:$network},
-          {scope:$entry.gallery,principal:$principal,role:$reader}] +
-        (if $entry.source.type == "Gallery" then
-          ($entry.source) as $s | if (($s.subscription_id // $subscription) | ascii_downcase) != ($subscription | ascii_downcase) or
-            ([ $s.resource_group, $s.gallery, $s.image, $s.version ] | any(.[]; type != "string" or (test("^[A-Za-z0-9_.()-]+$") | not) or startswith("__")))
-          then error("Invalid source gallery") else [{scope:("/subscriptions/" + $subscription + "/resourceGroups/" + $s.resource_group + "/providers/Microsoft.Compute/galleries/" + $s.gallery),principal:$principal,role:$reader}] end
-         elif $entry.source.type == "Marketplace" then [] else error("Invalid image source") end))')
-    done < <(jq -c '.[]' <<<"$aib_entries")
-  fi
-  export MSYS_NO_PATHCONV=1
-  aib_desired=$(jq -cn --argjson pairs "$aib_pairs" '
-    [$pairs[] | {scope:(.scope | ascii_downcase),principal:(.principal | ascii_downcase),role:(.role | ascii_downcase)}] |
-    unique | group_by(.scope) | map({scope:.[0].scope,pairs:(map({principal,role}) | unique)})')
-  aib_existing=$(az role assignment list --subscription "$TEST_SUBSCRIPTION_ID" --all --output json --only-show-errors)
-  aib_wanted='[]'
-  while IFS= read -r delegation; do
-    scope=$(jq -er '.scope' <<<"$delegation")
-    assignment_id=$(python -c 'import sys,uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, "cicd-foundation-aib-delegation-v1|" + "|".join(x.lower() for x in sys.argv[1:])))' "$target" "$scope" "$aib_apply" "$aib_delegate_role")
-    condition=$(jq -r '
-      def clauses($source): [.pairs[] | "(@" + $source + "[Microsoft.Authorization/roleAssignments:PrincipalId] ForAnyOfAnyValues:GuidEquals {" + .principal + "} AND @" + $source + "[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {" + .role + "})"] | join(" OR ");
-      "((!(ActionMatches{\u0027Microsoft.Authorization/roleAssignments/write\u0027})) OR (" + clauses("Request") + ")) AND ((!(ActionMatches{\u0027Microsoft.Authorization/roleAssignments/delete\u0027})) OR (" + clauses("Resource") + "))"' <<<"$delegation")
-    aib_wanted=$(jq -cn --argjson wanted "$aib_wanted" --arg scope "$scope" --arg id "$assignment_id" --arg condition "$condition" '$wanted + [{scope:$scope,id:$id,condition:$condition}]')
-  done < <(jq -c '.[]' <<<"$aib_desired")
-  # Validate the complete inventory and all ownership/collision boundaries before issuing any mutation.
-  jq -e --arg marker "$aib_marker" --arg principal "$aib_apply" --arg role "$aib_delegate_role" --argjson wanted "$aib_wanted" '
-    type == "array" and
-    all(.[]; type == "object" and (.name | type == "string" and length > 0) and
-      (.scope | type == "string" and length > 0) and
-      (.principalId | type == "string" and length > 0) and
-      (.roleDefinitionId | type == "string" and length > 0)) and
-    ([.[].name | ascii_downcase] | unique | length) == length and
-    all(.[] | select(.description == $marker); . as $a |
-      (.name | test("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")) and
-      (.condition | type == "string" and length > 0) and .conditionVersion == "2.0" and
-      (.principalId | ascii_downcase) == ($principal | ascii_downcase) and
-      ((.roleDefinitionId | ascii_downcase) | endswith("/" + ($role | ascii_downcase))) and
-      (all($wanted[]; .id != ($a.name | ascii_downcase) or .scope == ($a.scope | ascii_downcase)))) and
-    all(.[] | select(.description != $marker); . as $a |
-      all($wanted[]; .id != ($a.name | ascii_downcase) and
-        ((.scope != ($a.scope | ascii_downcase)) or
-         ($principal | ascii_downcase) != ($a.principalId | ascii_downcase) or
-         (($a.roleDefinitionId | ascii_downcase) | endswith("/" + ($role | ascii_downcase)) | not))))
-  ' <<<"$aib_existing" >/dev/null || { echo "Incomplete or ambiguous AIB delegation discovery." >&2; exit 1; }
-  aib_delete='[]'
-  while IFS= read -r assignment; do
-    assignment_id=$(jq -er '.name | ascii_downcase' <<<"$assignment")
-    assignment_scope=$(jq -er '.scope | ascii_downcase' <<<"$assignment")
-    expected_id=$(python -c 'import sys,uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, "cicd-foundation-aib-delegation-v1|" + "|".join(x.lower() for x in sys.argv[1:])))' "$target" "$assignment_scope" "$aib_apply" "$aib_delegate_role")
-    [[ "$assignment_id" == "$expected_id" ]] || { echo "Ambiguous AIB delegation ownership; manual reconciliation required." >&2; exit 1; }
-    desired=$(jq -ce --arg id "$assignment_id" '.[] | select(.id == $id)' <<<"$aib_wanted" || true)
-    if [[ -z "$desired" ]] || ! jq -e --argjson desired "$desired" '
-      .scope == $desired.scope and .condition == $desired.condition and .conditionVersion == "2.0"
-    ' <<<"$assignment" >/dev/null; then
-      aib_delete=$(jq -cn --argjson items "$aib_delete" --argjson assignment "$assignment" '$items + [$assignment]')
-    fi
-  done < <(jq -c --arg marker "$aib_marker" '.[] | select(.description == $marker)' <<<"$aib_existing")
-  while IFS= read -r assignment; do
-    az role assignment delete --subscription "$TEST_SUBSCRIPTION_ID" --name "$(jq -er '.name' <<<"$assignment")" \
-      --scope "$(jq -er '.scope' <<<"$assignment")" --only-show-errors --output none
-  done < <(jq -c '.[]' <<<"$aib_delete")
-  while IFS= read -r delegation; do
-    assignment_id=$(jq -er '.id' <<<"$delegation"); scope=$(jq -er '.scope' <<<"$delegation"); condition=$(jq -er '.condition' <<<"$delegation")
-    if ! jq -e --arg id "$assignment_id" --arg scope "$scope" --arg condition "$condition" '
-      any(.[]; (.name | ascii_downcase) == $id and (.scope | ascii_downcase) == $scope and
-        .condition == $condition and .conditionVersion == "2.0")' <<<"$aib_existing" >/dev/null; then
-      az role assignment create --subscription "$TEST_SUBSCRIPTION_ID" --name "$assignment_id" --assignee-object-id "$aib_apply" \
-        --assignee-principal-type ServicePrincipal --role "$aib_delegate_role" --scope "$scope" --description "$aib_marker" \
-        --condition "$condition" --condition-version "2.0" --only-show-errors --output none
-    fi
-  done < <(jq -c '.[]' <<<"$aib_wanted")
-done
-if [[ -n "$aib_original_pathconv" ]]; then export MSYS_NO_PATHCONV="$aib_original_pathconv"; else unset MSYS_NO_PATHCONV; fi
-
-# State initialization is performed separately by the protected workflow.
+# Configure State permissions before the protected initialization workflow.
 for target in "${workload_targets[@]}"; do
   subscription="$TEST_SUBSCRIPTION_ID"
   container_scope="/subscriptions/${subscription}/resourceGroups/${TEST_STATE_RG}/providers/Microsoft.Storage/storageAccounts/${TEST_STATE_ACCOUNT}/blobServices/default/containers/${TEST_STATE_CONTAINER}"
@@ -738,9 +476,8 @@ for reviewer in "${PROD_REVIEWERS[@]}"; do REVIEWER_ARGS+=(-u "$reviewer"); done
 "${SCRIPT_DIR}/03-setup-github-repo.sh" --role-identities-only -o "$GITHUB_ORG" -r "$GITHUB_REPO" -b "$DEFAULT_BRANCH" \
   --scope tenant --client-id "${CLIENT_IDS[tenant/APPLY]}" --tenant-id "$ENTRA_TENANT_ID"
 
-repository_info=$(gh api "repos/${GITHUB_ORG}/${GITHUB_REPO}")
-repository_id=$(jq -er '.id | select(type == "number" and . > 0) | tostring' <<<"$repository_info")
-repository_owner_id=$(jq -er '.owner.id | select(type == "number" and . > 0) | tostring' <<<"$repository_info")
+repository_id="$CICD_REPOSITORY_ID"
+repository_owner_id="$CICD_REPOSITORY_OWNER_ID"
 tenant_values_file="${CONFIG_VALUES_TENANT_FILE:-${REPO_ROOT}/values/tenant.yaml}"
 for ((index=1; index<=$#; index++)); do
   if [[ "${!index}" == --values-file ]]; then
@@ -865,11 +602,252 @@ if [[ "$pending_workload_rbac" == true ]]; then
   exit 0
 fi
 
+# Foundation and workload RBAC are ready before optional Image Builder work.
+pending_aib=false
+# Existing environment protection setup is retained without shared client variables.
+# Image Builder custom roles are bootstrap-owned. Look up by name before
+# creating so roles originally created by Services retain their Azure role IDs.
+declare -A AIB_ROLE_IDS
+for target in "${workload_targets[@]}"; do
+  image_builder_count=$(jq -er '((.compute_gallery.images // {}) + (.image_definitions // {})) | [to_entries[] | select(.value.image_builder.enabled == true)] | length' <<<"$workload_config")
+  [[ "$image_builder_count" != 0 ]] || continue
+  company=$(jq -er '.global.company_code | ascii_downcase | gsub("[^a-z0-9]"; "") | select(length > 0)' <<<"$workload_config")
+  subscription_scope="/subscriptions/$TEST_SUBSCRIPTION_ID"
+  for role_suffix in gallery network gallery-reader; do
+    case "$role_suffix" in
+      gallery) role_actions='["Microsoft.Compute/galleries/images/read","Microsoft.Compute/galleries/images/versions/read","Microsoft.Compute/galleries/images/versions/write"]' ;;
+      network) role_actions='["Microsoft.Network/virtualNetworks/read","Microsoft.Network/virtualNetworks/subnets/join/action"]' ;;
+      gallery-reader) role_actions='["Microsoft.Compute/galleries/read","Microsoft.Compute/galleries/images/read","Microsoft.Compute/galleries/images/versions/read"]' ;;
+    esac
+    role_name="${company}-${target}-image-builder-${role_suffix}"
+    role_definition=$(jq -cn --arg name "$role_name" --arg scope "$subscription_scope" --argjson actions "$role_actions" '
+      {Name:$name,IsCustom:true,Description:"Azure Image Builder runtime role.",Actions:$actions,NotActions:[],DataActions:[],NotDataActions:[],AssignableScopes:[$scope]}')
+    definitions=$(az role definition list --subscription "$TEST_SUBSCRIPTION_ID" --name "$role_name" --output json --only-show-errors)
+    count=$(jq -er 'length' <<<"$definitions")
+    if [[ "$count" == 0 ]]; then
+      role_id=$(az role definition create --subscription "$TEST_SUBSCRIPTION_ID" --role-definition @- --query name -o tsv --only-show-errors <<<"$role_definition")
+    elif [[ "$count" == 1 ]]; then
+      jq -e --argjson expected "$role_definition" '
+        .[0] | .roleName == $expected.Name and .type == "CustomRole" and (.permissions | length == 1) and
+        ((.permissions[0].actions | sort) == ($expected.Actions | sort)) and ((.permissions[0].notActions // []) == []) and
+        ((.permissions[0].dataActions // []) == []) and ((.permissions[0].notDataActions // []) == []) and
+        (([.assignableScopes[] | ascii_downcase] | sort) == ([$expected.AssignableScopes[] | ascii_downcase] | sort))
+      ' <<<"$definitions" >/dev/null || { echo "Image Builder role differs from the approved definition: $role_name" >&2; exit 1; }
+      role_id=$(jq -er '.[0].name' <<<"$definitions")
+    else
+      echo "Ambiguous Image Builder role definition: $role_name" >&2; exit 1
+    fi
+    [[ "$role_id" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] || { echo "Invalid Image Builder role ID." >&2; exit 1; }
+    AIB_ROLE_IDS["$target/$role_suffix"]="$role_id"
+  done
+done
+
+# Grant identity creation only to APPLY and only on configured AIB groups.
+# This role has no role-assignment or role-definition mutation permissions.
+for target in "${workload_targets[@]}"; do
+  aib_groups=$(jq -ce --arg subscription "$TEST_SUBSCRIPTION_ID" '
+    . as $config | (($config.compute_gallery.images // {}) + ($config.image_definitions // {})) |
+    [to_entries[] | select(.value.image_builder.enabled == true) | . as $entry |
+      (if ($config.compute_gallery.enabled == true and ($config.compute_gallery.name // "") != "" and
+           ($config.image_definitions[$entry.key].enabled // false) == true)
+       then $config.compute_gallery.resource_group
+       else (($entry.value.definition_id // "" | split("/")) as $parts |
+         if ($parts | length) == 11 and ($parts[2] | ascii_downcase) == ($subscription | ascii_downcase) and
+            ($parts[3] | ascii_downcase) == "resourcegroups" and ($parts[5] | ascii_downcase) == "providers" and
+            ($parts[6] | ascii_downcase) == "microsoft.compute" and ($parts[7] | ascii_downcase) == "galleries" and
+            ($parts[9] | ascii_downcase) == "images" then $parts[4] else error("Invalid AIB gallery definition") end) end) |
+      if type == "string" and test("^[A-Za-z0-9_.()-]{1,90}$") then . else error("Invalid AIB resource group") end] | unique
+  ' <<<"$workload_config")
+  if [[ "$(jq 'length' <<<"$aib_groups")" == 0 ]]; then continue; fi
+  role_name="CICD Foundation AIB Identity Creator"
+  role_definition=$(jq -cn --arg name "$role_name" --arg subscription "/subscriptions/$TEST_SUBSCRIPTION_ID" '
+    {Name:$name,IsCustom:true,Description:"Create Image Builder managed identities in approved resource groups.",
+     Actions:["Microsoft.ManagedIdentity/userAssignedIdentities/read","Microsoft.ManagedIdentity/userAssignedIdentities/write"],
+     NotActions:[],DataActions:[],NotDataActions:[],AssignableScopes:[$subscription]}')
+  definitions=$(az role definition list --subscription "$TEST_SUBSCRIPTION_ID" --name "$role_name" --output json --only-show-errors)
+  count=$(jq -er 'length' <<<"$definitions")
+  if [[ "$count" == 0 ]]; then
+    role_id=$(az role definition create --subscription "$TEST_SUBSCRIPTION_ID" --role-definition @- --query name -o tsv --only-show-errors <<<"$role_definition")
+  elif [[ "$count" == 1 ]]; then
+    jq -e --argjson expected "$role_definition" '
+      .[0] | (.permissions | length == 1) and
+      ((.permissions[0].actions | sort) == ($expected.Actions | sort)) and
+      ((.permissions[0].notActions // []) == []) and ((.permissions[0].dataActions // []) == []) and
+      ((.permissions[0].notDataActions // []) == []) and
+      (([.assignableScopes[] | ascii_downcase] | sort) == ([$expected.AssignableScopes[] | ascii_downcase] | sort))
+    ' <<<"$definitions" >/dev/null || { echo "AIB identity role differs from the approved definition." >&2; exit 1; }
+    role_id=$(jq -er '.[0].name' <<<"$definitions")
+  else
+    echo "Ambiguous AIB identity role." >&2; exit 1
+  fi
+  [[ "$role_id" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] || { echo "Invalid AIB identity role ID." >&2; exit 1; }
+  while IFS= read -r group; do
+    [[ "${group,,}" != "${TEST_STATE_RG,,}" ]] || { echo "AIB identity group cannot be the state backend." >&2; exit 1; }
+    group_exists=$(az group exists --subscription "$TEST_SUBSCRIPTION_ID" --name "$group" --output tsv --only-show-errors)
+    case "$group_exists" in
+      false) echo "Image Builder group pending: $group" >&2; pending_aib=true; continue ;;
+      true) ;;
+      *) echo "AIB group existence could not be verified." >&2; exit 1 ;;
+    esac
+    scope="/subscriptions/$TEST_SUBSCRIPTION_ID/resourceGroups/$group"
+    principal="${PRINCIPAL_IDS[$target/APPLY]}"
+    assignments=$(az role assignment list --subscription "$TEST_SUBSCRIPTION_ID" --assignee "$principal" --role "$role_id" --scope "$scope" --output json --only-show-errors)
+    count=$(jq -er --arg scope "$scope" --arg principal "$principal" --arg role "$role_id" '
+      [.[] | select((.scope | ascii_downcase) == ($scope | ascii_downcase) and (.principalId | ascii_downcase) == ($principal | ascii_downcase) and
+       ((.roleDefinitionId | ascii_downcase) | endswith("/" + ($role | ascii_downcase))) and (.condition == null or .condition == ""))] | length' <<<"$assignments")
+    if [[ "$count" == 0 ]]; then
+      az role assignment create --subscription "$TEST_SUBSCRIPTION_ID" --assignee-object-id "$principal" --assignee-principal-type ServicePrincipal --role "$role_id" --scope "$scope" --only-show-errors --output none
+    elif [[ "$count" != 1 ]]; then
+      echo "Ambiguous AIB identity creation assignment." >&2; exit 1
+    fi
+  done < <(jq -r '.[]' <<<"$aib_groups")
+done
+
+# Initial AIB delegation. Only assignments carrying the exact ownership
+# description and deterministic ID are eligible for reconciliation.
+aib_original_pathconv="${MSYS_NO_PATHCONV-}"
+unset MSYS_NO_PATHCONV
+for target in "${workload_targets[@]}"; do
+  aib_marker="CICD Foundation AIB delegation v1: $target"
+  aib_delegate_role="f58310d9-a9f6-439a-9e8d-f62e7b41a168"
+  aib_apply="${PRINCIPAL_IDS[$target/APPLY]}"
+  [[ "$aib_apply" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] || { echo "Invalid APPLY principal." >&2; exit 1; }
+  aib_entries=$(jq -ce --arg subscription "$TEST_SUBSCRIPTION_ID" --arg target "$target" '
+    . as $c | (($c.global.company_code // "" | ascii_downcase | gsub("[^a-z0-9]"; ""))) as $company |
+    (($c.compute_gallery.images // {}) + ($c.image_definitions // {})) |
+    [to_entries[] | select(.value.image_builder.enabled == true) | . as $entry |
+      (if ($c.compute_gallery.enabled == true and ($c.compute_gallery.name // "") != "" and ($c.image_definitions[$entry.key].enabled // false) == true)
+       then "/subscriptions/" + $subscription + "/resourceGroups/" + $c.compute_gallery.resource_group + "/providers/Microsoft.Compute/galleries/" + $c.compute_gallery.name + "/images/" + $entry.key
+       else $entry.value.definition_id end) as $destination |
+      ($destination | split("/")) as $p |
+      if ($company | test("^[a-z0-9]+$")) and ($entry.key | test("^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$")) and
+        ($p | length == 11) and ($p[1] | ascii_downcase) == "subscriptions" and ($p[2] | ascii_downcase) == ($subscription | ascii_downcase) and
+        ($p[3] | ascii_downcase) == "resourcegroups" and ($p[5] | ascii_downcase) == "providers" and
+        ($p[6] | ascii_downcase) == "microsoft.compute" and ($p[7] | ascii_downcase) == "galleries" and ($p[9] | ascii_downcase) == "images" and
+        all([$p[4],$p[8],$p[10]][]; type == "string" and test("^[A-Za-z0-9_.()-]+$") and (startswith("__") | not))
+      then {image:$entry.key, destination:$destination, gallery:($p[:9] | join("/")), group:$p[4],
+        identity:($company + "-" + $target + "-" + $entry.key + "-image-builder"),
+        location:($entry.value.image_builder.location // $c.compute_gallery.location // $c.global.location), source:$entry.value.image_builder.source}
+      else error("Invalid image definition") end]' <<<"$workload_config")
+  aib_pairs='[]'
+  aib_incomplete=false
+  if [[ "$(jq 'length' <<<"$aib_entries")" != 0 ]]; then
+    aib_networks=$(jq -c --arg scope "$target" '{scope:$scope,config:.}' <<<"$workload_config" |
+      python "${REPO_ROOT}/scripts/state_fingerprint.py")
+    export MSYS_NO_PATHCONV=1
+    while IFS= read -r entry; do
+      image=$(jq -er '.image' <<<"$entry"); group=$(jq -er '.group' <<<"$entry"); identity=$(jq -er '.identity' <<<"$entry")
+      identity_id="/subscriptions/$TEST_SUBSCRIPTION_ID/resourceGroups/$group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/$identity"
+      group_exists=$(az group exists --subscription "$TEST_SUBSCRIPTION_ID" --name "$group" --output tsv --only-show-errors)
+      case "$group_exists" in
+        false) aib_incomplete=true; continue ;;
+        true) ;;
+        *) echo "AIB group existence could not be verified." >&2; exit 1 ;;
+      esac
+      identities=$(az identity list --subscription "$TEST_SUBSCRIPTION_ID" --resource-group "$group" --output json --only-show-errors)
+      identity_info=$(jq -c --arg id "$identity_id" '
+        if type != "array" then error("Invalid AIB identity inventory")
+        else [.[] | select((.id | ascii_downcase) == ($id | ascii_downcase))] |
+          if length == 0 then null elif length == 1 then .[0] else error("Ambiguous AIB identity") end
+        end' <<<"$identities")
+      if [[ "$identity_info" == null ]]; then aib_incomplete=true; continue; fi
+      principal=$(jq -er --arg id "$identity_id" --arg location "$(jq -er '.location' <<<"$entry")" '
+        select((.id | ascii_downcase) == ($id | ascii_downcase) and (.location | ascii_downcase) == ($location | ascii_downcase)) |
+        .principalId | select(type == "string" and test("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"))' <<<"$identity_info")
+      vnet=$(jq -er --arg image "$image" '.[$image].virtual_network_id | select(type == "string")' <<<"$aib_networks")
+      aib_pairs=$(jq -cn --argjson pairs "$aib_pairs" --argjson entry "$entry" --arg principal "$principal" --arg vnet "$vnet" \
+        --arg gallery "${AIB_ROLE_IDS[$target/gallery]}" --arg network "${AIB_ROLE_IDS[$target/network]}" --arg reader "${AIB_ROLE_IDS[$target/gallery-reader]}" \
+        --arg subscription "$TEST_SUBSCRIPTION_ID" '
+        ($pairs + [{scope:$entry.destination,principal:$principal,role:$gallery}, {scope:$vnet,principal:$principal,role:$network},
+          {scope:$entry.gallery,principal:$principal,role:$reader}] +
+        (if $entry.source.type == "Gallery" then
+          ($entry.source) as $s | if (($s.subscription_id // $subscription) | ascii_downcase) != ($subscription | ascii_downcase) or
+            ([ $s.resource_group, $s.gallery, $s.image, $s.version ] | any(.[]; type != "string" or (test("^[A-Za-z0-9_.()-]+$") | not) or startswith("__")))
+          then error("Invalid source gallery") else [{scope:("/subscriptions/" + $subscription + "/resourceGroups/" + $s.resource_group + "/providers/Microsoft.Compute/galleries/" + $s.gallery),principal:$principal,role:$reader}] end
+         elif $entry.source.type == "Marketplace" then [] else error("Invalid image source") end))')
+    done < <(jq -c '.[]' <<<"$aib_entries")
+  fi
+  if [[ "$aib_incomplete" == true ]]; then
+    echo "Image Builder delegation pending: deploy the configured identities, then rerun continuation." >&2
+    pending_aib=true
+    continue
+  fi
+  export MSYS_NO_PATHCONV=1
+  aib_desired=$(jq -cn --argjson pairs "$aib_pairs" '
+    [$pairs[] | {scope:(.scope | ascii_downcase),principal:(.principal | ascii_downcase),role:(.role | ascii_downcase)}] |
+    unique | group_by(.scope) | map({scope:.[0].scope,pairs:(map({principal,role}) | unique)})')
+  aib_existing=$(az role assignment list --subscription "$TEST_SUBSCRIPTION_ID" --all --output json --only-show-errors)
+  aib_wanted='[]'
+  while IFS= read -r delegation; do
+    scope=$(jq -er '.scope' <<<"$delegation")
+    assignment_id=$(python -c 'import sys,uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, "cicd-foundation-aib-delegation-v1|" + "|".join(x.lower() for x in sys.argv[1:])))' "$target" "$scope" "$aib_apply" "$aib_delegate_role")
+    condition=$(jq -r '
+      def clauses($source): [.pairs[] | "(@" + $source + "[Microsoft.Authorization/roleAssignments:PrincipalId] ForAnyOfAnyValues:GuidEquals {" + .principal + "} AND @" + $source + "[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {" + .role + "})"] | join(" OR ");
+      "((!(ActionMatches{\u0027Microsoft.Authorization/roleAssignments/write\u0027})) OR (" + clauses("Request") + ")) AND ((!(ActionMatches{\u0027Microsoft.Authorization/roleAssignments/delete\u0027})) OR (" + clauses("Resource") + "))"' <<<"$delegation")
+    aib_wanted=$(jq -cn --argjson wanted "$aib_wanted" --arg scope "$scope" --arg id "$assignment_id" --arg condition "$condition" '$wanted + [{scope:$scope,id:$id,condition:$condition}]')
+  done < <(jq -c '.[]' <<<"$aib_desired")
+  # Validate the complete inventory and all ownership/collision boundaries before issuing any mutation.
+  jq -e --arg marker "$aib_marker" --arg principal "$aib_apply" --arg role "$aib_delegate_role" --argjson wanted "$aib_wanted" '
+    type == "array" and
+    all(.[]; type == "object" and (.name | type == "string" and length > 0) and
+      (.scope | type == "string" and length > 0) and
+      (.principalId | type == "string" and length > 0) and
+      (.roleDefinitionId | type == "string" and length > 0)) and
+    ([.[].name | ascii_downcase] | unique | length) == length and
+    all(.[] | select(.description == $marker); . as $a |
+      (.name | test("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")) and
+      (.condition | type == "string" and length > 0) and .conditionVersion == "2.0" and
+      (.principalId | ascii_downcase) == ($principal | ascii_downcase) and
+      ((.roleDefinitionId | ascii_downcase) | endswith("/" + ($role | ascii_downcase))) and
+      (all($wanted[]; .id != ($a.name | ascii_downcase) or .scope == ($a.scope | ascii_downcase)))) and
+    all(.[] | select(.description != $marker); . as $a |
+      all($wanted[]; .id != ($a.name | ascii_downcase) and
+        ((.scope != ($a.scope | ascii_downcase)) or
+         ($principal | ascii_downcase) != ($a.principalId | ascii_downcase) or
+         (($a.roleDefinitionId | ascii_downcase) | endswith("/" + ($role | ascii_downcase)) | not))))
+  ' <<<"$aib_existing" >/dev/null || { echo "Incomplete or ambiguous AIB delegation discovery." >&2; exit 1; }
+  aib_delete='[]'
+  while IFS= read -r assignment; do
+    assignment_id=$(jq -er '.name | ascii_downcase' <<<"$assignment")
+    assignment_scope=$(jq -er '.scope | ascii_downcase' <<<"$assignment")
+    expected_id=$(python -c 'import sys,uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, "cicd-foundation-aib-delegation-v1|" + "|".join(x.lower() for x in sys.argv[1:])))' "$target" "$assignment_scope" "$aib_apply" "$aib_delegate_role")
+    [[ "$assignment_id" == "$expected_id" ]] || { echo "Ambiguous AIB delegation ownership; manual reconciliation required." >&2; exit 1; }
+    desired=$(jq -ce --arg id "$assignment_id" '.[] | select(.id == $id)' <<<"$aib_wanted" || true)
+    if [[ -z "$desired" ]] || ! jq -e --argjson desired "$desired" '
+      .scope == $desired.scope and .condition == $desired.condition and .conditionVersion == "2.0"
+    ' <<<"$assignment" >/dev/null; then
+      aib_delete=$(jq -cn --argjson items "$aib_delete" --argjson assignment "$assignment" '$items + [$assignment]')
+    fi
+  done < <(jq -c --arg marker "$aib_marker" '.[] | select(.description == $marker)' <<<"$aib_existing")
+  while IFS= read -r assignment; do
+    az role assignment delete --subscription "$TEST_SUBSCRIPTION_ID" --name "$(jq -er '.name' <<<"$assignment")" \
+      --scope "$(jq -er '.scope' <<<"$assignment")" --only-show-errors --output none
+  done < <(jq -c '.[]' <<<"$aib_delete")
+  while IFS= read -r delegation; do
+    assignment_id=$(jq -er '.id' <<<"$delegation"); scope=$(jq -er '.scope' <<<"$delegation"); condition=$(jq -er '.condition' <<<"$delegation")
+    if ! jq -e --arg id "$assignment_id" --arg scope "$scope" --arg condition "$condition" '
+      any(.[]; (.name | ascii_downcase) == $id and (.scope | ascii_downcase) == $scope and
+        .condition == $condition and .conditionVersion == "2.0")' <<<"$aib_existing" >/dev/null; then
+      az role assignment create --subscription "$TEST_SUBSCRIPTION_ID" --name "$assignment_id" --assignee-object-id "$aib_apply" \
+        --assignee-principal-type ServicePrincipal --role "$aib_delegate_role" --scope "$scope" --description "$aib_marker" \
+        --condition "$condition" --condition-version "2.0" --only-show-errors --output none
+    fi
+  done < <(jq -c '.[]' <<<"$aib_wanted")
+done
+if [[ -n "$aib_original_pathconv" ]]; then export MSYS_NO_PATHCONV="$aib_original_pathconv"; else unset MSYS_NO_PATHCONV; fi
+
+# State initialization is performed separately by the protected workflow.
+if [[ "$pending_aib" == true ]]; then
+  echo "Core bootstrap complete; Image Builder prerequisites remain pending." >&2
+  exit 0
+fi
+
 cat <<EOF
 
-==> Bootstrap complete. Next steps:
+==> Management-plane bootstrap complete. Next steps:
     1. Verify the generated GitHub variables and environment protections.
-    2. Initialize only missing State bindings through the protected provisioning workflow.
-    3. Provision pending groups, then use the protected deployment workflows.
-    4. Enable only the approved environment's cutover gate after Enterprise prerequisites are verified.
+    2. Verify backend data access from an authorized execution context.
+    3. Initialize only missing State bindings through the protected provisioning workflow.
+    4. Provision pending groups, then use the protected deployment workflows.
+    5. Enable only the approved environment's cutover gate after Enterprise prerequisites are verified.
 EOF

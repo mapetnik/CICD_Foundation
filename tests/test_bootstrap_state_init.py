@@ -83,6 +83,7 @@ az() {
   case "$1 $2" in
     'account show') printf '%s\n' "$MOCK_TENANT_ID" ;;
     'account set') [[ "$*" == *"$MOCK_TEST_SUBSCRIPTION"* ]] ;;
+    'group exists') printf '%s\n' "${MOCK_GROUP_EXISTS:-true}" ;;
     'identity list') printf '%s\n' "${MOCK_IDENTITIES:-[]}" ;;
     'lock list') printf '[{"id":"/subscriptions/%s/resourceGroups/rg-test-state/providers/Microsoft.Authorization/locks/cicd-state-backend-protection","level":"CanNotDelete"}]\n' "$MOCK_TEST_SUBSCRIPTION" ;;
     *) echo 'UNEXPECTED_AZ' >&2; return 93 ;;

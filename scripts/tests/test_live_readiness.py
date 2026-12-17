@@ -97,7 +97,7 @@ class BackendBootstrapTest(unittest.TestCase):
         config.parent.mkdir(parents=True)
         (self.root / "scopes/global.yaml").write_text("tenant: {}\n", encoding="utf-8")
         (config.parent / "network").mkdir()
-        (config.parent / "network/network.yaml").write_text("network: {}\n", encoding="utf-8")
+        (config.parent / "network/network.yaml").write_text("network: {enabled: true, invalid: __TEST_NETWORK_UNRELATED__}\n", encoding="utf-8")
         self.tenant = "00000000-0000-0000-0000-000000000001"
         config.write_text(yaml.safe_dump({"global": {
             "environment": "test",
@@ -127,9 +127,10 @@ class BackendBootstrapTest(unittest.TestCase):
 az() {
   case "$1 $2" in
     "account show") printf '%s\\n' "$MOCK_TENANT" ;;
-    "storage account") if [[ "$3" == check-name ]]; then printf 'true\\n'; else printf 'AZ: %s\\n' "$*"; fi ;;
+    "storage account") if [[ "$3" == check-name ]]; then printf 'true\\n'; elif [[ "$3" == show && "$*" == *allowBlobPublicAccess* ]]; then printf 'true\\n'; else printf 'AZ: %s\\n' "$*"; fi ;;
     "group exists") printf 'false\\n' ;;
     "group create") printf 'AZ: %s\\n' "$*" ;;
+    "storage container-rm") case "$3" in list) printf '0\\n' ;; show) printf 'None\\n' ;; *) printf 'AZ: %s\\n' "$*" ;; esac ;;
     *) printf 'AZ: %s\\n' "$*" ;;
   esac
 }
@@ -143,9 +144,9 @@ bash scripts/bootstrap-azure-backend.sh test --region westeurope --prefix "$MOCK
         result = self.invoke("example")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"AZ: login --tenant {self.tenant}", result.stdout)
-        self.assertIn("AZ: group create --name rg-example-tfstate-test", result.stdout)
-        self.assertIn("AZ: storage account create --name stexampletfstatetest", result.stdout)
-        self.assertIn("AZ: storage container create --name tfstate --account-name stexampletfstatetest --auth-mode login", result.stdout)
+        self.assertIn("AZ: group create --subscription 00000000-0000-0000-0000-000000000002 --name rg-example-tfstate-test", result.stdout)
+        self.assertIn("AZ: storage account create --subscription 00000000-0000-0000-0000-000000000002 --name stexampletfstatetest", result.stdout)
+        self.assertIn("AZ: storage container-rm create --subscription 00000000-0000-0000-0000-000000000002", result.stdout)
 
     def test_mismatched_prefix_stops_before_azure_login(self):
         result = self.invoke("different")

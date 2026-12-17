@@ -18,6 +18,38 @@ private endpoints require the declared network and DNS prerequisites; AVD and
 Windows 365 require the selected private runner pool when the workflow selects
 one; gallery consumers require their published image output.
 
+### Bootstrap dependency order
+
+The existing nonproduction bootstrap is the canonical authorization path.
+The backend-only helper resolves shared and environment YAML without loading
+resource-domain templates. It is not a substitute for the policy, lock,
+identity and workflow authorization steps in `bootstrap/00-bootstrap-all.sh`.
+
+1. Resolve the registered scope and its backend coordinates. Create or reuse
+   the dedicated storage account and missing container through Azure Resource
+   Manager. Keep existing container contents and network restrictions intact.
+2. Establish the reviewed repository OIDC trust, scoped roles and protected
+   GitHub environment configuration. Keep State initialization separate.
+3. From an authorized execution context with backend DNS, network and Blob
+   data-plane access, initialize only missing State bindings and provision
+   the Terraform-owned resource groups. Continue the same bootstrap to
+   reconcile their scoped workload roles.
+4. Deploy the network and platform producers required by enabled services.
+   Image Builder roles are reconciled after the foundation and group RBAC;
+   missing managed identities defer delegation without deleting existing
+   delegation assignments.
+5. Resume the same continuation when those identities and image destinations
+   exist. Initialize the private runner through the existing protected
+   runner-administration path only after its network, backend and image
+   prerequisites and the privileged migration authorization are satisfied.
+
+Container creation through ARM does not demonstrate Blob data-plane access.
+An already private backend still requires an authorized private execution
+context for State operations. No alternate runner, private endpoint ownership
+or temporary public-network fallback is introduced here. The runner State
+write interlock remains in force. Full workload configuration validation
+still applies to the authorization continuation and the deployment workflows.
+
 Validate a configuration change locally before a pull request:
 
 ```bash

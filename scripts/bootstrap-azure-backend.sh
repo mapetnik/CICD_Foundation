@@ -2,11 +2,11 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: bash scripts/bootstrap-azure-backend.sh <test|prod> [--region REGION] [--prefix PREFIX] [--tenant TENANT_ID]"
+  echo "Usage: bash scripts/bootstrap-azure-backend.sh <registered-environment> [--region REGION] [--prefix PREFIX] [--tenant TENANT_ID]"
 }
 
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then usage; exit 0; fi
-if [[ "${1:-}" != test && "${1:-}" != prod ]]; then usage >&2; exit 2; fi
+if [[ ! "${1:-}" =~ ^[a-z][a-z0-9-]{0,31}$ || "$1" == tenant ]]; then usage >&2; exit 2; fi
 environment="$1"
 shift
 region=""
@@ -28,9 +28,10 @@ for tool in az python jq; do
 done
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-config="values/$environment.yaml"
+environment_config=$(python "$root/scripts/deployment_contract.py" environment "$environment")
+config="values/$(jq -er '.values_scope' <<<"$environment_config").yaml"
 python "$root/scripts/scope_values.py" --security-gate
-document=$(python "$root/scripts/environment_config.py" --scope "$environment" --domain network --require-values)
+document=$(python "$root/scripts/environment_config.py" --scope "$environment" --bootstrap-context --require-values)
 configured_tenant=$(jq -er '.global.tenant_id' <<<"$document")
 subscription=$(jq -er '.global.subscription_id' <<<"$document")
 location=$(jq -er '.global.location' <<<"$document")
@@ -78,4 +79,4 @@ if [[ "${active_tenant,,}" != "${configured_tenant,,}" ]]; then
   exit 1
 fi
 
-bash "$root/bootstrap/01-setup-azure-backend.sh" -g "$group" -l "$location" -s "$account" -c "$container" -k "$storage_sku"
+bash "$root/bootstrap/01-setup-azure-backend.sh" -g "$group" -l "$location" -s "$account" -c "$container" -k "$storage_sku" -i "$subscription"
