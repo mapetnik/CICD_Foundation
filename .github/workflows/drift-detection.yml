@@ -32,7 +32,7 @@ jobs:
           TENANT_PLANS: ${{ steps.tenant.outputs.plans }}
         run: |
           set -euo pipefail
-          domains=$(bash scripts/domain-matrix.sh --enabled)
+          domains=$(python scripts/resolve-matrices.py --workload --enabled)
           plans=$(jq -cn --argjson tenant "$TENANT_PLANS" --argjson domains "$domains" '
             (($tenant | map(. + {state_writer_queue:"single"})) + [($domains | to_entries | sort_by(.key) | map(.value) | add // [])[] |
               {environment: .env, stack: .path, stack_name: .stack_name,

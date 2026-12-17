@@ -127,18 +127,19 @@ jobs:
           if [[ "$operation" == plan || "$operation" == apply ]]; then
             if [[ "$EVENT" == push ]]; then
               tenant=$(python scripts/resolve-matrices.py --base "$BASE" --scopes tenant | jq -c '.tenant')
-              workload=$(bash scripts/domain-matrix.sh --base "$BASE")
+              workload=$(python scripts/resolve-matrices.py --workload --base "$BASE")
             else
               [[ "$selected_scope" == tenant || "$selected_scope" == all ]] ||
                 python scripts/deployment_contract.py environment "$selected_scope" >/dev/null
               if [[ "$selected_scope" == tenant || "$selected_scope" == all ]]; then
                 tenant=$(python scripts/resolve-matrices.py --scopes tenant | jq -c '.tenant')
               fi
-              if [[ "$selected_scope" != tenant ]]; then
+              if [[ "$selected_scope" != tenant ]] &&
+                { [[ "$requested_stack" == all ]] || jq -e --arg stack "$requested_stack" 'any(.bindings | to_entries[] | select(.key != "tenant"); .value | has($stack))' <<<"$registry" >/dev/null; }; then
                 if [[ "$requested_stack" == all ]]; then
-                  workload=$(bash scripts/domain-matrix.sh --enabled --environment "$selected_scope")
+                  workload=$(python scripts/resolve-matrices.py --workload --enabled --environment "$selected_scope")
                 else
-                  workload=$(bash scripts/domain-matrix.sh --domain all --environment "$selected_scope")
+                  workload=$(python scripts/resolve-matrices.py --workload --domain "$requested_stack" --environment "$selected_scope")
                 fi
               fi
             fi

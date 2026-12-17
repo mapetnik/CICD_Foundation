@@ -32,6 +32,7 @@ class DomainMatrixTest(unittest.TestCase):
         shutil.copy(ROOT / "scripts/scope_values.py", self.root / "scripts")
         shutil.copy(ROOT / "scripts/resolve_deploy_targets.py", self.root / "scripts")
         shutil.copy(ROOT / "scripts" / "domain-matrix.sh", self.root / "scripts")
+        shutil.copy(ROOT / "scripts" / "resolve-matrices.py", self.root / "scripts")
         shutil.copy(ROOT / "scopes/registry.yml", self.root / "scopes")
         (self.root / "scopes/global.yaml").write_text(
             "tenant: {naming_standards: {region_short_codes: {westeurope: we, northeurope: ne, uksouth: uks}}}\n",
@@ -125,6 +126,22 @@ class DomainMatrixTest(unittest.TestCase):
         self.assertEqual(self.matrix("--base", self.base), {
             "tier1": [("test", "network"), ("prod", "network")],
             "tier2": [("prod", "avd")],
+        })
+
+    def test_shared_module_routes_to_consuming_root(self):
+        stack = self.root / "stacks/platform"
+        stack.mkdir(parents=True)
+        (stack / "main.tf.json").write_text(
+            '{"module":{"shared":{"source":"../../modules/common/shared"}}}', encoding="utf-8")
+        module = self.root / "modules/common/shared"
+        module.mkdir(parents=True)
+        (module / "main.tf.json").write_text("{}", encoding="utf-8")
+        self.commit("add shared module")
+        base = self.git("rev-parse", "HEAD")
+        (module / "main.tf.json").write_text('{"locals":{"test":true}}', encoding="utf-8")
+        self.commit("change shared module")
+        self.assertEqual(self.matrix("--base", base), {
+            "tier1": [("test", "platform"), ("prod", "platform")], "tier2": []
         })
 
     def test_manual_domain_selection(self):

@@ -1,6 +1,34 @@
 # CICD Foundation - Overall Optimization
 
-## Status
+## V2 - Configuration and deployment selection
+
+- Consolidate workload and tenant/CI selection in the existing Python resolver.
+  Keep the legacy shell entry point as a five-line compatibility launcher.
+- Resolve workload scopes, bindings, wave membership and environment names
+  from the existing registry; preserve registry order within each wave.
+- Reuse the same Terraform local-module graph for tenant and workload change
+  detection, including shared modules outside the consuming domain directory.
+  Retain conservative domain-directory routing, shared-image ownership and
+  explicit domain prerequisites.
+- Read committed YAML with the existing strict loader, cache scope snapshots,
+  validate the configuration alias and fail on invalid requests.
+- Route deployment and drift workflows directly to the consolidated resolver.
+  Explicit domain selection does not automatically apply prerequisite roots:
+  the existing final dispatch filter and authorization gates remain unchanged.
+- Validation: 18 targeted workload matrix tests passed, including a shared
+  Terraform JSON module, plus seven V1/V2 matrix comparisons (same membership
+  and metadata; order now follows the registry). Python and workflow shell
+  syntax checks and diff checks passed.
+- Limits: the local environment has no Terraform or python-hcl2 installation.
+  The HCL module graph in the real repository and live runner/bootstrap,
+  RBAC, plan/apply and private connectivity were not verified in this revision.
+  CI retains its existing pinned python-hcl2 dependency. No Azure operations,
+  remote Git changes, State changes or deployments were performed.
+- Integration: overlay only the V2 changed files onto the V1 tree. Review on
+  a local branch. Do not push directly to main solely to validate this delta:
+  the existing deployment workflow can apply on a push to main.
+
+## V1 Status
 
 Offline implementation revision against the supplied CICD_Foundation.zip.
 This is a consolidated, locally checked improvement, not a live-qualified
