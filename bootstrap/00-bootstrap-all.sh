@@ -236,7 +236,7 @@ cleanup_backend_exemption() {
   local final_action="${1:-exit}" exemptions
   trap - EXIT
   if [[ -n "$backend_exemption_id" ]]; then
-    az rest --method delete --url "https://management.azure.com${backend_exemption_id}?api-version=${POLICY_EXEMPTIONS_API}" \
+    az rest --method delete --url "https://management.azure.com/subscriptions/${TEST_SUBSCRIPTION_ID}/providers/Microsoft.Authorization/policyExemptions/${exemption_name}?api-version=${POLICY_EXEMPTIONS_API}" \
       --only-show-errors --output none
     exemptions=$(az rest --method get \
       --url "https://management.azure.com/subscriptions/${TEST_SUBSCRIPTION_ID}/providers/Microsoft.Authorization/policyExemptions?api-version=${POLICY_EXEMPTIONS_API}" \
@@ -271,7 +271,7 @@ if [[ "$(az group exists --name "${TEST_STATE_RG}" --subscription "${TEST_SUBSCR
     '{properties:{policyAssignmentId:$assignment,exemptionCategory:"Waiver",expiresOn:$expiry,
       displayName:"Temporary TEST backend bootstrap creation",description:"Single-run exemption for creation of the registered TEST State backend resource group."}}')
   az rest --method put \
-    --url "https://management.azure.com${backend_exemption_id}?api-version=${POLICY_EXEMPTIONS_API}" \
+    --url "https://management.azure.com/subscriptions/${TEST_SUBSCRIPTION_ID}/providers/Microsoft.Authorization/policyExemptions/${exemption_name}?api-version=${POLICY_EXEMPTIONS_API}" \
     --body "$exemption_body" --only-show-errors --output none
 fi
 

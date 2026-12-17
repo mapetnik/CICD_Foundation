@@ -60,7 +60,12 @@ SDK_WRITE = {"upload_blob", "delete_blob", "undelete_blob", "start_copy_from_url
              "set_blob_metadata", "set_http_headers"}
 
 
-def shell_writer(source):
+def shell_writer(source, *, bootstrap_policy=False):
+    # The privileged bootstrap manages a temporary ARM policy exemption, not
+    # a State blob. Match only the two literal endpoints in that script.
+    exemption_url = ('"https://management.azure.com/subscriptions/${TEST_SUBSCRIPTION_ID}'
+                     '/providers/Microsoft.Authorization/policyExemptions/${exemption_name}'
+                     '?api-version=${POLICY_EXEMPTIONS_API}"')
     source = source.replace("\\\n", " ").replace("`\n", " ")
     aliases = re.findall(r'(?m)^\s*(?:export\s+)?([A-Za-z_]\w*)=["\x27]?terraform(?:\.exe)?["\x27]?\s*$', source)
     for alias in aliases:
@@ -72,6 +77,11 @@ def shell_writer(source):
         if line.startswith(("echo ", "printf ", "Write-Host ")) and not re.search(r"(?<!\\)(?:\$\(|`)", line):
             continue
         if re.fullmatch(r'az rest --method post --url "https://graph\.microsoft\.com/beta/applications/\$\{object_id\}/federatedIdentityCredentials" --body "\$body" --output none --only-show-errors', line):
+            continue
+        if bootstrap_policy and " ".join(line.split()) in (
+            f'az rest --method delete --url {exemption_url} --only-show-errors --output none',
+            f'az rest --method put --url {exemption_url} --body "$exemption_body" --only-show-errors --output none',
+        ):
             continue
         # YAML delivers shell code as scalars. Quotes around CLI words do not
         # change their interpretation as commands and subcommands.
@@ -157,7 +167,7 @@ def writer_paths(root):
                         step["run"] = script.replace(init, "", 1)
             writer = any(shell_writer(script) for script in yaml_scripts(document))
         else:
-            writer = shell_writer(source)
+            writer = shell_writer(source, bootstrap_policy=entry == "bootstrap/00-bootstrap-all.sh")
         if writer:
             paths.add(entry)
     return paths

@@ -37,15 +37,16 @@ EnvironmentLoader.add_implicit_resolver(
 )
 
 
-def merge(target, fragment, source, prefix=()):
+def merge(target, fragment, source, prefix=(), *, allow_identical=False):
     for key, value in fragment.items():
         path = (*prefix, str(key))
         if key not in target:
             target[key] = value
         elif isinstance(target[key], dict) and isinstance(value, dict):
-            merge(target[key], value, source, path)
-        else:
-            raise ValueError(f"{source}: duplicate configuration path {'.'.join(path)}")
+            merge(target[key], value, source, path, allow_identical=allow_identical)
+        elif not (allow_identical and type(target[key]) is type(value) and target[key] == value):
+            message = "Conflicting domain configuration at" if allow_identical else f"{source}: duplicate configuration path"
+            raise ValueError(f"{message} {'.'.join(path)}")
 
 
 def record_sources(node, source, sources, path=()):

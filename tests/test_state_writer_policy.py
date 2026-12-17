@@ -8,8 +8,6 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import secure_rollout
-from state_fingerprint import read_fingerprint
 
 
 class StateWriterPolicyTest(unittest.TestCase):
@@ -46,6 +44,32 @@ class StateWriterPolicyTest(unittest.TestCase):
         result = self.gate(ROOT)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_bootstrap_policy_exemption_does_not_allow_state_writes(self):
+        from state_writer_inventory import writer_paths
+
+        entry = "bootstrap/00-bootstrap-all.sh"
+        source = (ROOT / entry).read_text(encoding="ascii")
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / entry
+            path.parent.mkdir()
+            path.write_text(source, encoding="ascii")
+            self.assertNotIn(entry, writer_paths(root))
+            for mutation in (
+                'az storage blob upload --file state',
+                'az rest --method delete --url "$state_blob_url"',
+                'terraform state push state.json',
+            ):
+                with self.subTest(mutation=mutation):
+                    path.write_text(source + "\n" + mutation + "\n", encoding="ascii")
+                    self.assertIn(entry, writer_paths(root))
+            path.write_text(source.replace("/policyExemptions/", "/storageAccounts/"), encoding="ascii")
+            self.assertIn(entry, writer_paths(root))
+            path.unlink()
+            path = root / "other.sh"
+            path.write_text(source, encoding="ascii")
+            self.assertIn("other.sh", writer_paths(root))
+
     def test_runner_backend_init_requires_writer_queue(self):
         import state_writer_inventory as inventory
         import yaml
@@ -60,6 +84,9 @@ class StateWriterPolicyTest(unittest.TestCase):
             self.assertIn(".github/workflows/runner-admin.yml", inventory.writer_paths(Path(directory)))
 
     def test_preview_and_drift_stop_before_init_on_missing_or_unreadable_state(self):
+        import secure_rollout
+        from state_fingerprint import read_fingerprint
+
         backend = {
             "resource_group_name": "rg-test-state", "storage_account_name": "teststateaccount",
             "container_name": "tfstate", "key": "greenfield/test/network.tfstate",

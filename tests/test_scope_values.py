@@ -22,6 +22,16 @@ SCOPES = tuple(environment_registry()["bindings"])
 
 
 class ScopeValuesTest(unittest.TestCase):
+    def test_domain_merge_preserves_strict_fragment_validation(self):
+        from environment_config import merge
+        target = {"nested": {"enabled": True}}
+        merge(target, {"nested": {"enabled": True, "count": 2}}, "test", allow_identical=True)
+        self.assertEqual(target, {"nested": {"enabled": True, "count": 2}})
+        with self.assertRaisesRegex(ValueError, "Conflicting domain configuration at nested.enabled"):
+            merge(target, {"nested": {"enabled": 1}}, "test", allow_identical=True)
+        with self.assertRaisesRegex(ValueError, "duplicate configuration path nested.enabled"):
+            merge(target, {"nested": {"enabled": True}}, "test")
+
     def test_runner_files_resolve_as_independent_instances(self):
         from environment_config import load_fragments
         with TemporaryDirectory() as folder:

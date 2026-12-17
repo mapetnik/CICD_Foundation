@@ -15,8 +15,8 @@ Regenerate with `python scripts/placeholder_inventory.py > docs/placeholder-inve
 | Placeholder Token | Target File(s) | YAML Key Path | Stack / Stage | Required When | Expected Format & Example |
 | --- | --- | --- | --- | --- | --- |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/00-bootstrap-all.sh` | `Script or comment` | Tenant Identity and Security / 00 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
-| `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/02-setup-github-oidc.sh` | `Script or comment` | Tenant Identity and Security / 00 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/azure-custom-role.json` | `AssignableScopes.0` | Tenant Identity and Security / 00 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
+| `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/rbac-administrator-role.json` | `AssignableScopes.0` | Tenant Identity and Security / 00 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/resource-group-provisioner-role.json` | `AssignableScopes.0` | Tenant Identity and Security / 00 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/runner-admin-audit-role.json` | `AssignableScopes.0` | Tenant Identity and Security / 00 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/runner-bootstrap-role.json` | `AssignableScopes.0` | Tenant Identity and Security / 00 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
@@ -43,8 +43,8 @@ Regenerate with `python scripts/placeholder_inventory.py > docs/placeholder-inve
 | Placeholder Token | Target File(s) | YAML Key Path | Stack / Stage | Required When | Expected Format & Example |
 | --- | --- | --- | --- | --- | --- |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/00-bootstrap-all.sh` | `Script or comment` | Tenant Intune / 01 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
-| `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/02-setup-github-oidc.sh` | `Script or comment` | Tenant Intune / 01 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/azure-custom-role.json` | `AssignableScopes.0` | Tenant Intune / 01 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
+| `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/rbac-administrator-role.json` | `AssignableScopes.0` | Tenant Intune / 01 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/resource-group-provisioner-role.json` | `AssignableScopes.0` | Tenant Intune / 01 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/runner-admin-audit-role.json` | `AssignableScopes.0` | Tenant Intune / 01 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/runner-bootstrap-role.json` | `AssignableScopes.0` | Tenant Intune / 01 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
@@ -67,8 +67,8 @@ Regenerate with `python scripts/placeholder_inventory.py > docs/placeholder-inve
 | Placeholder Token | Target File(s) | YAML Key Path | Stack / Stage | Required When | Expected Format & Example |
 | --- | --- | --- | --- | --- | --- |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/00-bootstrap-all.sh` | `Script or comment` | Network / 02 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
-| `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/02-setup-github-oidc.sh` | `Script or comment` | Network / 02 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/azure-custom-role.json` | `AssignableScopes.0` | Network / 02 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
+| `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/rbac-administrator-role.json` | `AssignableScopes.0` | Network / 02 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/resource-group-provisioner-role.json` | `AssignableScopes.0` | Network / 02 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/runner-admin-audit-role.json` | `AssignableScopes.0` | Network / 02 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/runner-bootstrap-role.json` | `AssignableScopes.0` | Network / 02 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
@@ -79,8 +79,8 @@ Regenerate with `python scripts/placeholder_inventory.py > docs/placeholder-inve
 | Placeholder Token | Target File(s) | YAML Key Path | Stack / Stage | Required When | Expected Format & Example |
 | --- | --- | --- | --- | --- | --- |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/00-bootstrap-all.sh` | `Script or comment` | Platform Ops / 03 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
-| `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/02-setup-github-oidc.sh` | `Script or comment` | Platform Ops / 03 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/azure-custom-role.json` | `AssignableScopes.0` | Platform Ops / 03 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
+| `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/rbac-administrator-role.json` | `AssignableScopes.0` | Platform Ops / 03 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/resource-group-provisioner-role.json` | `AssignableScopes.0` | Platform Ops / 03 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/runner-admin-audit-role.json` | `AssignableScopes.0` | Platform Ops / 03 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/runner-bootstrap-role.json` | `AssignableScopes.0` | Platform Ops / 03 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
@@ -91,8 +91,8 @@ Regenerate with `python scripts/placeholder_inventory.py > docs/placeholder-inve
 | Placeholder Token | Target File(s) | YAML Key Path | Stack / Stage | Required When | Expected Format & Example |
 | --- | --- | --- | --- | --- | --- |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/00-bootstrap-all.sh` | `Script or comment` | AVD / 04 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
-| `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/02-setup-github-oidc.sh` | `Script or comment` | AVD / 04 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/azure-custom-role.json` | `AssignableScopes.0` | AVD / 04 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
+| `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/rbac-administrator-role.json` | `AssignableScopes.0` | AVD / 04 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/resource-group-provisioner-role.json` | `AssignableScopes.0` | AVD / 04 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/runner-admin-audit-role.json` | `AssignableScopes.0` | AVD / 04 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/runner-bootstrap-role.json` | `AssignableScopes.0` | AVD / 04 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
@@ -103,8 +103,8 @@ Regenerate with `python scripts/placeholder_inventory.py > docs/placeholder-inve
 | Placeholder Token | Target File(s) | YAML Key Path | Stack / Stage | Required When | Expected Format & Example |
 | --- | --- | --- | --- | --- | --- |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/00-bootstrap-all.sh` | `Script or comment` | Windows 365 / 05 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
-| `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/02-setup-github-oidc.sh` | `Script or comment` | Windows 365 / 05 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/azure-custom-role.json` | `AssignableScopes.0` | Windows 365 / 05 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
+| `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/rbac-administrator-role.json` | `AssignableScopes.0` | Windows 365 / 05 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/resource-group-provisioner-role.json` | `AssignableScopes.0` | Windows 365 / 05 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/runner-admin-audit-role.json` | `AssignableScopes.0` | Windows 365 / 05 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |
 | `__BOOTSTRAP_SUBSCRIPTION_ID__` | `bootstrap/runner-bootstrap-role.json` | `AssignableScopes.0` | Windows 365 / 05 | Always for Stage | UUID, e.g. 12345678-1234-1234-1234-123456789abc |

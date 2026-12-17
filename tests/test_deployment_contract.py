@@ -9,7 +9,6 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import hcl2
 import yaml
 
 
@@ -133,7 +132,7 @@ class DeploymentContractTest(unittest.TestCase):
         with (ROOT / "scopes/global.yaml").open(encoding="utf-8") as stream:
             document = yaml.safe_load(stream)
         document["tenant"]["technical"]["provider_constraints"]["hashicorp/azurerm"] = "~> 9.0"
-        with patch("yaml.safe_load", return_value=document):
+        with patch("deployment_contract.load_config", return_value=document):
             with self.assertRaisesRegex(ValueError, "provider constraint"):
                 check_versions(ROOT)
 
@@ -142,7 +141,7 @@ class DeploymentContractTest(unittest.TestCase):
 
         document = yaml.safe_load((ROOT / "scopes/global.yaml").read_text(encoding="utf-8"))
         document["tenant"]["technical"]["github_api"] = "2000-01-01"
-        with patch("yaml.safe_load", return_value=document):
+        with patch("deployment_contract.load_config", return_value=document):
             with self.assertRaisesRegex(ValueError, "github_api version"):
                 check_versions(ROOT)
 
@@ -197,6 +196,8 @@ class DeploymentContractTest(unittest.TestCase):
             self.assertEqual(workflow.read_bytes(), before)
 
     def test_provider_lockfiles_cover_existing_selections(self):
+        import hcl2
+
         expected = {
             STACKS[0]: {"hashicorp/azuread": "3.10.0"},
             STACKS[1]: {"hashicorp/azuread": "3.10.0", "microsoft/msgraph": "0.6.0"},

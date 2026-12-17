@@ -10,7 +10,7 @@ import subprocess
 
 import yaml
 
-from environment_config import DuplicateYamlKey, EnvironmentLoader, load_fragments
+from environment_config import DuplicateYamlKey, EnvironmentLoader, load_fragments, merge
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -299,21 +299,11 @@ def load_scope_domains(root, scope, values_file=None, require_values=False, *, t
         raise ValueError("Unknown scope bindings")
     result = {}
 
-    def combine(target, fragment, path=()):
-        for key, value in fragment.items():
-            child = (*path, str(key))
-            if key not in target:
-                target[key] = value
-            elif isinstance(target[key], dict) and isinstance(value, dict):
-                combine(target[key], value, child)
-            elif target[key] != value or type(target[key]) is not type(value):
-                raise ValueError(f"Conflicting domain configuration at {'.'.join(child)}")
-
     for domain in deployment_order(registry["dependencies"]):
         if domain in bound:
             document = load_scope(root, scope, values_file, require_values,
                                   domain=domain, test_preparation=test_preparation)
-            combine(result, document)
+            merge(result, document, scope, allow_identical=True)
     return result
 
 

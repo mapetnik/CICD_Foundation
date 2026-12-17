@@ -18,9 +18,19 @@ Author: Sebastian Staszek
 - Document the configuration ownership and deployment boundaries in the existing
   architecture guide. Preserve the direct Terraform fixture and fallback paths
   until their parity with resolved JSON can be validated.
-- Full Terraform and dependency-graph validation remains pending because
-  Terraform and python-hcl2 are unavailable in the validation environment.
-  Structural Terraform module changes remain deferred until validation is available.
+- Share recursive configuration merging between fragment loading and domain
+  inspection while preserving strict duplicates and typed conflict checks.
+- Recognize only the privileged bootstrap's literal ARM policy exemption
+  requests as non-State operations; retain rejection of unknown State writers.
+- Align version drift tests with the strict loader and regenerate the existing
+  placeholder inventory from the current sources.
+- Complete local regression with Python 3.12: 334 passed, 2 skipped,
+  zero failures and zero errors.
+- Successfully initialize, validate and test all eight Terraform roots
+  using Terraform 1.9.5 and existing provider lockfiles.
+- Preserve all thirteen State bindings and existing security boundaries.
+- Full Python/HCL configuration parity and live Azure deployment
+  validation remain pending.
 
 ## V5 - Inherited deployment profiles and runner defaults
 
