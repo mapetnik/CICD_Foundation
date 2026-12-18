@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta, timezone
 import re
 
-from deployment_contract import binding, workflow_environment
+from deployment_contract import binding, environment_registry, workflow_environment
 from plan_manifest import check_backend, strict_json, timestamp
 
 
@@ -20,8 +20,32 @@ RECORD = {
 }
 
 
-def require_apply_controls(manifest, raw, client_id, *, now=None, environment=None):
-    """An Environment-owned record gates dispatch. It does not inspect Azure."""
+def require_apply_controls(manifest, raw, client_id, *, now=None, environment=None, dispatch=None):
+    """Require independent exclusion evidence or explicit nonproduction risk acceptance."""
+    # A missing record may use the nonproduction path only for one explicitly
+    # selected domain on a protected, first-attempt manual APPLY. A malformed
+    # or expired existing record never falls back to this path.
+    if raw == "" and dispatch and dispatch.get("ACCEPT_NONPRODUCTION_STATE_RISK") == "true":
+        scope, stack = manifest["scope"], manifest["stack"]
+        entry = environment_registry()["scopes"].get(scope, {})
+        if (scope != "tenant" and scope != "prod" and entry.get("enabled") is True
+                and entry.get("security_profile") == "nonproduction"
+                and entry.get("allow_self_review") is True
+                and dispatch.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+                and dispatch.get("GITHUB_RUN_ATTEMPT") == "1"
+                and dispatch.get("GITHUB_REF") == "refs/heads/main"
+                and dispatch.get("GITHUB_REF_PROTECTED") == "true"
+                and dispatch.get("REQUESTED_SCOPE") == scope
+                and dispatch.get("REQUESTED_STACK") == stack
+                and dispatch.get("REQUESTED_ACTION") == "apply"
+                and dispatch.get("TARGET_ENVIRONMENT") == workflow_environment(scope, "apply")):
+            _, key = binding(scope, stack)
+            check_backend(manifest["backend"], key)
+            if not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", client_id.lower()):
+                raise ValueError("Invalid nonproduction APPLY identity")
+            return "nonproduction-risk-accepted"
+        raise ValueError("Nonproduction State risk acceptance is not valid for this dispatch")
+    # The strict production/tenant record and its validation remain unchanged.
     try:
         records = strict_json(raw)
         stack, scope = manifest["stack"], manifest["scope"]

@@ -102,6 +102,19 @@ runner in its existing `runner.yaml`. Terraform, configuration validation
 and runner readiness use that precedence in the same order. Production
 capacity limits and existing security gates are independent of these defaults.
 
+### Nonproduction State risk acceptance
+
+The default remains strict State write-exclusion approval. For a registered
+nonproduction scope permitting self-review, a protected first-attempt manual
+APPLY can explicitly accept the remaining external-writer risk for one domain
+using `accept_nonproduction_state_risk=true`. No persistent override is set.
+Review the approved target and expected changes before dispatch. Keep other
+writers and recovery operations inactive. The PLAN identity checks backend
+Storage account settings before provenance is created, and APPLY still verifies
+the artifact and State fingerprints with native locking. This is not a proof of
+external writer exclusion. Production, tenant, push and multi-domain deployment
+requests retain strict approval. See [State integrity](phase-2b-state-integrity.md).
+
 ## Configuration-only resource changes
 
 Make normal changes by editing YAML under the owning scope and domain. Keep

@@ -63,6 +63,30 @@ lease release, convergence and evidence collection. A ticket assertion
 cannot observe an Azure policy change or detect an administrator who
 bypasses the reviewed boundary.
 
+## V7 - Explicit nonproduction risk acceptance
+
+The strict record above remains required for production, tenant and automatic
+push deployments. An enabled nonproduction scope with self-review permitted
+may instead explicitly accept residual State writer risk in a first-attempt
+manual APPLY on protected main, for exactly one domain. Set the dispatch input
+`accept_nonproduction_state_risk=true` only after reviewing the target and
+accepting that external writer exclusion is NOT verified. It defaults to false;
+it does not create an approval secret or assert that all five controls passed.
+An invalid existing record is rejected rather than replaced by risk acceptance.
+Selections that include additional prerequisite domains require strict approval.
+
+The same GitHub environment, OIDC, attestation, encrypted plan, State generation
+checks, native lease, concurrency and convergence checks still apply. The test
+path additionally reads the exact backend Storage account and active dependency
+accounts using the existing PLAN identity before the attested bundle is produced.
+Both shared-key and public Blob access must be explicitly disabled. No additional
+Azure rights are granted. APPLY retains all final State generation checks, but
+does not re-read account settings with the container-scoped APPLY identity.
+This limited check does not prove effective external writer exclusion or prevent
+subsequent privileged control-plane changes or competing lease operations. Keep external operators and recovery writers inactive during testing.
+Do not use the test path for production-bearing State. No live validation of V7
+has been performed.
+
 ## Remaining race and required Azure controls
 
 Azure exposes conditional headers on Blob operations including Lease

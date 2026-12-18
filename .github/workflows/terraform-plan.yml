@@ -83,6 +83,7 @@ jobs:
       EXPECTED_REPOSITORY_OWNER_ID: ${{ vars.DEPLOYMENT_REPOSITORY_OWNER_ID }}
       EXPECTED_ROLE_CLIENT_ID: ${{ vars.ARM_CLIENT_ID_PLAN }}
       EXPECTED_OTHER_ROLE_CLIENT_ID: ${{ vars.DEPLOYMENT_OTHER_ROLE_CLIENT_ID_PLAN }}
+      ACCEPT_NONPRODUCTION_STATE_RISK: ${{ github.event.inputs.accept_nonproduction_state_risk }}
       SECURE_ROLE: plan
       EXPECTED_OIDC_SUBJECT: ${{ vars.DEPLOYMENT_OIDC_SUBJECT_PLAN }}
       SCOPE: ${{ inputs.scope }}

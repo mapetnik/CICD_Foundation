@@ -278,10 +278,10 @@ class EnterpriseRolloutTest(unittest.TestCase):
         self.assertEqual(gitlab["stages"], ["hygiene-and-validate", "preflight-readiness"])
         self.assertFalse({"plan", "apply", ".rollout"} & gitlab.keys())
         github = load_config(ROOT / ".github/workflows/deploy.yml")
-        self.assertEqual(set(github["on"]["workflow_dispatch"]["inputs"]), {"scope", "stack", "region", "component", "action", "profile"})
+        self.assertEqual(set(github["on"]["workflow_dispatch"]["inputs"]), {"scope", "stack", "region", "component", "action", "profile", "accept_nonproduction_state_risk"})
         dispatcher = github["jobs"]
-        plan_jobs = ("tenant-plan-1", "tenant-plan-2", "azure-plan-1", "azure-plan-2")
-        apply_jobs = ("tenant-apply-1", "tenant-apply-2", "azure-apply-1", "azure-apply-2")
+        plan_jobs = ("foundation-plan", "tenant-plan-2", "azure-plan-2")
+        apply_jobs = ("foundation-apply", "tenant-apply-2", "azure-apply-2")
         for name in plan_jobs:
             self.assertEqual(dispatcher[name]["uses"], "./.github/workflows/terraform-plan.yml")
         for name in apply_jobs:

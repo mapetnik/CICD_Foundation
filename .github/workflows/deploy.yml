@@ -34,6 +34,10 @@ on:
         required: true
         default: plan
         options: [initialize-state, provision-resource-groups, plan, apply]
+      accept_nonproduction_state_risk:
+        description: Accept residual State writer risk for one nonproduction domain (manual APPLY only)
+        type: boolean
+        default: false
       region:
         description: Region or all
         type: string
@@ -52,9 +56,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       operation: ${{ steps.request.outputs.operation }}
-      tenant_foundation: ${{ steps.request.outputs.tenant_foundation }}
+      foundation: ${{ steps.request.outputs.foundation }}
       tenant_dependent: ${{ steps.request.outputs.tenant_dependent }}
-      azure_foundation: ${{ steps.request.outputs.azure_foundation }}
       azure_dependent: ${{ steps.request.outputs.azure_dependent }}
       selected_domains: ${{ steps.request.outputs.selected_domains }}
       profile: ${{ steps.request.outputs.profile }}
@@ -85,6 +88,7 @@ jobs:
           PROFILE: ${{ inputs.profile }}
           ACTION: ${{ inputs.action }}
           REF_PROTECTED: ${{ github.ref_protected }}
+          ACCEPT_NONPRODUCTION_STATE_RISK: ${{ inputs.accept_nonproduction_state_risk }}
         run: |
           set -euo pipefail
           operation=$([[ "$EVENT" == push ]] && echo apply || echo "$ACTION")
@@ -109,6 +113,15 @@ jobs:
               ("$operation" != plan && "$operation" != apply &&
                "$operation" != initialize-state && "$operation" != provision-resource-groups) ]]; then
             blocked_reason="Unprotected main is permitted only for first-attempt TEST PLAN/APPLY, State initialization, or resource-group provisioning dispatch."
+          fi
+          if [[ "$ACCEPT_NONPRODUCTION_STATE_RISK" == true ]]; then
+            if [[ "$EVENT" != workflow_dispatch || "$operation" != apply || "$REF_PROTECTED" != true ||
+                  "$GITHUB_RUN_ATTEMPT" != 1 || "$selected_scope" == all || "$selected_scope" == tenant ||
+                  "$requested_stack" == all ]] ||
+              ! python scripts/deployment_contract.py environment "$selected_scope" |
+                jq -e '.enabled and .security_profile == "nonproduction" and .allow_self_review' >/dev/null; then
+              blocked_reason="State risk acceptance requires a protected first-attempt nonproduction single-domain APPLY dispatch."
+            fi
           fi
           provision_environment=""
           provision_queue=""
@@ -144,25 +157,33 @@ jobs:
               def selected:
                 select((.environment // .env) as $env | .stack_name as $domain |
                   ($allowed[$env].domains // []) | index($domain)) |
-                . + {domain: .stack_name};
-              {tenant_foundation: [$tenant[] | selected |
-                select(.domain as $domain | $tiers[0] | index($domain))],
+                . + {domain: .stack_name, env: (.environment // .env)} |
+                if .env == "tenant" then
+                  . + {github_apply_environment: .github_plan_environment, state_writer_queue: "single"}
+                else . end;
+              {foundation: ([$tenant[] | selected |
+                select(.domain as $domain | $tiers[0] | index($domain))] + [$workload.tier1[] | selected]),
                tenant_dependent: [$tenant[] | selected |
                 select(.domain as $domain | $tiers[1] | index($domain))],
-               azure_foundation: [$workload.tier1[] | selected],
                azure_dependent: [$workload.tier2[] | selected]}')
-          tenant_foundation=$(jq -c '.tenant_foundation' <<<"$selection")
+          foundation=$(jq -c '.foundation' <<<"$selection")
           tenant_dependent=$(jq -c '.tenant_dependent' <<<"$selection")
-          azure_foundation=$(jq -c '.azure_foundation' <<<"$selection")
           azure_dependent=$(jq -c '.azure_dependent' <<<"$selection")
+          if [[ "$ACCEPT_NONPRODUCTION_STATE_RISK" == true ]] &&
+            ! jq -e --arg scope "$selected_scope" --arg stack "$requested_stack" '
+              [.foundation[], .tenant_dependent[], .azure_dependent[]] |
+              length == 1 and .[0].env == $scope and .[0].domain == $stack
+            ' <<<"$selection" >/dev/null; then
+            blocked_reason="State risk acceptance must resolve exactly the requested domain; use strict approval for prerequisite waves."
+          fi
           selected=$(jq -cn \
-            --argjson a "$tenant_foundation" --argjson b "$tenant_dependent" \
-            --argjson c "$azure_foundation" --argjson d "$azure_dependent" \
-            '$a + $b + $c + $d | map(.domain) | unique')
+            --argjson a "$foundation" --argjson b "$tenant_dependent" \
+            --argjson c "$azure_dependent" \
+            '$a + $b + $c | map(.domain) | unique')
           for pair in \
             "operation=$operation" "scope=$selected_scope" "profile=$profile_summary" \
-            "tenant_foundation=$tenant_foundation" "tenant_dependent=$tenant_dependent" \
-            "azure_foundation=$azure_foundation" "azure_dependent=$azure_dependent" \
+            "foundation=$foundation" "tenant_dependent=$tenant_dependent" \
+            "azure_dependent=$azure_dependent" \
             "selected_domains=$selected" "provision_environment=$provision_environment" \
             "provision_queue=$provision_queue" "blocked_reason=$blocked_reason"; do
             printf '%s\n' "$pair" >>"$GITHUB_OUTPUT"
@@ -188,14 +209,14 @@ jobs:
       state_writer_queue: ${{ needs.preflight.outputs.provision_queue }}
       operation: ${{ needs.preflight.outputs.operation }}
 
-  tenant-plan-1:
-    name: tenant / ${{ matrix.request.domain }} / PLAN
+  foundation-plan:
+    name: ${{ matrix.request.env }} / ${{ matrix.request.domain }} / PLAN
     needs: preflight
-    if: needs.preflight.outputs.blocked_reason == '' && needs.preflight.outputs.tenant_foundation != '[]'
+    if: needs.preflight.outputs.blocked_reason == '' && needs.preflight.outputs.foundation != '[]'
     strategy:
       fail-fast: false
       matrix:
-        request: ${{ fromJSON(needs.preflight.outputs.tenant_foundation) }}
+        request: ${{ fromJSON(needs.preflight.outputs.foundation) }}
     permissions:
       contents: read
       actions: read
@@ -204,21 +225,21 @@ jobs:
     uses: ./.github/workflows/terraform-plan.yml
     secrets: inherit
     with:
-      scope: tenant
+      scope: ${{ matrix.request.env }}
       stack: ${{ matrix.request.domain }}
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
       github_environment: ${{ matrix.request.github_plan_environment }}
-      state_writer_queue: single
+      state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
-  tenant-apply-1:
-    name: tenant / ${{ matrix.request.domain }} / APPLY
-    needs: [preflight, tenant-plan-1]
-    if: ${{ !cancelled() && needs.preflight.outputs.operation == 'apply' && needs.tenant-plan-1.result == 'success' }}
+  foundation-apply:
+    name: ${{ matrix.request.env }} / ${{ matrix.request.domain }} / APPLY
+    needs: [preflight, foundation-plan]
+    if: ${{ !cancelled() && needs.preflight.outputs.operation == 'apply' && needs.foundation-plan.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
-        request: ${{ fromJSON(needs.preflight.outputs.tenant_foundation) }}
+        request: ${{ fromJSON(needs.preflight.outputs.foundation) }}
     permissions:
       contents: read
       actions: read
@@ -227,15 +248,17 @@ jobs:
     uses: ./.github/workflows/terraform-apply.yml
     secrets: inherit
     with:
-      scope: tenant
+      scope: ${{ matrix.request.env }}
       stack: ${{ matrix.request.domain }}
-      github_environment: tenant
-      state_writer_queue: single
+      region: ${{ inputs.region || 'all' }}
+      component: ${{ inputs.component || 'all' }}
+      github_environment: ${{ matrix.request.github_apply_environment }}
+      state_writer_queue: ${{ matrix.request.state_writer_queue }}
 
   tenant-plan-2:
     name: tenant / ${{ matrix.request.domain }} / PLAN
-    needs: [preflight, tenant-plan-1, tenant-apply-1]
-    if: ${{ !cancelled() && needs.preflight.outputs.blocked_reason == '' && needs.preflight.outputs.tenant_dependent != '[]' && (needs.preflight.outputs.tenant_foundation == '[]' || (needs.tenant-plan-1.result == 'success' && (needs.preflight.outputs.operation == 'plan' || needs.tenant-apply-1.result == 'success'))) }}
+    needs: [preflight, foundation-plan, foundation-apply]
+    if: ${{ !cancelled() && needs.preflight.outputs.blocked_reason == '' && needs.preflight.outputs.tenant_dependent != '[]' && (needs.preflight.outputs.foundation == '[]' || (needs.foundation-plan.result == 'success' && (needs.preflight.outputs.operation == 'plan' || needs.foundation-apply.result == 'success'))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -276,63 +299,15 @@ jobs:
       github_environment: tenant
       state_writer_queue: single
 
-  azure-plan-1:
-    name: ${{ matrix.request.env }} / ${{ matrix.request.domain }} / PLAN
-    needs: preflight
-    if: needs.preflight.outputs.blocked_reason == '' && needs.preflight.outputs.azure_foundation != '[]'
-    strategy:
-      fail-fast: false
-      matrix:
-        request: ${{ fromJSON(needs.preflight.outputs.azure_foundation) }}
-    permissions:
-      contents: read
-      actions: read
-      attestations: write
-      id-token: write
-    uses: ./.github/workflows/terraform-plan.yml
-    secrets: inherit
-    with:
-      scope: ${{ matrix.request.env }}
-      stack: ${{ matrix.request.domain }}
-      region: ${{ inputs.region || 'all' }}
-      component: ${{ inputs.component || 'all' }}
-      github_environment: ${{ matrix.request.github_plan_environment }}
-      state_writer_queue: ${{ matrix.request.state_writer_queue }}
-
-  azure-apply-1:
-    name: ${{ matrix.request.env }} / ${{ matrix.request.domain }} / APPLY
-    needs: [preflight, azure-plan-1]
-    if: ${{ !cancelled() && needs.preflight.outputs.operation == 'apply' && needs.azure-plan-1.result == 'success' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        request: ${{ fromJSON(needs.preflight.outputs.azure_foundation) }}
-    permissions:
-      contents: read
-      actions: read
-      attestations: read
-      id-token: write
-    uses: ./.github/workflows/terraform-apply.yml
-    secrets: inherit
-    with:
-      scope: ${{ matrix.request.env }}
-      stack: ${{ matrix.request.domain }}
-      region: ${{ inputs.region || 'all' }}
-      component: ${{ inputs.component || 'all' }}
-      github_environment: ${{ matrix.request.github_apply_environment }}
-      state_writer_queue: ${{ matrix.request.state_writer_queue }}
-
   azure-plan-2:
     name: ${{ matrix.request.env }} / ${{ matrix.request.domain }} / PLAN
-    needs: [preflight, tenant-plan-1, tenant-apply-1, tenant-plan-2, tenant-apply-2, azure-plan-1, azure-apply-1]
+    needs: [preflight, foundation-plan, foundation-apply, tenant-plan-2, tenant-apply-2]
     if: >-
       ${{ !cancelled() &&
           needs.preflight.outputs.blocked_reason == '' &&
           needs.preflight.outputs.azure_dependent != '[]' &&
-          (needs.preflight.outputs.azure_foundation == '[]' ||
-            (needs.azure-plan-1.result == 'success' && (needs.preflight.outputs.operation == 'plan' || needs.azure-apply-1.result == 'success'))) &&
-          (needs.preflight.outputs.tenant_foundation == '[]' ||
-            (needs.tenant-plan-1.result == 'success' && (needs.preflight.outputs.operation == 'plan' || needs.tenant-apply-1.result == 'success'))) &&
+          (needs.preflight.outputs.foundation == '[]' ||
+            (needs.foundation-plan.result == 'success' && (needs.preflight.outputs.operation == 'plan' || needs.foundation-apply.result == 'success'))) &&
           (needs.preflight.outputs.tenant_dependent == '[]' ||
             (needs.tenant-plan-2.result == 'success' && (needs.preflight.outputs.operation == 'plan' || needs.tenant-apply-2.result == 'success'))) }}
     strategy:
@@ -382,12 +357,10 @@ jobs:
     needs:
       - preflight
       - preparation
-      - tenant-plan-1
-      - tenant-apply-1
+      - foundation-plan
+      - foundation-apply
       - tenant-plan-2
       - tenant-apply-2
-      - azure-plan-1
-      - azure-apply-1
       - azure-plan-2
       - azure-apply-2
     if: always()
@@ -416,17 +389,16 @@ jobs:
           if [[ "$OPERATION" == initialize-state || "$OPERATION" == provision-resource-groups ]]; then
             [[ "$(jq -r '.preparation.result // "skipped"' <<<"$NEEDS")" == success ]] || overall="failed"
           elif [[ "$OPERATION" == plan || "$OPERATION" == apply ]]; then
-            for phase in tenant-foundation tenant-dependent azure-foundation azure-dependent; do
+            for phase in foundation tenant-dependent azure-dependent; do
               case "$phase" in
-                tenant-foundation) output=tenant_foundation; job=tenant; tier=1 ;;
-                tenant-dependent) output=tenant_dependent; job=tenant; tier=2 ;;
-                azure-foundation) output=azure_foundation; job=azure; tier=1 ;;
-                azure-dependent) output=azure_dependent; job=azure; tier=2 ;;
+                foundation) output=foundation; plan_job=foundation-plan; apply_job=foundation-apply ;;
+                tenant-dependent) output=tenant_dependent; plan_job=tenant-plan-2; apply_job=tenant-apply-2 ;;
+                azure-dependent) output=azure_dependent; plan_job=azure-plan-2; apply_job=azure-apply-2 ;;
               esac
               if jq -e --arg output "$output" '.preflight.outputs[$output] | fromjson | length > 0' <<<"$NEEDS" >/dev/null; then
-                [[ "$(jq -r --arg job "$job-plan-$tier" '.[$job].result' <<<"$NEEDS")" == success ]] || overall="failed"
+                [[ "$(jq -r --arg job "$plan_job" '.[$job].result' <<<"$NEEDS")" == success ]] || overall="failed"
                 if [[ "$OPERATION" == apply ]]; then
-                  [[ "$(jq -r --arg job "$job-apply-$tier" '.[$job].result' <<<"$NEEDS")" == success ]] || overall="failed"
+                  [[ "$(jq -r --arg job "$apply_job" '.[$job].result' <<<"$NEEDS")" == success ]] || overall="failed"
                 fi
               fi
             done

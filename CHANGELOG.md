@@ -2,6 +2,19 @@
 
 Author: Sebastian Staszek
 
+## V7 - Security profile and deployment orchestration optimization
+
+- Keep strict State write-exclusion approval for production, tenant and push
+  APPLY. Permit explicit, per-dispatch nonproduction risk acceptance for a
+  single selected domain on protected main, with a live PLAN-side Storage baseline check.
+- Combine independent tenant and workload foundation matrices, retaining the
+  tenant-dependent boundary before workload-dependent execution. Six matrix
+  jobs replace eight; preparation and summary remain separate.
+- Keep existing identity, secret, RBAC, State bindings, runner and attestation
+  contracts. No live resources, permissions or production settings changed.
+- No new repository files. Existing bootstrap remains the authorization and
+  provisioning entry point; no new bootstrap mechanism or approval secret.
+
 ## TEST RBAC readiness correction
 
 - Remove unrestricted role assignment write/delete from the shared Operator
