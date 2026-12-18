@@ -1,4 +1,4 @@
-name: Continuous Integration / Validation and Security
+name: CI / Quality & Security
 
 on:
   push:

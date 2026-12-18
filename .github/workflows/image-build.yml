@@ -1,4 +1,4 @@
-name: Image Build / Controller and Execution
+name: Ops / Image Build
 
 on:
   workflow_dispatch:
