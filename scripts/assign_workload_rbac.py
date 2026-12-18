@@ -92,8 +92,9 @@ def migrate_legacy_operator(subscription, scope, apply, template, invoke=run, *,
         raise ValueError("Unexpected legacy operator assignment; manual review required")
     if not approved:
         raise ValueError("Legacy operator assignment requires explicit migration approval")
+    assignment_id = f"{target}/providers/Microsoft.Authorization/roleAssignments/{name}"
     invoke(["role", "assignment", "delete", "--subscription", subscription,
-            "--name", name, "--scope", target])
+            "--ids", assignment_id])
     if inventory():
         raise ValueError("Legacy operator assignment removal not verified")
 

@@ -54,10 +54,12 @@ az() {
           jq -cn --arg id "$id" --arg scope "$scope" --arg condition "$condition" --arg description "$description" --arg principal "$principal" \
             '{name:$id,scope:$scope,condition:$condition,conditionVersion:"2.0",description:$description,principalId:$principal,roleDefinitionId:"/providers/Microsoft.Authorization/roleDefinitions/f58310d9-a9f6-439a-9e8d-f62e7b41a168"}' ;;
         delete)
-          shift 3; local delete_id='' delete_scope=''
+          shift 3; local delete_id=''
           while [[ $# -gt 0 ]]; do case "$1" in
-            --name) delete_id="$2"; shift 2 ;; --scope) delete_scope="$2"; shift 2 ;; *) shift ;; esac; done
-          printf 'DELETE %s %s\n' "$delete_id" "$delete_scope" >&2 ;;
+            --ids) delete_id="$2"; shift 2 ;; --subscription|--output) shift 2 ;;
+            --only-show-errors) shift ;; *) return 2 ;; esac; done
+          [[ "$delete_id" == "/subscriptions/$TEST_SUBSCRIPTION_ID/"*"/providers/Microsoft.Authorization/roleAssignments/"* ]] || return 2
+          printf 'DELETE %s\n' "$delete_id" >&2 ;;
         *) return 1 ;; esac ;;
     *) return 1 ;;
   esac
@@ -88,6 +90,8 @@ az() {
         self.assertEqual(drift.returncode, 0, drift.stderr)
         self.assertEqual(len([json.loads(line) for line in drift.stdout.splitlines()]), 1)
         self.assertEqual(drift.stderr.count("DELETE "), 1)
+        self.assertIn(f"DELETE {assignments[0]['scope']}/providers/Microsoft.Authorization/roleAssignments/{assignments[0]['name']}\n",
+                      drift.stderr)
         env["MOCK_PRINCIPAL"] = "55555555-5555-5555-5555-555555555555"
         replacement = subprocess.run([bash], input=shell, cwd=ROOT, env=env, capture_output=True, text=True)
         self.assertEqual(replacement.returncode, 0, replacement.stderr)

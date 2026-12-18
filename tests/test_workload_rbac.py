@@ -33,8 +33,8 @@ class WorkloadRbacTest(unittest.TestCase):
             if args[:3] == ["role", "assignment", "list"]:
                 return rows
             if args[:3] == ["role", "assignment", "delete"]:
-                self.assertEqual(args[args.index("--scope") + 1], target)
-                self.assertEqual(args[args.index("--name") + 1], ROLE)
+                self.assertEqual(args, ["role", "assignment", "delete", "--subscription", SUB,
+                                        "--ids", f"{target}/providers/Microsoft.Authorization/roleAssignments/{ROLE}"])
                 deletes.append(args)
                 rows.remove(legacy)
                 return None

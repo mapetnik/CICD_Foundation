@@ -828,8 +828,9 @@ for target in "${workload_targets[@]}"; do
     fi
   done < <(jq -c --arg marker "$aib_marker" '.[] | select(.description == $marker)' <<<"$aib_existing")
   while IFS= read -r assignment; do
-    az role assignment delete --subscription "$TEST_SUBSCRIPTION_ID" --name "$(jq -er '.name' <<<"$assignment")" \
-      --scope "$(jq -er '.scope' <<<"$assignment")" --only-show-errors --output none
+    az role assignment delete --subscription "$TEST_SUBSCRIPTION_ID" \
+      --ids "$(jq -er '.scope + "/providers/Microsoft.Authorization/roleAssignments/" + .name' <<<"$assignment")" \
+      --only-show-errors --output none
   done < <(jq -c '.[]' <<<"$aib_delete")
   while IFS= read -r delegation; do
     assignment_id=$(jq -er '.id' <<<"$delegation"); scope=$(jq -er '.scope' <<<"$delegation"); condition=$(jq -er '.condition' <<<"$delegation")
