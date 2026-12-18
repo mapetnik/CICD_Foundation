@@ -36,7 +36,7 @@ concurrency:
 
 jobs:
   runner:
-    name: APPLY Preparation / Runner Selection
+    name: ${{ inputs.scope }} / ${{ inputs.stack }} / Runner Selection
     runs-on: ubuntu-latest
     outputs:
       target: ${{ steps.select.outputs.target }}
@@ -59,7 +59,7 @@ jobs:
           target=$(bash scripts/resolve-domain-runners.sh --target "$SCOPE" "$STACK" "$REGION")
           echo "target=$target" >> "$GITHUB_OUTPUT"
   execute:
-    name: APPLY Execution
+    name: ${{ inputs.scope }} / ${{ inputs.stack }} / APPLY Execution
     needs: runner
     if: >-
       github.run_attempt == 1 && github.event_name != 'pull_request' &&

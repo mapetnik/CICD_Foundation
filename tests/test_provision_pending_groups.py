@@ -20,12 +20,20 @@ class ProvisionPendingGroupsTest(unittest.TestCase):
         events = []
 
         class Admin:
+            exists = False
+            delegated = False
+
+            def verify_authorization(self, evidence):
+                self_test.assertIs(evidence, True)
+
             def pending(self, inventory):
                 events.append("pending")
-                return [inventory[0]["scope"]]
+                return [] if self.exists else [inventory[0]["scope"]]
 
             def reconcile(self, inventory):
                 events.append("admin-reconcile")
+                if not self.delegated:
+                    raise ValueError("Missing scoped delegation")
                 return {"pending": [], "assigned": [item["scope"] for item in inventory]}
 
         class Terraform:
@@ -58,7 +66,9 @@ class ProvisionPendingGroupsTest(unittest.TestCase):
 
         self_test = self
         terraform = Terraform()
-        result = provision("test", config, tenant, admin=Admin(), terraform=terraform)
+        admin = Admin()
+        admin.delegated = True
+        result = provision("test", config, tenant, admin=admin, terraform=terraform)
         self.assertEqual(result["pending"], [])
         self.assertLess(events.index("plan"), events.index("apply"))
         self.assertLess(events.index("apply"), events.index("admin-reconcile"))
@@ -69,6 +79,38 @@ class ProvisionPendingGroupsTest(unittest.TestCase):
             provision("test", config, tenant, admin=Admin(), terraform=terraform)
         self.assertNotIn("apply", events)
         self.assertNotIn("admin-reconcile", events)
+
+        # Protected TEST Greenfield: no write attempt until authorized bootstrap.
+        terraform.unsafe = False
+        admin.delegated = False
+        kwargs = dict(admin=admin, terraform=terraform, authorization_evidence=True,
+                      defer_new_group_rbac=True)
+        for forbidden_scope in ("prod", "tenant"):
+            with self.assertRaisesRegex(ValueError, "protected TEST"):
+                provision(forbidden_scope, config, tenant, **kwargs)
+        with self.assertRaisesRegex(ValueError, "creation is incomplete"):
+            provision("test", config, tenant, **kwargs)
+        self.assertNotIn("admin-reconcile", events)
+
+        original_apply = terraform.apply
+        def create_group(*args, **kw):
+            original_apply(*args, **kw)
+            admin.exists = True
+        terraform.apply = create_group
+        events.clear()
+        report = provision("test", config, tenant, **kwargs)
+        self.assertEqual(report, {"status": "authorization-required", "pending_rbac": [group["scope"]]})
+        self.assertEqual(events.count("apply"), 1)
+        self.assertNotIn("admin-reconcile", events)
+        events.clear()
+        with self.assertRaisesRegex(ValueError, "Missing scoped delegation"):
+            provision("test", config, tenant, **kwargs)
+        self.assertNotIn("apply", events)
+        admin.delegated = True
+        report = provision("test", config, tenant, **kwargs)
+        self.assertEqual(report["status"], "verified")
+        self.assertEqual(report["assigned"], [group["scope"]])
+        self.assertNotIn("apply", events)
 
 
 if __name__ == "__main__":

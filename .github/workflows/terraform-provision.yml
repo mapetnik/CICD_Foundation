@@ -2,6 +2,10 @@ name: Reusable Deployment / Preparation
 
 on:
   workflow_call:
+    outputs:
+      authorization_status:
+        description: Workload RBAC verification status after resource-group provisioning
+        value: ${{ jobs.preparation.outputs.authorization_status }}
     inputs:
       scope:
         required: true
@@ -22,6 +26,8 @@ permissions:
 jobs:
   preparation:
     name: Preparation Execution
+    outputs:
+      authorization_status: ${{ steps.provision.outputs.authorization_status }}
     if: >-
       contains(fromJSON('["initialize-state","provision-resource-groups"]'), inputs.operation) &&
       github.ref == 'refs/heads/main' &&
@@ -93,7 +99,8 @@ jobs:
           ARM_CLIENT_ID_RG_PROVISIONER: ${{ vars.ARM_CLIENT_ID_RG_PROVISIONER }}
           SINGLE_MAINTAINER_TEST_STATE_INITIALIZATION_APPROVAL: ${{ vars.SINGLE_MAINTAINER_TEST_STATE_INITIALIZATION_APPROVAL }}
         run: python scripts/bootstrap_state_init.py --scope "$PROVISION_SCOPE"
-      - name: Provision pending resource groups
+      - name: Provision resource groups and verify authorization
+        id: provision
         if: inputs.operation == 'provision-resource-groups'
         env:
           PROVISION_SCOPE: ${{ inputs.scope }}
@@ -108,7 +115,18 @@ jobs:
           APPLY_OBJECT_ID: ${{ vars.APPLY_OBJECT_ID }}
           RBAC_ADMIN_AZURE_CONFIG_DIR: ${{ runner.temp }}/rbac-admin-azure
           SINGLE_MAINTAINER_TEST_PROVISION_APPROVAL: ${{ vars.SINGLE_MAINTAINER_TEST_PROVISION_APPROVAL }}
-        run: python scripts/provision_pending_groups.py --scope "$PROVISION_SCOPE"
+        run: |
+          set -euo pipefail
+          report=$(python scripts/provision_pending_groups.py --scope "$PROVISION_SCOPE")
+          status=$(jq -er --arg scope "$PROVISION_SCOPE" '
+            if .status == "verified" and .pending == [] and (.assigned | type == "array") then .status
+            elif $scope == "test" and .status == "authorization-required" and (.pending_rbac | type == "array" and length > 0) then .status
+            else error("Unexpected provisioning result") end' <<<"$report")
+          echo "authorization_status=$status" >>"$GITHUB_OUTPUT"
+          echo "Workload authorization status: $status"
+          if [[ "$status" == authorization-required ]]; then
+            echo "::notice::Resource groups created; authorized bootstrap continuation and provisioning verification required before cutover."
+          fi
       - name: Remove protected scope values
         if: always() && env.PHASE_2B_VALUES_DIR != ''
         env:

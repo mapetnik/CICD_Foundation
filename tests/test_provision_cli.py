@@ -43,6 +43,7 @@ class ProvisionCliTest(unittest.TestCase):
             self.assertEqual(run_live("test", env=env, root=ROOT, invoke=invoke), {"pending_rbac": []})
             self.assertEqual(loaded, ["gate", "test", "tenant"])
             self.assertEqual(execute.call_args.args[:3], ("test", config, tenant))
+            self.assertIs(execute.call_args.kwargs["defer_new_group_rbac"], True)
             account["user"]["name"] = uid(7)
             with self.assertRaisesRegex(ValueError, "identity"):
                 run_live("test", env=env, root=ROOT, invoke=invoke)
