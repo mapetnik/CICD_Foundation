@@ -56,9 +56,39 @@ A missing group after creation, failed authorization check or failed RBAC
 reconciliation remains a workflow failure. No subscription-level mutation
 rights, alternate identities or production approval exceptions are introduced.
 
-The deployment graph uses static phase labels for skipped matrix jobs.
-Executed reusable PLAN/APPLY jobs identify their actual scope and domain;
-selection, dependencies and concurrency remain registry-driven.
+The deployment graph uses concise phase labels and compact scope/domain
+matrix keys. Deployment Preparation resolves runner targets once; reusable
+PLAN and APPLY jobs consume the same route. Drift uses the same routing
+contract. The existing dependency waves, protected environments, role
+separation and State writer queues are unchanged. GitHub may still show
+skipped phases in the graph.
+
+### GitHub-hosted runner image updates
+
+The signed saved-plan manifest records the exact producer image and
+platform. Standard GitHub-hosted runners can receive different image builds
+under the same OS label during rollout. The default comparison remains
+strict for every scope. If a TEST single-domain APPLY is blocked solely by
+an image build mismatch, a fresh protected manual dispatch can explicitly
+set `accept_test_runner_image_update=true`. This is independent of
+`accept_nonproduction_state_risk`; neither option implies the other.
+
+The image exception accepts only a newer numeric Ubuntu build of the same
+OS identifier on a GitHub-hosted linux_amd64 runner. The selected scope must
+be TEST, the ref protected main, the first run attempt, and the sole
+requested domain must match the signed manifest. Private runners, tenant,
+production, other scopes, OS changes, downgrades and any other manifest
+difference are blocked. The exact producer and consumer images are logged
+when accepted. Artifact digest, attestation, configuration, provider
+lockfile, Terraform version and all other manifest and State checks remain
+mandatory. Never edit a saved manifest or retry APPLY alone.
+
+After an image mismatch, dispatch a new run (fresh PLAN followed by APPLY).
+Do not use the GitHub rerun button. If the consumer receives an older build,
+wait for the hosted image rollout to finish or use a separately authorized,
+controlled runner strategy. Production image parity remains a prerequisite;
+this change does not implement a production custom image.
+
 
 Container creation through ARM does not demonstrate Blob data-plane access.
 An already private backend still requires an authorized private execution

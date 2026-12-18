@@ -10,10 +10,11 @@ permissions:
 
 jobs:
   discover:
-    name: Drift Controller / Selection and Discovery
+    name: Drift Preparation
     if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     outputs:
+      requests: ${{ steps.matrix.outputs.requests }}
       plans: ${{ steps.matrix.outputs.plans }}
       plans_count: ${{ steps.matrix.outputs.plans_count }}
     steps:
@@ -37,11 +38,13 @@ jobs:
             (($tenant | map(. + {state_writer_queue:"single"})) + [($domains | to_entries | sort_by(.key) | map(.value) | add // [])[] |
               {environment: .env, stack: .path, stack_name: .stack_name,
                github_plan_environment: .github_plan_environment, state_writer_queue: .state_writer_queue}])')
-          echo "plans=$plans" >> "$GITHUB_OUTPUT"
+          requests=$(bash scripts/resolve-domain-runners.sh --requests all <<<"$plans")
+          echo "requests=$requests" >> "$GITHUB_OUTPUT"
+          echo "plans=$(jq -c 'keys' <<<"$requests")" >> "$GITHUB_OUTPUT"
           printf 'plans_count=%s\n' "$(jq 'length' <<<"$plans")" >>"$GITHUB_OUTPUT"
 
   drift:
-    name: Drift Validation / Domain Matrix
+    name: Drift Check
     needs: discover
     if: needs.discover.outputs.plans != '[]'
     strategy:
@@ -56,14 +59,15 @@ jobs:
     uses: ./.github/workflows/terraform-plan.yml
     secrets: inherit
     with:
-      scope: ${{ matrix.request.environment }}
-      stack: ${{ matrix.request.stack_name }}
-      github_environment: ${{ matrix.request.github_plan_environment }}
-      state_writer_queue: ${{ matrix.request.state_writer_queue }}
+      runner_target: ${{ toJSON(fromJSON(needs.discover.outputs.requests)[matrix.request].runner_target) }}
+      scope: ${{ fromJSON(needs.discover.outputs.requests)[matrix.request].env }}
+      stack: ${{ fromJSON(needs.discover.outputs.requests)[matrix.request].domain }}
+      github_environment: ${{ fromJSON(needs.discover.outputs.requests)[matrix.request].github_plan_environment }}
+      state_writer_queue: ${{ fromJSON(needs.discover.outputs.requests)[matrix.request].state_writer_queue }}
       drift: true
 
   summary:
-    name: Drift Summary / Quality Gate
+    name: Drift Summary
     needs: [discover, drift]
     if: always()
     runs-on: ubuntu-latest

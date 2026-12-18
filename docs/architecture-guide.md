@@ -68,6 +68,41 @@ to reduce line count. Keep global, scope and runner instance defaults in their
 existing precedence order. New instances of supported types use configuration
 only; new resource types require an explicit module implementation.
 
+## V8 naming and execution conventions
+
+Use the Microsoft Cloud Adoption Framework naming components as the target
+convention for new designs: resource type, workload or purpose, environment,
+region and instance. Use the existing company code where required by the
+organization. The canonical source of naming prefixes and region codes
+remains `tenant.naming_standards` in `scopes/global.yaml`.
+
+| Object class | Convention | Example |
+|---|---|---|
+| Workload resource group | rg-<company>-<domain>-<scope>-<region>-<instance> | rg-mapetnik-network-test-weu-001 |
+| Framework backend group | Existing bootstrap-derived backend name | rg-mapetnik-tfstate-test-399d209b |
+| State storage | Existing globally unique alphanumeric name | stmapetniktest399d209b |
+| GitHub OIDC identity | gh-oidc-<framework>-<scope>-<role> | gh-oidc-cicd-foundation-test-plan |
+| Workflow | CI / CD / Ops / Terraform + short purpose | CD / Infrastructure |
+| Deployment request | <scope>/<domain> | test/network |
+
+Examples document existing conventions or the target for new designs, not
+new default resource names. Preserve existing naming algorithms, provider
+constraints, State keys, OIDC subjects, runner groups, and Terraform resource
+addresses. Storage accounts and other constrained names retain their
+resource-specific conventions. Do not normalize deployed names by replacing
+resources; any future naming migration requires an explicit reviewed plan.
+Framework administration identities and State resources are distinct from
+domain workload infrastructure.
+
+Deployment preparation resolves all selected requests and runner targets
+once from the registry and YAML. Each matrix contains compact scope/domain
+keys, not complete request objects. PLAN and APPLY consume the same routing
+record, execute as separate reusable jobs and retain the original dependency
+waves and per-scope State writer interlocks. A private target without an
+active configured pool fails closed; no public fallback is added. A
+configured target is not a guarantee of runner availability or the exact
+GitHub-hosted image build scheduled by GitHub.
+
 ## Dynamic scopes, regions, instances, and dependencies
 
 The resolver discovers fragments recursively. A resource is identified by its

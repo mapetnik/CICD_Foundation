@@ -2,6 +2,24 @@
 
 Author: Sebastian Staszek
 
+## V8 - Deployment orchestration and naming optimization
+
+- Resolve runner routing once in the existing deployment and drift selectors;
+  use compact scope/domain matrix keys and single-job reusable PLAN/APPLY
+  workflows. Retain dependency waves, State concurrency, workflow paths and
+  protected role-specific execution.
+- Add short deployment run titles and phase labels. Handle skipped jobs
+  without timestamps in the summary.
+- Diagnose manifest differences by field name only. Add a separate, optional
+  first-attempt protected TEST single-domain dispatch switch for a newer
+  GitHub-hosted Ubuntu image build with the same OS and architecture. Default
+  parity remains strict; no private, tenant or production exception.
+- Align naming guidance for future resources with CAF naming components while
+  preserving deployed names, identifiers and State bindings.
+- Preserve all Terraform versions, provider locks, encrypted-plan attestation,
+  State integrity checks, permissions and approval controls. No new Azure
+  resources, repository files or live operations are introduced.
+
 ## V7.3 - Workflow naming consolidation
 
 - Use concise CI, CD, Ops and Terraform workflow display names for a clearer

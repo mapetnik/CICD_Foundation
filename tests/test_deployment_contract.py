@@ -45,17 +45,54 @@ class DeploymentContractTest(unittest.TestCase):
         for name in expected:
             self.assertIn("matrix", jobs[name]["strategy"])
             self.assertNotIn("${{", jobs[name]["name"])
-            self.assertEqual(jobs[name]["with"]["stack"], "${{ matrix.request.domain }}")
+            self.assertEqual(jobs[name]["with"]["stack"], "${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].domain }}")
+            self.assertEqual(jobs[name]["with"]["runner_target"],
+                             "${{ toJSON(fromJSON(needs.preflight.outputs.requests)[matrix.request].runner_target) }}")
         for operation in ("plan", "apply"):
             child = yaml.safe_load(
                 (ROOT / f".github/workflows/terraform-{operation}.yml").read_text(encoding="ascii")
             )
-            for job in ("runner", "execute"):
-                self.assertIn("${{ inputs.scope }} / ${{ inputs.stack }}", child["jobs"][job]["name"])
+            self.assertEqual(set(child["jobs"]), {"execute"})
+            self.assertIn("${{ inputs.scope }} / ${{ inputs.stack }}", child["jobs"]["execute"]["name"])
+            self.assertEqual(child["jobs"]["execute"]["runs-on"], "${{ fromJSON(inputs.runner_target) }}")
+            self.assertTrue(child[True]["workflow_call"]["inputs"]["runner_target"]["required"])
+        drift = yaml.safe_load((ROOT / ".github/workflows/drift-detection.yml").read_text(encoding="ascii"))
+        self.assertIn("runner_target", drift["jobs"]["drift"]["with"])
         self.assertFalse(any(name.startswith("plan-identity") for name in jobs))
         summary = jobs["summary"]
         self.assertTrue(summary["if"].endswith("always()"))
         self.assertIn("GITHUB_STEP_SUMMARY", summary["steps"][0]["run"])
+
+    def test_dispatcher_resolves_compact_routes_and_limits_runner_update(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="ascii"))
+        script = next(step["run"] for step in workflow["jobs"]["preflight"]["steps"] if step.get("id") == "request")
+        for scope, stack, action, accept, blocked in (
+            ("test", "network", "apply", "true", False),
+            ("test", "network", "plan", "false", False),
+            ("test", "all", "initialize-state", "false", False),
+            ("prod", "network", "apply", "true", True),
+            ("test", "all", "apply", "true", True),
+            ("test", "network", "plan", "true", True),
+        ):
+            with self.subTest(scope=scope, stack=stack, action=action, accept=accept), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "outputs"
+                env = dict(os.environ, EVENT="workflow_dispatch", BASE="", SCOPE=scope, STACK=stack,
+                           PROFILE="configured", ACTION=action, REF_PROTECTED="true",
+                           ACCEPT_NONPRODUCTION_STATE_RISK="false", ACCEPT_TEST_RUNNER_IMAGE_UPDATE=accept,
+                           REGION="all", GITHUB_REF="refs/heads/main", GITHUB_RUN_ATTEMPT="1",
+                           GITHUB_OUTPUT=str(output))
+                run = subprocess.run(["bash", "-c", script], cwd=ROOT, env=env, capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                lines = [line.split("=", 1) for line in output.read_text().splitlines()]
+                values = dict(lines)
+                self.assertEqual(len(lines), len(values))
+                self.assertEqual(bool(values["blocked_reason"]), blocked)
+                requests = json.loads(values["requests"])
+                if blocked or action == "initialize-state":
+                    self.assertEqual(requests, {})
+                else:
+                    self.assertEqual(json.loads(values["foundation"]), ["test/network"])
+                    self.assertEqual(requests["test/network"]["runner_target"], "ubuntu-latest")
 
     def test_preparation_summary_distinguishes_authorization_handoff(self):
         workflow = yaml.safe_load(
@@ -63,7 +100,7 @@ class DeploymentContractTest(unittest.TestCase):
         )
         script = workflow["jobs"]["summary"]["steps"][0]["run"]
         # Exercise the actual summary shell with a read-only mocked job response.
-        script = "gh() { echo '{\"jobs\":[] }'; }\n" + script
+        script = "gh() { echo '{\"jobs\":[{\"name\":\"Skipped\",\"started_at\":null,\"completed_at\":null,\"conclusion\":\"skipped\"}]}'; }\n" + script
         with tempfile.TemporaryDirectory() as directory:
             summary = Path(directory) / "summary.md"
             for scope, status, result, expected, success in (

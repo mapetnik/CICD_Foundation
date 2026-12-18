@@ -268,6 +268,31 @@ class SecureRolloutTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "digest mismatch"):
                 verify_payload(context, directory)
 
+    def test_test_hosted_image_update_requires_explicit_authorized_dispatch(self):
+        manifest = dict(self.manifest, scope="test", stack="network",
+                        runner_image="ubuntu26@20261129.15.1", runner_platform="linux_amd64")
+        fields = dict(manifest, runner_image="ubuntu26@20261214.36.1")
+        dispatch = {
+            "ACCEPT_TEST_RUNNER_IMAGE_UPDATE": "true", "EXECUTION_RUNNER_ENVIRONMENT": "github-hosted",
+            "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_REF": "refs/heads/main", "GITHUB_REF_PROTECTED": "true",
+            "REQUESTED_SCOPE": "test", "REQUESTED_STACK": "network", "REQUESTED_ACTION": "apply",
+            "TARGET_ENVIRONMENT": "test", "SECURE_ROLE": "apply",
+        }
+        secure_rollout.verify_execution_context(manifest, fields, dispatch)
+        for key in dispatch:
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "runner_image"):
+                secure_rollout.verify_execution_context(manifest, fields, dict(dispatch, **{key: ""}))
+        for changes in ({"scope": "prod"}, {"scope": "tenant"}, {"stack": "avd"}, {"stack": "w365"},
+                        {"runner_platform": "linux_arm64"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                secure_rollout.verify_execution_context(dict(manifest, **changes), dict(fields, **changes), dispatch)
+        for image in ("ubuntu24@20261214.36.1", "ubuntu26@20261101.1.1", "private@20261214.36.1"):
+            with self.subTest(image=image), self.assertRaises(ValueError):
+                secure_rollout.verify_execution_context(manifest, dict(fields, runner_image=image), dispatch)
+        with self.assertRaisesRegex(ValueError, "config_sha256, runner_image"):
+            secure_rollout.verify_execution_context(manifest, dict(fields, config_sha256="changed"), dispatch)
+
     def test_claims_reject_wrong_role_or_context(self):
         fields = self.manifest
         subject = "example:job_workflow_ref:approved"

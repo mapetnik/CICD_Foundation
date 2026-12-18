@@ -21,6 +21,9 @@ on:
       github_environment:
         required: true
         type: string
+      runner_target:
+        type: string
+        required: true
       state_writer_queue:
         type: string
         required: true
@@ -38,39 +41,15 @@ concurrency:
   queue: ${{ inputs.state_writer_queue }}
 
 jobs:
-  runner:
-    name: ${{ inputs.scope }} / ${{ inputs.stack }} / Runner Selection
-    runs-on: ubuntu-latest
-    outputs:
-      target: ${{ steps.select.outputs.target }}
-    steps:
-      - name: Checkout runner resolver
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - name: Install resolver Python
-        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
-        with:
-          python-version: '3.12'
-      - name: Install resolver dependencies
-        run: python -m pip install -r scripts/ci-requirements.txt
-      - name: Select execution runner
-        id: select
-        env:
-          SCOPE: ${{ inputs.scope }}
-          STACK: ${{ inputs.stack }}
-          REGION: ${{ inputs.region }}
-        run: |
-          target=$(bash scripts/resolve-domain-runners.sh --target "$SCOPE" "$STACK" "$REGION")
-          echo "target=$target" >> "$GITHUB_OUTPUT"
   execute:
-    name: ${{ inputs.scope }} / ${{ inputs.stack }} / PLAN Execution
-    needs: runner
+    name: ${{ inputs.scope }} / ${{ inputs.stack }} / Plan
     if: >-
       github.run_attempt == 1 && github.event_name != 'pull_request' &&
       github.event_name != 'pull_request_target' && github.ref == 'refs/heads/main' &&
       (github.ref_protected ||
        (inputs.scope == 'test' && github.event_name == 'workflow_dispatch'))
     environment: ${{ inputs.github_environment }}
-    runs-on: ${{ fromJSON(needs.runner.outputs.target) }}
+    runs-on: ${{ fromJSON(inputs.runner_target) }}
     permissions:
       contents: read
       actions: read
