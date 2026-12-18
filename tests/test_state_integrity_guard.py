@@ -147,6 +147,69 @@ class StateIntegrityGuardTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Azure write-exclusion approval"):
                     require_apply_controls(self.manifest, json.dumps({STACK: record}), CLIENT, now=self.now)
 
+    def test_nonproduction_risk_acceptance_is_explicit_and_never_production(self):
+        dispatch = {
+            "ACCEPT_NONPRODUCTION_STATE_RISK": "true", "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "GITHUB_RUN_ATTEMPT": "1", "GITHUB_REF": "refs/heads/main", "GITHUB_REF_PROTECTED": "true",
+            "REQUESTED_SCOPE": "test", "REQUESTED_STACK": STACK, "REQUESTED_ACTION": "apply",
+            "TARGET_ENVIRONMENT": "test",
+        }
+        self.assertEqual(require_apply_controls(self.manifest, "", CLIENT, dispatch=dispatch),
+                         "nonproduction-risk-accepted")
+        for field, value in (
+            ("GITHUB_EVENT_NAME", "push"), ("GITHUB_RUN_ATTEMPT", "2"),
+            ("GITHUB_REF", "refs/heads/feature"), ("GITHUB_REF_PROTECTED", "false"),
+            ("REQUESTED_SCOPE", "all"), ("REQUESTED_STACK", "all"),
+            ("REQUESTED_ACTION", "plan"), ("TARGET_ENVIRONMENT", "prod-apply"),
+            ("ACCEPT_NONPRODUCTION_STATE_RISK", "false"),
+        ):
+            with self.subTest(field=field):
+                with self.assertRaises(ValueError):
+                    require_apply_controls(self.manifest, "", CLIENT, dispatch=dict(dispatch, **{field: value}))
+        for scope in ("prod", "tenant"):
+            with self.subTest(scope=scope), self.assertRaises(ValueError):
+                require_apply_controls(dict(self.manifest, scope=scope), "", CLIENT,
+                                       dispatch=dict(dispatch, REQUESTED_SCOPE=scope))
+        with self.assertRaises(ValueError):
+            require_apply_controls(self.manifest, "{}", CLIENT, dispatch=dispatch)
+        self.assertIsNone(require_apply_controls(self.manifest, json.dumps({STACK: self.approval}),
+                                                CLIENT, dispatch=dispatch))
+        prod = dict(self.manifest, scope="prod", backend=dict(BACKEND, key=binding("prod", STACK)[1]))
+        prod_record = dict(self.approval, scope="prod", environment="prod-apply", backend=prod["backend"])
+        self.assertIsNone(require_apply_controls(prod, json.dumps({STACK: prod_record}), CLIENT))
+
+    def test_nonproduction_plan_blocks_publication_if_storage_baseline_fails(self):
+        with TemporaryDirectory() as folder, patch.dict(os.environ, {
+            "SECURE_ROLE": "plan", "ACCEPT_NONPRODUCTION_STATE_RISK": "true",
+        }, clear=True), patch.object(sys, "argv", [
+            "secure_rollout", "plan", "test", STACK, "all", "all", folder,
+        ]), patch.multiple(
+            secure_rollout, context=lambda *_: (self.manifest, {}, []),
+            require_identity=lambda *_: None, initialize=lambda *_: None,
+            snapshot=lambda *_: self.manifest, verify_saved_backend=lambda *_: None,
+            command=lambda *_, **__: subprocess.CompletedProcess([], 0, b"", b""),
+            terraform=lambda *_, **__: subprocess.CompletedProcess([], 0, b'{"resource_changes":[]}', b""),
+        ), patch.object(secure_rollout, "require_storage_baseline", side_effect=ValueError("baseline failed")) as baseline, \
+                patch.object(secure_rollout, "bundle") as publish:
+            self.assertEqual(secure_rollout.main(), 1)
+            baseline.assert_called_once()
+            publish.assert_not_called()
+
+    def test_nonproduction_storage_baseline_requires_exact_account_and_disabled_shared_access(self):
+        backend = self.manifest["backend"]
+        resource_id = (f"/subscriptions/{backend['subscription_id']}/resourceGroups/{backend['resource_group_name']}"
+                       f"/providers/Microsoft.Storage/storageAccounts/{backend['storage_account_name']}")
+        metadata = {"id": resource_id, "sharedKey": False, "publicBlob": False}
+        for change in ({}, {"id": "/wrong"}, {"sharedKey": None}, {"sharedKey": True}, {"publicBlob": True}):
+            with self.subTest(change=change), patch.object(secure_rollout, "command", return_value=
+                    subprocess.CompletedProcess([], 0, json.dumps(dict(metadata, **change)).encode(), b"")) as call:
+                if change:
+                    with self.assertRaises(ValueError):
+                        secure_rollout.require_storage_baseline(self.manifest)
+                else:
+                    secure_rollout.require_storage_baseline(self.manifest)
+                self.assertEqual(call.call_args.args[0][:4], ["az", "storage", "account", "show"])
+
     def test_missing_before_init_does_not_recreate_state(self):
         self.blob.failure = "missing"
         self.assertEqual(self.exercise(), 1)

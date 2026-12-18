@@ -36,8 +36,8 @@ class DeploymentContractTest(unittest.TestCase):
         )
         jobs = workflow["jobs"]
         expected = {
-            "tenant-plan-1", "tenant-apply-1", "tenant-plan-2", "tenant-apply-2",
-            "azure-plan-1", "azure-apply-1", "azure-plan-2", "azure-apply-2",
+            "foundation-plan", "foundation-apply", "tenant-plan-2", "tenant-apply-2",
+            "azure-plan-2", "azure-apply-2",
         }
         self.assertTrue(expected.issubset(jobs))
         for name in expected:

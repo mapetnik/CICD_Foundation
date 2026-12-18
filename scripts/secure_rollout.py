@@ -230,6 +230,7 @@ def terraform(fields, arguments, *, allowed=(0,)):
         raise ValueError("Unexpected Terraform operation for the PLAN identity")
     env.pop("GH_TOKEN", None)
     env.pop("STATE_INTEGRITY_APPROVALS", None)
+    env.pop("ACCEPT_NONPRODUCTION_STATE_RISK", None)
     if "_data_dir" in fields:
         env["TF_DATA_DIR"] = str(fields["_data_dir"])
         env["TF_CLI_CONFIG_FILE"] = str(fields["_data_dir"].parent / "terraform.rc")
@@ -238,6 +239,29 @@ def terraform(fields, arguments, *, allowed=(0,)):
     check_terraform("terraform")
     return command(["terraform", f'-chdir={ROOT / "stacks" / fields["stack"]}', *arguments],
                    env=env, allowed=allowed)
+
+
+
+def require_storage_baseline(manifest):
+    """Verify observable Storage controls, not effective external writer exclusion."""
+    accounts = [manifest["backend"], *(item["backend"] for item in manifest["dependencies"].values())]
+    seen = set()
+    for backend in accounts:
+        identity = tuple(backend[name] for name in ("subscription_id", "resource_group_name", "storage_account_name"))
+        if identity in seen:
+            continue
+        seen.add(identity)
+        subscription, group, account = identity
+        expected = f"/subscriptions/{subscription}/resourceGroups/{group}/providers/Microsoft.Storage/storageAccounts/{account}"
+        metadata = strict_json(command([
+            "az", "storage", "account", "show", "--subscription", subscription,
+            "--resource-group", group, "--name", account,
+            "--query", "{id:id,sharedKey:allowSharedKeyAccess,publicBlob:allowBlobPublicAccess}",
+            "--output", "json", "--only-show-errors",
+        ]).stdout)
+        if (str(metadata.get("id", "")).lower() != expected.lower()
+                or metadata.get("sharedKey") is not False or metadata.get("publicBlob") is not False):
+            raise ValueError("Nonproduction State storage baseline is not satisfied")
 
 
 def require_identity(scope_json):
@@ -419,8 +443,10 @@ def main():
             download(fields, args.artifact_id, directory)
             protect_plan(directory / "payload.zip", "decrypt")
             manifest = verify_payload(fields, directory)
-            require_apply_controls(manifest, os.environ.get("STATE_INTEGRITY_APPROVALS", ""),
-                                   os.environ.get("EXPECTED_ROLE_CLIENT_ID", ""))
+            approval_mode = require_apply_controls(manifest, os.environ.get("STATE_INTEGRITY_APPROVALS", ""),
+                                                   os.environ.get("EXPECTED_ROLE_CLIENT_ID", ""), dispatch=os.environ)
+            if approval_mode == "nonproduction-risk-accepted":
+                print("::warning::Nonproduction State risk accepted for this dispatch; external writer exclusion is NOT verified.")
             if args.mode == "verify":
                 return 0
         else:
@@ -453,8 +479,9 @@ def main():
                 require_endpoint_migration_guard(strict_json(
                     terraform(execution, ["show", "-json", str(plan)]).stdout), config)
             require_same_snapshot(before, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
-            require_apply_controls(manifest, os.environ.get("STATE_INTEGRITY_APPROVALS", ""),
-                                   os.environ.get("EXPECTED_ROLE_CLIENT_ID", ""))
+            if require_apply_controls(manifest, os.environ.get("STATE_INTEGRITY_APPROVALS", ""),
+                                      os.environ.get("EXPECTED_ROLE_CLIENT_ID", ""), dispatch=os.environ) != approval_mode:
+                raise ValueError("State approval mode changed before APPLY")
             terraform(execution, ["apply", "-input=false", "-lock=true", "-lock-timeout=0s", str(plan)])
             after = snapshot(args.scope, args.stack, fields["backend"], config)
             if (after["state"]["lineage"] != before["state"]["lineage"]
@@ -507,6 +534,13 @@ def main():
                     f"|---:|---:|---:|---:|\n"
                     f"| {counts['create']} | {counts['update']} | {counts['delete']} | {counts['replace']} |\n"
                 )
+        # The PLAN principal already has account metadata read access. Require
+        # this check before the same-run attested bundle can be published; do
+        # not expand APPLY's container-scoped permissions.
+        if os.environ.get("ACCEPT_NONPRODUCTION_STATE_RISK") == "true":
+            require_storage_baseline(dict(fields, **before))
+            print(json.dumps({"event": "nonproduction_storage_baseline_verified",
+                              "external_writer_exclusion_verified": False}))
         now = datetime.now(timezone.utc)
         manifest = dict(
             fields, **before, schema_version=1, plan_sha256=digest(plan.read_bytes()),

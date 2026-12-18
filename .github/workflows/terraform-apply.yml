@@ -78,6 +78,11 @@ jobs:
       EXPECTED_REPOSITORY_OWNER_ID: ${{ vars.DEPLOYMENT_REPOSITORY_OWNER_ID }}
       EXPECTED_ROLE_CLIENT_ID: ${{ vars.ARM_CLIENT_ID_APPLY }}
       STATE_INTEGRITY_APPROVALS: ${{ secrets.STATE_INTEGRITY_APPROVALS }}
+      ACCEPT_NONPRODUCTION_STATE_RISK: ${{ github.event.inputs.accept_nonproduction_state_risk }}
+      REQUESTED_SCOPE: ${{ github.event.inputs.scope }}
+      REQUESTED_STACK: ${{ github.event.inputs.stack }}
+      REQUESTED_ACTION: ${{ github.event.inputs.action }}
+      TARGET_ENVIRONMENT: ${{ inputs.github_environment }}
       EXPECTED_OTHER_ROLE_CLIENT_ID: ${{ vars.DEPLOYMENT_OTHER_ROLE_CLIENT_ID_APPLY }}
       SECURE_ROLE: apply
       EXPECTED_OIDC_SUBJECT: ${{ vars.DEPLOYMENT_OIDC_SUBJECT_APPLY }}
