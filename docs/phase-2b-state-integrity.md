@@ -84,8 +84,19 @@ Azure rights are granted. APPLY retains all final State generation checks, but
 does not re-read account settings with the container-scoped APPLY identity.
 This limited check does not prove effective external writer exclusion or prevent
 subsequent privileged control-plane changes or competing lease operations. Keep external operators and recovery writers inactive during testing.
-Do not use the test path for production-bearing State. No live validation of V7
-has been performed.
+Do not use the test path for production-bearing State.
+
+V7.1 changes only the explicitly accepted nonproduction convergence PLAN to
+`-lock=false` within the existing scope writer queue. Native APPLY still uses
+`-lock=true`. The extra convergence lease could itself change Blob metadata
+and therefore the ETag and version. Check the entire target and dependency
+generation immediately before and after convergence; any difference, active
+lease, failed read, or nonempty plan still fails. This check is not independent
+writer exclusion: the APPLY identity still has State write access and external
+writers must stay inactive. The strict approval path is unchanged, including
+its convergence lease and generation check; it may still reject a legitimate
+lock metadata change and requires separate resolution before production use.
+Never reuse the consumed plan after a failure.
 
 ## Remaining race and required Azure controls
 

@@ -497,7 +497,14 @@ def main():
                     if validator != "scripts/validate-intune-policy-conflicts.sh":
                         raise ValueError("Unsupported Intune validator")
                     command(["bash", str(ROOT / validator)], env=validation_env)
-            check = terraform(execution, ["plan", "-input=false", "-detailed-exitcode", "-lock=true",
+            # A second native lock changes Azure Blob metadata and can invalidate
+            # our own post-APPLY fingerprint. Only the explicitly accepted
+            # nonproduction path may omit that lock for convergence (never APPLY).
+            lock = "-lock=true"
+            if approval_mode == "nonproduction-risk-accepted":
+                require_same_snapshot(after, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
+                lock = "-lock=false"
+            check = terraform(execution, ["plan", "-input=false", "-detailed-exitcode", lock,
                                        f"-var=environment={args.scope}", *targets], allowed=(0, 2))
             require_same_snapshot(after, snapshot(args.scope, args.stack, fields["backend"], config), generation=True)
             if check.returncode:
