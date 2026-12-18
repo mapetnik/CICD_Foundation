@@ -1,4 +1,4 @@
-name: Drift Detection / Scheduled
+name: Ops / Drift Detection
 
 on:
   schedule:

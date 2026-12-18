@@ -2,6 +2,15 @@
 
 Author: Sebastian Staszek
 
+## V7.3 - Workflow naming consolidation
+
+- Use concise CI, CD, Ops and Terraform workflow display names for a clearer
+  Actions overview. Keep Dependabot's native display name.
+- Preserve workflow paths, triggers, job names and IDs, required check context,
+  OIDC bindings, permissions and deployment behavior.
+- Verify the repository's existing required checks before merging. No changes
+  to branch protection or approval settings are part of this update.
+
 ## V7.2 - Workflow presentation and TEST Greenfield authorization handoff
 
 - Use static English matrix phase labels and dynamic scope/domain names in

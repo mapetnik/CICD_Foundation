@@ -1,4 +1,4 @@
-name: Infrastructure Deployment
+name: CD / Infrastructure
 
 on:
   push:

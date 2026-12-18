@@ -1,4 +1,4 @@
-name: Reusable Deployment / Preparation
+name: Terraform / Prepare
 
 on:
   workflow_call:
