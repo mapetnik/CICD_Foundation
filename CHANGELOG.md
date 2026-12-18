@@ -2,6 +2,16 @@
 
 Author: Sebastian Staszek
 
+## V7.1 - Nonproduction post-APPLY convergence correction
+
+- In the explicitly accepted nonproduction risk path only, omit the second
+  lease during convergence and verify the complete State generation before
+  and after the check. Native APPLY locking and strict approval paths unchanged.
+- Preserve fail-closed handling of drift, active leases, missing State and
+  changed content or generation. No new roles, workflows or repository files.
+- Strict production convergence remains fail-closed; its lock metadata
+  behavior requires separate validation before production use.
+
 ## V7 - Security profile and deployment orchestration optimization
 
 - Keep strict State write-exclusion approval for production, tenant and push

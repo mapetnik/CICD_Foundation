@@ -79,7 +79,8 @@ class StateIntegrityGuardTest(unittest.TestCase):
                              reviewed_at=stamp(self.now - timedelta(minutes=1)),
                              expires_at=stamp(self.now + timedelta(minutes=30)))
 
-    def exercise(self, *, prepare=None, native=None, approved=True, mode="apply"):
+    def exercise(self, *, prepare=None, native=None, approved=True, mode="apply",
+                 risk=False, convergence=None):
         self.stages = []
         observations = 0
         with TemporaryDirectory() as folder:
@@ -91,6 +92,13 @@ class StateIntegrityGuardTest(unittest.TestCase):
                 "ACTIONS_ID_TOKEN_REQUEST_URL": "https://fixture.invalid",
                 "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "mock",
             }
+
+            if risk:
+                env.update(STATE_INTEGRITY_APPROVALS="", ACCEPT_NONPRODUCTION_STATE_RISK="true",
+                           GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_RUN_ATTEMPT="1",
+                           GITHUB_REF="refs/heads/main", GITHUB_REF_PROTECTED="true",
+                           REQUESTED_SCOPE="test", REQUESTED_STACK=STACK, REQUESTED_ACTION="apply",
+                           TARGET_ENVIRONMENT="test")
 
             def verified(*_):
                 (directory / "backend.json").write_bytes(fixture.metadata(key=BACKEND["key"]))
@@ -112,7 +120,11 @@ class StateIntegrityGuardTest(unittest.TestCase):
                 self.assertIn(operation, {"init", "version", "apply", "plan"})
                 self.stages.append(operation)
                 if operation == "plan":
-                    self.assertIn("-lock=true", argv)
+                    self.assertIn("-lock=false" if risk else "-lock=true", argv)
+                    self.assertNotIn("-lock=true" if risk else "-lock=false", argv)
+                    self.assertIn("-detailed-exitcode", argv)
+                    if convergence:
+                        return subprocess.CompletedProcess(argv, convergence(), b"", b"")
                 if operation == "init":
                     self.assertIn("-backend=false", argv)
                     self.assertFalse((directory / "terraform-data" / "terraform.tfstate").exists())
@@ -301,6 +313,54 @@ class StateIntegrityGuardTest(unittest.TestCase):
             self.blob.state["outputs"] = {"unexpected": True}
         self.assertEqual(self.exercise(native=native), 1)
         self.assertEqual(self.stages[-2:], ["apply", "snapshot-4"])
+        self.assertNotIn("plan", self.stages)
+
+    def test_nonproduction_convergence_avoids_self_induced_lock_generation(self):
+        def native():
+            self.blob.state["serial"] += 1
+            self.blob.etag = "apply-etag"
+            self.blob.version = "apply-version"
+        def convergence():
+            self.assertEqual(self.stages[-2:], ["snapshot-5", "plan"])
+            return 0
+        self.assertEqual(self.exercise(risk=True, native=native, convergence=convergence), 0)
+        self.assertEqual(self.stages[-3:], ["snapshot-5", "plan", "snapshot-6"])
+
+    def test_strict_convergence_retains_native_lock_and_generation_guard(self):
+        def lock_metadata_change():
+            self.blob.etag = "lock-metadata-etag"
+            self.blob.version = "lock-metadata-version"
+            return 0
+        self.assertEqual(self.exercise(convergence=lock_metadata_change), 1)
+        self.assertEqual(self.stages[-2:], ["plan", "snapshot-5"])
+
+    def test_nonproduction_convergence_rejects_generation_changes(self):
+        for fault in ("etag", "version", "content", "lineage", "serial", "lease", "missing"):
+            with self.subTest(fault=fault):
+                self.blob = BlobSimulation()
+                def change():
+                    if fault == "content":
+                        self.blob.state["outputs"] = {"changed": True}
+                    elif fault == "lineage":
+                        self.blob.state["lineage"] = "00000000-0000-0000-0000-000000000003"
+                    elif fault == "serial":
+                        self.blob.state["serial"] += 1
+                    elif fault == "lease":
+                        self.blob.lease = True
+                    elif fault == "missing":
+                        self.blob.failure = "blobnotfound"
+                    else:
+                        setattr(self.blob, fault, "changed")
+                    return 0
+                self.assertEqual(self.exercise(risk=True, convergence=change), 1)
+                self.assertEqual(self.stages[-2:], ["plan", "snapshot-6"])
+
+    def test_nonproduction_convergence_rejects_drift_and_precheck_changes(self):
+        self.assertEqual(self.exercise(risk=True, convergence=lambda: 2), 1)
+        def change(number):
+            if number == 5:
+                self.blob.etag = "unexpected"
+        self.assertEqual(self.exercise(risk=True, prepare=change), 1)
         self.assertNotIn("plan", self.stages)
 
     def test_invalid_backend_target_fails_before_initialization(self):
