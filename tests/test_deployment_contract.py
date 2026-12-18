@@ -1,6 +1,8 @@
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
+import json
+import os
 import re
 import shutil
 import subprocess
@@ -42,11 +44,47 @@ class DeploymentContractTest(unittest.TestCase):
         self.assertTrue(expected.issubset(jobs))
         for name in expected:
             self.assertIn("matrix", jobs[name]["strategy"])
-            self.assertIn("${{ matrix.request.domain }}", jobs[name]["name"])
+            self.assertNotIn("${{", jobs[name]["name"])
+            self.assertEqual(jobs[name]["with"]["stack"], "${{ matrix.request.domain }}")
+        for operation in ("plan", "apply"):
+            child = yaml.safe_load(
+                (ROOT / f".github/workflows/terraform-{operation}.yml").read_text(encoding="ascii")
+            )
+            for job in ("runner", "execute"):
+                self.assertIn("${{ inputs.scope }} / ${{ inputs.stack }}", child["jobs"][job]["name"])
         self.assertFalse(any(name.startswith("plan-identity") for name in jobs))
         summary = jobs["summary"]
         self.assertTrue(summary["if"].endswith("always()"))
         self.assertIn("GITHUB_STEP_SUMMARY", summary["steps"][0]["run"])
+
+    def test_preparation_summary_distinguishes_authorization_handoff(self):
+        workflow = yaml.safe_load(
+            (ROOT / ".github/workflows/deploy.yml").read_text(encoding="ascii")
+        )
+        script = workflow["jobs"]["summary"]["steps"][0]["run"]
+        # Exercise the actual summary shell with a read-only mocked job response.
+        script = "gh() { echo '{\"jobs\":[] }'; }\n" + script
+        with tempfile.TemporaryDirectory() as directory:
+            summary = Path(directory) / "summary.md"
+            for scope, status, result, expected, success in (
+                ("test", "authorization-required", "success", "authorization-required", True),
+                ("test", "verified", "success", "success", True),
+                ("test", "", "success", "failed", False),
+                ("test", "authorization-required", "failure", "failed", False),
+                ("prod", "authorization-required", "success", "failed", False),
+            ):
+                with self.subTest(scope=scope, status=status, result=result):
+                    summary.write_text("", encoding="ascii")
+                    env = dict(os.environ, GITHUB_STEP_SUMMARY=str(summary), GITHUB_SHA="a" * 40,
+                               GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REPOSITORY="example/repo",
+                               GITHUB_RUN_ID="1", OPERATION="provision-resource-groups", SCOPE=scope,
+                               DOMAINS="[]", PROFILE="configured", REGION="all", COMPONENT="all",
+                               BLOCKED_REASON="", PREPARATION_STATUS=status,
+                               NEEDS=json.dumps({"preflight": {"result": "success"},
+                                                 "preparation": {"result": result}}))
+                    run = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+                    self.assertEqual(run.returncode == 0, success, run.stderr)
+                    self.assertIn(f"| Overall | **{expected}** |", summary.read_text(encoding="ascii"))
 
     def test_routine_workflows_block_privileged_resources(self):
         self.assertFalse(routine_pim_enabled("tenant", "identity"))

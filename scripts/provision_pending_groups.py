@@ -16,13 +16,16 @@ from terraform_group_adapter import TerraformGroupAdapter
 from workload_rbac_adapter import WorkloadRbacAdapter
 
 
-def provision(scope, config, tenant, *, admin=None, terraform, authorization_evidence=None, pending=None):
+def provision(scope, config, tenant, *, admin=None, terraform, authorization_evidence=None, pending=None,
+              defer_new_group_rbac=False):
     """Provision via Terraform and reconcile RBAC using separate adapters.
 
     Adapters supply the authenticated operations; Terraform's adapter must
     return a saved-plan handle and its JSON representation and implement the
     existing write-exclusion approval and state fingerprint controls.
     """
+    if defer_new_group_rbac and (scope != "test" or admin is None or authorization_evidence is not True):
+        raise ValueError("Deferred authorization is limited to the protected TEST preparation path")
     inventory = resolve(scope, config, tenant)
     backend_group = config["global"]["state_backend"]["resource_group_name"]
     if authorization_evidence is not None:
@@ -58,6 +61,12 @@ def provision(scope, config, tenant, *, admin=None, terraform, authorization_evi
         terraform.apply(scope, root, backend, saved, lock=True)
     if authorization_evidence is not None:
         admin.verify_authorization(authorization_evidence)
+    if defer_new_group_rbac and pending:
+        # Bootstrap cannot grant group-scoped delegation before a group exists.
+        # Do not attempt RBAC writes or claim authorization for new groups.
+        if admin.pending(inventory) != []:
+            raise ValueError("Resource group creation is incomplete")
+        return {"status": "authorization-required", "pending_rbac": pending}
     if admin is None:
         return {"pending_rbac": [item["scope"] for item in inventory]}
     report = admin.reconcile(inventory)
@@ -67,7 +76,7 @@ def provision(scope, config, tenant, *, admin=None, terraform, authorization_evi
     assigned = report.get("assigned")
     if not isinstance(assigned, list) or {str(item).lower() for item in assigned} != expected_scopes:
         raise ValueError("Workload assignments are incomplete")
-    return report
+    return dict(report, status="verified")
 
 
 def execute_configured(scope, config, tenant, identities, approvals, context, *, root,
@@ -167,7 +176,7 @@ def run_live(scope, *, env=None, root=None, invoke=subprocess.run):
         return {**context, "scope": scope_name, "stack": stack, "backend": backend, "dependencies": dependencies}
     with TerraformGroupAdapter(root, config, tenant, identities["provisioner_client_id"], approvals, manifest) as terraform:
         return provision(scope, config, tenant, admin=admin, terraform=terraform, pending=pending,
-                         authorization_evidence=True)
+                         authorization_evidence=True, defer_new_group_rbac=scope == "test")
 
 
 if __name__ == "__main__":

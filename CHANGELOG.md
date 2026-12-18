@@ -2,6 +2,19 @@
 
 Author: Sebastian Staszek
 
+## V7.2 - Workflow presentation and TEST Greenfield authorization handoff
+
+- Use static English matrix phase labels and dynamic scope/domain names in
+  executed reusable jobs. Preserve the registry-driven selection and job IDs.
+- After protected TEST creation of missing resource groups, verify group
+  existence and report authorization-required instead of attempting writes
+  without group-scoped delegation. Keep cutover closed until the authorized
+  bootstrap continuation and a successful provisioning verification.
+- Report intermediate authorization status in the deployment summary; retain
+  failure for incomplete groups, failed controls or failed RBAC reconciliation.
+- No new repository files, role permissions, State bindings or production
+  approval changes. No live operations performed by this update.
+
 ## V7.1 - Nonproduction post-APPLY convergence correction
 
 - In the explicitly accepted nonproduction risk path only, omit the second

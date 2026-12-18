@@ -43,6 +43,23 @@ identity and workflow authorization steps in `bootstrap/00-bootstrap-all.sh`.
    runner-administration path only after its network, backend and image
    prerequisites and the privileged migration authorization are satisfied.
 
+### TEST Greenfield authorization handoff
+
+The protected resource-group provisioning operation reports
+`authorization-required` after creating and verifying previously missing
+groups. Its successful run confirms group preparation only, not workload
+authorization or deployment readiness. The cutover gate must remain false.
+The authorized bootstrap continuation assigns the reviewed per-group RBAC
+administrator delegation and workload roles. Dispatch the same provisioning
+operation again: it must report `verified` before reviewing cutover readiness.
+A missing group after creation, failed authorization check or failed RBAC
+reconciliation remains a workflow failure. No subscription-level mutation
+rights, alternate identities or production approval exceptions are introduced.
+
+The deployment graph uses static phase labels for skipped matrix jobs.
+Executed reusable PLAN/APPLY jobs identify their actual scope and domain;
+selection, dependencies and concurrency remain registry-driven.
+
 Container creation through ARM does not demonstrate Blob data-plane access.
 An already private backend still requires an authorized private execution
 context for State operations. No alternate runner, private endpoint ownership
