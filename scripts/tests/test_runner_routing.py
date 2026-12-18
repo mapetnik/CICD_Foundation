@@ -79,6 +79,21 @@ class RunnerRoutingTest(unittest.TestCase):
         result = subprocess.run(command + ["germanywestcentral"], cwd=self.root, text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
 
+    def test_request_batch_resolves_each_domain_without_private_fallback(self):
+        self.config("test", True, False)
+        self.config("prod", True, True)
+        command = [BASH, str(self.root / "scripts/resolve-domain-runners.sh"), "--requests", "westeurope"]
+        rows = [{"env": "test", "domain": "network"}, {"environment": "test", "stack_name": "avd"}]
+        result = subprocess.run(command, cwd=self.root, input=json.dumps(rows),
+                                text=True, capture_output=True, check=True)
+        targets = json.loads(result.stdout)
+        self.assertEqual(targets["test/network"]["runner_target"], "ubuntu-latest")
+        self.assertEqual(targets["test/avd"]["runner_target"]["labels"][-1], "pool-we-runner-01")
+        for invalid in (rows + rows, [{"env": "prod", "domain": "avd"}],
+                        [{"env": "test", "domain": "unknown"}]):
+            result = subprocess.run(command, cwd=self.root, input=json.dumps(invalid),
+                                    text=True, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
     def test_readiness_checks_runner_placeholders_only_when_enabled(self):
         (self.root / "scopes/tenant").mkdir(exist_ok=True)
         shutil.rmtree(self.root / "scopes/test/network")

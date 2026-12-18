@@ -17,7 +17,7 @@ from zipfile import BadZipFile, ZipFile
 
 import hcl2
 
-from deployment_contract import STACKS, TERRAFORM_VERSION, binding, check_terraform, workflow_environment
+from deployment_contract import STACKS, TERRAFORM_VERSION, binding, check_terraform, environment_registry, workflow_environment
 from plan_manifest import IDENTIFIERS, check_backend, digest, strict_json, validate_manifest
 from state_integrity_guard import require_apply_controls
 from resolve_deploy_targets import resolve
@@ -148,7 +148,8 @@ def context(scope, stack, region, component):
     if command(["git", "-C", str(ROOT), "rev-parse", "HEAD"]).stdout.decode().strip() != sha:
         raise ValueError("Checkout does not match the triggering commit")
     details = check_terraform("terraform")
-    runner_kind = "self-hosted" if stack in {"avd", "w365"} else "github-hosted"
+    runner_kind = ("self-hosted" if stack in environment_registry().get("private_runner_domains", ["avd", "w365"])
+                   else "github-hosted")
     if env["EXECUTION_RUNNER_ENVIRONMENT"] != runner_kind:
         raise ValueError("Unexpected runner class")
     runner_image = (env["PRIVATE_RUNNER_IMAGE"] if runner_kind == "self-hosted"
@@ -395,6 +396,40 @@ def download(fields, artifact_id, directory, *, fetch=None):
                       "run_id": fields["run_id"], "archive_digest": artifact["digest"]}))
 
 
+def verify_execution_context(manifest, fields, dispatch=None):
+    """Match the signed producer context; never bypass strict production or private runner checks."""
+    differences = sorted(key for key, value in fields.items() if manifest[key] != value)
+    if not differences:
+        return
+    env = os.environ if dispatch is None else dispatch
+    if differences == ["runner_image"] and fields.get("scope") == "test":
+        pattern = r"(ubuntu-?[0-9]+(?:[.-][0-9]+)*)@([0-9]+(?:\.[0-9]+){1,3})"
+        producer = re.fullmatch(pattern, manifest["runner_image"])
+        consumer = re.fullmatch(pattern, fields["runner_image"])
+        entry = environment_registry()["scopes"]["test"]
+        if (producer and consumer and producer[1] == consumer[1]
+                and tuple(map(int, consumer[2].split("."))) > tuple(map(int, producer[2].split(".")))
+                and fields.get("runner_platform") == "linux_amd64"
+                and fields.get("stack") not in environment_registry().get("private_runner_domains", ["avd", "w365"])
+                and entry["enabled"] and entry["security_profile"] == "nonproduction"
+                and entry["allow_self_review"]
+                and env.get("ACCEPT_TEST_RUNNER_IMAGE_UPDATE") == "true"
+                and env.get("EXECUTION_RUNNER_ENVIRONMENT") == "github-hosted"
+                and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+                and env.get("GITHUB_RUN_ATTEMPT") == "1"
+                and env.get("GITHUB_REF") == "refs/heads/main"
+                and env.get("GITHUB_REF_PROTECTED") == "true"
+                and env.get("REQUESTED_SCOPE") == "test"
+                and env.get("REQUESTED_STACK") == fields.get("stack")
+                and env.get("REQUESTED_ACTION") == "apply"
+                and env.get("TARGET_ENVIRONMENT") == workflow_environment("test", "apply")
+                and env.get("SECURE_ROLE") == "apply"):
+            print(f"::warning::Explicit TEST runner image update accepted: {producer[0]} -> {consumer[0]}")
+            return
+    # Field names are fixed contract identifiers; do not expose configuration values.
+    raise ValueError("Manifest differs from the authorized execution context: " + ", ".join(differences))
+
+
 def verify_payload(fields, directory):
     with ZipFile(directory / "payload.zip") as archive:
         if (archive.namelist() != ["manifest.json", "tfplan", "backend.json"]
@@ -404,8 +439,7 @@ def verify_payload(fields, directory):
             raise ValueError("Unexpected plan bundle contents")
         manifest_bytes = archive.read("manifest.json")
         manifest = validate_manifest(strict_json(manifest_bytes))
-        if any(manifest[key] != value for key, value in fields.items()):
-            raise ValueError("Manifest differs from the authorized execution context")
+        verify_execution_context(manifest, fields)
         plan = archive.read("tfplan")
         if digest(plan) != manifest["plan_sha256"]:
             raise ValueError("Saved plan digest mismatch")

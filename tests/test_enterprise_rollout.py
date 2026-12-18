@@ -278,7 +278,7 @@ class EnterpriseRolloutTest(unittest.TestCase):
         self.assertEqual(gitlab["stages"], ["hygiene-and-validate", "preflight-readiness"])
         self.assertFalse({"plan", "apply", ".rollout"} & gitlab.keys())
         github = load_config(ROOT / ".github/workflows/deploy.yml")
-        self.assertEqual(set(github["on"]["workflow_dispatch"]["inputs"]), {"scope", "stack", "region", "component", "action", "profile", "accept_nonproduction_state_risk"})
+        self.assertEqual(set(github["on"]["workflow_dispatch"]["inputs"]), {"scope", "stack", "region", "component", "action", "profile", "accept_nonproduction_state_risk", "accept_test_runner_image_update"})
         dispatcher = github["jobs"]
         plan_jobs = ("foundation-plan", "tenant-plan-2", "azure-plan-2")
         apply_jobs = ("foundation-apply", "tenant-apply-2", "azure-apply-2")

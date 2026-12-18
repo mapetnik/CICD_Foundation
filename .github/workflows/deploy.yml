@@ -1,4 +1,5 @@
 name: CD / Infrastructure
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('{0} / {1} / {2}', inputs.scope, inputs.stack, inputs.action) || 'Reconcile / main' }}
 
 on:
   push:
@@ -38,6 +39,10 @@ on:
         description: Accept residual State writer risk for one nonproduction domain (manual APPLY only)
         type: boolean
         default: false
+      accept_test_runner_image_update:
+        description: Accept a newer GitHub-hosted Ubuntu image build for one protected TEST APPLY
+        type: boolean
+        default: false
       region:
         description: Region or all
         type: string
@@ -52,9 +57,10 @@ permissions:
 
 jobs:
   preflight:
-    name: Resolve Deployment
+    name: Deployment Preparation
     runs-on: ubuntu-latest
     outputs:
+      requests: ${{ steps.request.outputs.requests }}
       operation: ${{ steps.request.outputs.operation }}
       foundation: ${{ steps.request.outputs.foundation }}
       tenant_dependent: ${{ steps.request.outputs.tenant_dependent }}
@@ -88,6 +94,8 @@ jobs:
           PROFILE: ${{ inputs.profile }}
           ACTION: ${{ inputs.action }}
           REF_PROTECTED: ${{ github.ref_protected }}
+          ACCEPT_TEST_RUNNER_IMAGE_UPDATE: ${{ inputs.accept_test_runner_image_update }}
+          REGION: ${{ inputs.region || 'all' }}
           ACCEPT_NONPRODUCTION_STATE_RISK: ${{ inputs.accept_nonproduction_state_risk }}
         run: |
           set -euo pipefail
@@ -122,6 +130,13 @@ jobs:
                 jq -e '.enabled and .security_profile == "nonproduction" and .allow_self_review' >/dev/null; then
               blocked_reason="State risk acceptance requires a protected first-attempt nonproduction single-domain APPLY dispatch."
             fi
+          fi
+          if [[ "$ACCEPT_TEST_RUNNER_IMAGE_UPDATE" == true ]] &&
+            { [[ "$EVENT" != workflow_dispatch || "$operation" != apply || "$REF_PROTECTED" != true ||
+                 "$GITHUB_RUN_ATTEMPT" != 1 || "$selected_scope" != test || "$requested_stack" == all ]] ||
+              ! python scripts/deployment_contract.py environment "$selected_scope" |
+                jq -e '.enabled and .security_profile == "nonproduction" and .allow_self_review' >/dev/null; }; then
+            blocked_reason="Runner image update acceptance requires a protected first-attempt TEST single-domain APPLY dispatch."
           fi
           provision_environment=""
           provision_queue=""
@@ -176,21 +191,39 @@ jobs:
             ' <<<"$selection" >/dev/null; then
             blocked_reason="State risk acceptance must resolve exactly the requested domain; use strict approval for prerequisite waves."
           fi
+          if [[ "$ACCEPT_TEST_RUNNER_IMAGE_UPDATE" == true ]] &&
+            ! jq -e --arg stack "$requested_stack" '
+              [.foundation[], .tenant_dependent[], .azure_dependent[]] |
+              length == 1 and .[0].env == "test" and .[0].domain == $stack
+            ' <<<"$selection" >/dev/null; then
+            blocked_reason="Runner image update acceptance must resolve exactly one TEST domain."
+          fi
           selected=$(jq -cn \
             --argjson a "$foundation" --argjson b "$tenant_dependent" \
             --argjson c "$azure_dependent" \
             '$a + $b + $c | map(.domain) | unique')
+          requests='{}'
+          if [[ -z "$blocked_reason" ]]; then
+            requests=$(jq -c '[.foundation[], .tenant_dependent[], .azure_dependent[]]' <<<"$selection" |
+              bash scripts/resolve-domain-runners.sh --requests "$REGION")
+            if [[ "$ACCEPT_TEST_RUNNER_IMAGE_UPDATE" == true ]] &&
+              ! jq -e 'all(.[]; .runner_target == "ubuntu-latest")' <<<"$requests" >/dev/null; then
+              blocked_reason="Runner image update acceptance is not permitted on private runners."
+            fi
+          fi
           for pair in \
             "operation=$operation" "scope=$selected_scope" "profile=$profile_summary" \
-            "foundation=$foundation" "tenant_dependent=$tenant_dependent" \
-            "azure_dependent=$azure_dependent" \
+            "requests=$requests" \
+            "foundation=$(jq -c 'map(.env + "/" + .domain)' <<<"$foundation")" \
+            "tenant_dependent=$(jq -c 'map(.env + "/" + .domain)' <<<"$tenant_dependent")" \
+            "azure_dependent=$(jq -c 'map(.env + "/" + .domain)' <<<"$azure_dependent")" \
             "selected_domains=$selected" "provision_environment=$provision_environment" \
             "provision_queue=$provision_queue" "blocked_reason=$blocked_reason"; do
             printf '%s\n' "$pair" >>"$GITHUB_OUTPUT"
           done
 
   preparation:
-    name: Infrastructure Preparation
+    name: State & Resource Groups
     needs: preflight
     if: >-
       needs.preflight.result == 'success' &&
@@ -210,7 +243,7 @@ jobs:
       operation: ${{ needs.preflight.outputs.operation }}
 
   foundation-plan:
-    name: Foundation / PLAN
+    name: Foundation / Plan
     needs: preflight
     if: needs.preflight.outputs.blocked_reason == '' && needs.preflight.outputs.foundation != '[]'
     strategy:
@@ -225,15 +258,16 @@ jobs:
     uses: ./.github/workflows/terraform-plan.yml
     secrets: inherit
     with:
-      scope: ${{ matrix.request.env }}
-      stack: ${{ matrix.request.domain }}
+      runner_target: ${{ toJSON(fromJSON(needs.preflight.outputs.requests)[matrix.request].runner_target) }}
+      scope: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].env }}
+      stack: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].domain }}
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
-      github_environment: ${{ matrix.request.github_plan_environment }}
-      state_writer_queue: ${{ matrix.request.state_writer_queue }}
+      github_environment: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].github_plan_environment }}
+      state_writer_queue: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].state_writer_queue }}
 
   foundation-apply:
-    name: Foundation / APPLY
+    name: Foundation / Apply
     needs: [preflight, foundation-plan]
     if: ${{ !cancelled() && needs.preflight.outputs.operation == 'apply' && needs.foundation-plan.result == 'success' }}
     strategy:
@@ -248,15 +282,16 @@ jobs:
     uses: ./.github/workflows/terraform-apply.yml
     secrets: inherit
     with:
-      scope: ${{ matrix.request.env }}
-      stack: ${{ matrix.request.domain }}
+      runner_target: ${{ toJSON(fromJSON(needs.preflight.outputs.requests)[matrix.request].runner_target) }}
+      scope: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].env }}
+      stack: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].domain }}
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
-      github_environment: ${{ matrix.request.github_apply_environment }}
-      state_writer_queue: ${{ matrix.request.state_writer_queue }}
+      github_environment: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].github_apply_environment }}
+      state_writer_queue: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].state_writer_queue }}
 
   tenant-plan-2:
-    name: Tenant Dependencies / PLAN
+    name: Tenant / Plan
     needs: [preflight, foundation-plan, foundation-apply]
     if: ${{ !cancelled() && needs.preflight.outputs.blocked_reason == '' && needs.preflight.outputs.tenant_dependent != '[]' && (needs.preflight.outputs.foundation == '[]' || (needs.foundation-plan.result == 'success' && (needs.preflight.outputs.operation == 'plan' || needs.foundation-apply.result == 'success'))) }}
     strategy:
@@ -271,15 +306,16 @@ jobs:
     uses: ./.github/workflows/terraform-plan.yml
     secrets: inherit
     with:
+      runner_target: ${{ toJSON(fromJSON(needs.preflight.outputs.requests)[matrix.request].runner_target) }}
       scope: tenant
-      stack: ${{ matrix.request.domain }}
+      stack: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].domain }}
       region: all
       component: all
-      github_environment: ${{ matrix.request.github_plan_environment }}
+      github_environment: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].github_plan_environment }}
       state_writer_queue: single
 
   tenant-apply-2:
-    name: Tenant Dependencies / APPLY
+    name: Tenant / Apply
     needs: [preflight, tenant-plan-2]
     if: ${{ !cancelled() && needs.preflight.outputs.operation == 'apply' && needs.tenant-plan-2.result == 'success' }}
     strategy:
@@ -294,13 +330,14 @@ jobs:
     uses: ./.github/workflows/terraform-apply.yml
     secrets: inherit
     with:
+      runner_target: ${{ toJSON(fromJSON(needs.preflight.outputs.requests)[matrix.request].runner_target) }}
       scope: tenant
-      stack: ${{ matrix.request.domain }}
+      stack: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].domain }}
       github_environment: tenant
       state_writer_queue: single
 
   azure-plan-2:
-    name: Workload Dependencies / PLAN
+    name: Workloads / Plan
     needs: [preflight, foundation-plan, foundation-apply, tenant-plan-2, tenant-apply-2]
     if: >-
       ${{ !cancelled() &&
@@ -322,15 +359,16 @@ jobs:
     uses: ./.github/workflows/terraform-plan.yml
     secrets: inherit
     with:
-      scope: ${{ matrix.request.env }}
-      stack: ${{ matrix.request.domain }}
+      runner_target: ${{ toJSON(fromJSON(needs.preflight.outputs.requests)[matrix.request].runner_target) }}
+      scope: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].env }}
+      stack: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].domain }}
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
-      github_environment: ${{ matrix.request.github_plan_environment }}
-      state_writer_queue: ${{ matrix.request.state_writer_queue }}
+      github_environment: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].github_plan_environment }}
+      state_writer_queue: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].state_writer_queue }}
 
   azure-apply-2:
-    name: Workload Dependencies / APPLY
+    name: Workloads / Apply
     needs: [preflight, azure-plan-2]
     if: ${{ !cancelled() && needs.preflight.outputs.operation == 'apply' && needs.azure-plan-2.result == 'success' }}
     strategy:
@@ -345,12 +383,13 @@ jobs:
     uses: ./.github/workflows/terraform-apply.yml
     secrets: inherit
     with:
-      scope: ${{ matrix.request.env }}
-      stack: ${{ matrix.request.domain }}
+      runner_target: ${{ toJSON(fromJSON(needs.preflight.outputs.requests)[matrix.request].runner_target) }}
+      scope: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].env }}
+      stack: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].domain }}
       region: ${{ inputs.region || 'all' }}
       component: ${{ inputs.component || 'all' }}
-      github_environment: ${{ matrix.request.github_apply_environment }}
-      state_writer_queue: ${{ matrix.request.state_writer_queue }}
+      github_environment: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].github_apply_environment }}
+      state_writer_queue: ${{ fromJSON(needs.preflight.outputs.requests)[matrix.request].state_writer_queue }}
 
   summary:
     name: Deployment Summary
@@ -381,6 +420,8 @@ jobs:
           COMPONENT: ${{ inputs.component || 'all' }}
           BLOCKED_REASON: ${{ needs.preflight.outputs.blocked_reason }}
           PREPARATION_STATUS: ${{ needs.preparation.outputs.authorization_status }}
+          RUNNER_UPDATE_REQUESTED: ${{ inputs.accept_test_runner_image_update }}
+          STATE_RISK_REQUESTED: ${{ inputs.accept_nonproduction_state_risk }}
           NEEDS: ${{ toJSON(needs) }}
         run: |
           set -euo pipefail
@@ -442,6 +483,8 @@ jobs:
             echo "| Ref eligibility | $([[ -z "$BLOCKED_REASON" && "$overall" != failed ]] && echo Eligible || echo "Not verified") |"
             if [[ "$OPERATION" == apply ]]; then
               echo "| APPLY authorization | Managed and verified by protected Environment approval gates in each selected APPLY job |"
+              echo "| TEST runner update opt-in requested | ${RUNNER_UPDATE_REQUESTED:-false} |"
+              echo "| Nonproduction State risk opt-in requested | ${STATE_RISK_REQUESTED:-false} |"
             else
               echo "| APPLY authorization | Not requested |"
             fi
@@ -456,8 +499,9 @@ jobs:
             jq -r --arg summary "Deployment Summary" '
               .jobs[]
               | select(.name != $summary)
-              | (.started_at | fromdateiso8601) as $start
-              | ((.completed_at // .started_at) | fromdateiso8601) as $finished_at
-              | "| \(.name) | \(.conclusion // .status) | \(($finished_at - $start))s |"
+              | (if .started_at and .completed_at then
+                   ((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601) | tostring) + "s"
+                 else "-" end) as $duration
+              | "| \(.name) | \(.conclusion // .status) | \($duration) |"
             ' >>"$GITHUB_STEP_SUMMARY"
           [[ "$overall" == success || "$overall" == authorization-required ]]
