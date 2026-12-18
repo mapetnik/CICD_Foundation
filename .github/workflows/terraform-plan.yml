@@ -169,7 +169,7 @@ jobs:
             exit "$result"
           fi
       - name: Attest encrypted plan
-        uses: actions/attest@daf44fb950173508f38bd2406030372c1d1162b1 # v3.0.0
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
         if: "!inputs.drift"
         with:
           subject-path: ${{ steps.workspace.outputs.path }}/payload.zip.gpg

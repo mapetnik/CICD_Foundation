@@ -32,7 +32,7 @@ tenant:
       terraform-linters/setup-tflint: {version: "6.2.2", sha: "b480b8fcdaa6f2c577f8e4fa799e89e756bb7c93"} # Immutable action ref | Options: reviewed release SHA
       gitleaks/gitleaks-action: {version: "3.0.0", sha: "e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e"} # Immutable action ref | Options: reviewed release SHA
       aquasecurity/trivy-action: {version: "0.36.0", sha: "ed142fd0673e97e23eac54620cfb913e5ce36c25"} # Immutable action ref | Options: reviewed release SHA
-      actions/attest: {version: "3.0.0", sha: "daf44fb950173508f38bd2406030372c1d1162b1"} # Immutable action ref | Options: reviewed release SHA
+      actions/attest-build-provenance: {version: "3.0.0", sha: "977bb373ede98d70efdf65b84cb5f73e068dcc2a"} # Immutable action ref | Options: reviewed release SHA
       actions/upload-artifact: {version: "6.0.0", sha: "b7c566a772e6b6bfb58ed0dc250532a479d7789f"} # Immutable action ref | Options: reviewed release SHA
     graph_api: {device_management: beta, federated_credentials: beta, groups: v1.0} # Graph API versions | Options: v1.0 or beta
     arm_api:
